@@ -22,6 +22,10 @@ cargo new --lib exercises/ex01_xxx    # tạo crate dạng thư viện cho bài 
 cargo fmt && cargo clippy             # format + lint toàn bộ workspace
 ```
 
+## Giáo trình dạng sách
+
+[book/rust-embedded-book.html](book/rust-embedded-book.html): toàn bộ 22 section viết lại thành một cuốn sách HTML (mở bằng trình duyệt) với hình minh họa và mô phỏng bấm từng bước. Nguồn ở `book/src/`, ghép lại bằng `python -I book/src/build.py`.
+
 ## Mục lục ghi chú
 
 - [00 - Thiết lập môi trường](notes/00-setup.md)

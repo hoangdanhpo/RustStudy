@@ -1,0 +1,32 @@
+{"errors":[
+ {"code":"E0133","msg":"dereference of raw pointer is unsafe and requires unsafe block","hint":"Dereference raw pointer phải nằm trong unsafe { } kèm comment // SAFETY:. Edition 2024: cả trong thân unsafe fn.","where":"ch21-1"},
+ {"code":"E0606","msg":"casting `&i32` as `*mut i32` is invalid","hint":"Muốn *mut phải đi từ &mut x (hoặc &raw mut x), không đi từ &x.","where":"ch21-1"},
+ {"code":"E0594","msg":"cannot assign to `*p` / data in an `Rc` / behind a `*const` pointer","hint":"Ghi qua Box cần let mut; *const không cho ghi; Rc không có DerefMut, dùng get_mut, make_mut hoặc RefCell.","where":"ch21-12"},
+ {"code":"E0384","msg":"cannot assign twice to immutable variable","hint":"Con trỏ khai báo bằng let không gán lại được; cần let mut (phía con trỏ, như int *const p của C).","where":"ch21-1"},
+ {"code":"E0382","msg":"borrow of moved value / use of moved value","hint":"Box và String không Copy: Box::new(s) hay truyền Box vào hàm là move. Mượn & thay vì move.","where":"ch21-3"},
+ {"code":"E0277","msg":"the size for values of type `[i32]` cannot be known at compilation time / `Rc<..>` cannot be sent between threads safely","hint":"DST phải đứng sau con trỏ (&[T], Box<dyn Trait>) hoặc thêm T: ?Sized. Rc không Send, RefCell không Sync: đa luồng dùng Arc + Mutex.","where":"ch21-4"},
+ {"code":"E0599","msg":"no method named `push` found for struct `Box<[i32]>`","hint":"Box<[T]> có kích thước cố định; muốn thêm phần tử thì into_vec().","where":"ch21-5"},
+ {"code":"E0515","msg":"cannot return value referencing local variable","hint":"Trả dữ liệu tạo trong hàm thì trả bản sở hữu: Box<[T]>, Vec<T>, Vec<Box<dyn Trait>>.","where":"ch21-5"},
+ {"code":"E0308","msg":"`if` and `else` have incompatible types / types differ in mutability","hint":"impl Trait chỉ là một kiểu: kiểu chọn lúc chạy thì trả Box<dyn Trait>. Box::from_raw nhận *mut T.","where":"ch21-6"},
+ {"code":"E0716","msg":"temporary value dropped while borrowed","hint":"Tạo biến riêng (let c = ...) rồi mới lấy &c; chỉ giá trị hằng mới được promote thành 'static.","where":"ch21-6"},
+ {"code":"E0499","msg":"cannot borrow `x` as mutable more than once at a time","hint":"unsafe không tắt borrow checker; hai &mut cùng lúc vẫn bị chặn.","where":"ch21-8"},
+ {"code":"E0072","msg":"recursive type has infinite size","hint":"Thêm indirection: Option<Box<Node>>, Vec, Rc hoặc &.","where":"ch21-9"},
+ {"code":"E0596","msg":"cannot borrow data in an `Rc` as mutable","hint":"Rc chỉ cho đọc. Dùng Rc::get_mut, Rc::make_mut hoặc Rc<RefCell<T>>.","where":"ch21-10"}
+],
+"terms":[
+ {"en":"raw pointer","vi":"con trỏ thô","note":"*const T / *mut T, như con trỏ C; dereference cần unsafe","where":"ch21-1"},
+ {"en":"unsafe","vi":"khối không an toàn","note":"chỉ mở 5 thao tác, không tắt borrow checker","where":"ch21-8"},
+ {"en":"smart pointer","vi":"con trỏ thông minh","note":"struct hoạt động như con trỏ, kèm Drop, đếm tham chiếu hoặc kiểm tra mượn","where":"ch21-2"},
+ {"en":"Box<T>","vi":"hộp trên heap","note":"một chủ, dữ liệu trên heap, tự free","where":"ch21-2"},
+ {"en":"DST (dynamically sized type)","vi":"kiểu kích thước động","note":"[T], str, dyn Trait: chỉ biết cỡ lúc chạy","where":"ch21-4"},
+ {"en":"fat pointer","vi":"con trỏ béo","note":"2 word: ptr + len hoặc ptr + vtable","where":"ch21-4"},
+ {"en":"trait object","vi":"đối tượng trait","note":"dyn Trait, dispatch động qua vtable","where":"ch21-6"},
+ {"en":"vtable","vi":"bảng hàm ảo","note":"bảng tĩnh theo cặp (kiểu, trait): drop, size, align, method","where":"ch21-6"},
+ {"en":"FFI","vi":"giao tiếp ngôn ngữ ngoài","note":"gọi qua lại Rust và C; Box::into_raw / from_raw","where":"ch21-7"},
+ {"en":"niche optimization","vi":"tối ưu ô trống","note":"Option<Box<T>> dùng null cho None, vẫn 8 byte","where":"ch21-9"},
+ {"en":"Rc<T>","vi":"con trỏ đếm tham chiếu","note":"nhiều chủ, một thread, chỉ đọc","where":"ch21-10"},
+ {"en":"Weak<T>","vi":"tham chiếu yếu","note":"không giữ dữ liệu sống; upgrade() trả Option<Rc<T>>","where":"ch21-11"},
+ {"en":"Deref / DerefMut","vi":"trait giải tham chiếu","note":"*x đọc / ghi; nền của auto-deref và deref coercion","where":"ch21-12"},
+ {"en":"interior mutability","vi":"khả năng sửa bên trong","note":"sửa qua & nhờ Cell, RefCell, Mutex","where":"ch21-13"},
+ {"en":"RefCell<T>","vi":"ô mượn kiểm tra lúc chạy","note":"borrow()/borrow_mut(); vi phạm thì panic","where":"ch21-13"}
+]}

@@ -1,0 +1,826 @@
+<section class="chapter" id="ch18" data-title="Trait: khe cắm chuẩn">
+<div class="band"><div class="page">
+<div class="head"><span>Phần IV · Viết code chắc chắn</span><span>Udemy bài 116–124</span></div>
+<section class="opener">
+ <div>
+  <div class="num">Chương 18</div>
+  <h1>Trait: khe cắm chuẩn, module nào cắm cũng chạy</h1>
+  <p class="orig">Traits · Trait bounds · Trait objects and Virtual table</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Trait là <b>hợp đồng</b>: method mặc định, ghi đè, và vì sao nó giống struct con trỏ hàm trong C</li>
+    <li>Associated type: <code>type Weight;</code>, <code>Iterator::Item</code>, ADC 12-bit và 24-bit</li>
+    <li>Bài tập Display: tự in struct đẹp như bảng, căn cột cho LCD 16x2</li>
+    <li>Trait bound đi theo lỗi: <code>Mul&lt;Output = T&gt; + Copy</code>, <code>impl Trait</code></li>
+    <li><b>Static vs dynamic dispatch</b>, fat pointer và tra <b>vtable</b> từng bước</li>
+    <li><code>Box&lt;dyn Trait&gt;</code>, bố cục bộ nhớ thật, và enum dispatch cho MCU không heap</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Một khe cắm chuẩn trait Sensor, ba module TMP117, BME280 và Mock cắm vừa">
+   <rect x="40" y="200" width="380" height="70" rx="8" fill="var(--tint)" stroke="var(--ink)" stroke-width="3"/>
+   <text x="230" y="250" text-anchor="middle" font-size="18" font-weight="600">trait Sensor</text>
+   <g fill="var(--bg)" stroke="var(--ink)" stroke-width="2"><rect x="70" y="190" width="80" height="16"/><rect x="190" y="190" width="80" height="16"/><rect x="310" y="190" width="80" height="16"/></g>
+   <g stroke="var(--acc)" stroke-width="3"><rect x="60" y="70" width="100" height="90" rx="6" fill="var(--bg)"/><rect x="180" y="40" width="100" height="90" rx="6" fill="var(--bg)"/><rect x="300" y="70" width="100" height="90" rx="6" fill="var(--bg)"/></g>
+   <g stroke="var(--acc)" stroke-width="3"><path d="M90 160v28M130 160v28M210 130v58M250 130v58M330 160v28M370 160v28"/></g>
+   <g text-anchor="middle" font-size="14" font-weight="600"><text x="110" y="112">TMP117</text><text x="230" y="82">BME280</text><text x="350" y="112">Mock</text></g>
+   <g text-anchor="middle" font-size="12" style="fill:var(--mute)"><text x="110" y="134">impl Sensor</text><text x="230" y="104">impl Sensor</text><text x="350" y="134">impl Sensor</text></g>
+   <text x="230" y="290" text-anchor="middle" font-size="12" style="fill:var(--mute)">fn name(&amp;self) · fn read(&amp;mut self)</text>
+  </svg>
+  <figcaption><b>Hình 18-1.</b> Trait là một khe cắm chuẩn. Module nào làm đúng chân (implement đủ method) thì cắm vừa. Code ứng dụng chỉ cần biết khe cắm, không cần biết module.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Bạn đã viết HAL bao giờ chưa? Gần như chắc chắn bạn từng làm một <code>struct</code> chứa toàn con trỏ hàm: <code>init</code>, <code>read</code>, <code>write</code>. Driver nào cũng điền vào struct đó, code phía trên chỉ gọi qua con trỏ. Linux gọi nó là <code>file_operations</code>, Zephyr gọi là <code>driver_api</code>. Rust có tên riêng cho ý tưởng này: <b>trait</b>.</p>
+ <p>Hình ảnh của chương: <b>khe cắm chuẩn</b> (kiểu đầu nối Qwiic hay Grove). Trait là chuẩn chân cắm. <code>impl Trait for Kiểu</code> là chế module cho đúng chuẩn. <b>Static dispatch</b> giống hàn chết module vào mạch: nhanh nhưng mỗi loại module phải một bản mạch riêng. <b>Dynamic dispatch</b> giống cắm qua khe và tra bảng chân (vtable) mỗi lần dùng.</p>
+
+ <h2 id="ch18-1"><small>18.1 <i>· bài 116</i></small>Trait là gì?</h2>
+ <p><b>Interface</b> (giao diện) là một hợp đồng: "bạn phải có những method này, còn làm thế nào thì tôi không quan tâm". Nhờ vậy ta lập trình theo interface: code chỉ biết "một con vật biết kêu", không cần biết đó là chó hay mèo. Đó là <b>đa hình</b> (polymorphism). Lợi ích: các phần ít phụ thuộc nhau (loose coupling), và thêm kiểu mới không phải sửa code cũ.</p>
+ <p>C++ làm việc này bằng class có hàm thuần ảo:</p>
+<pre><code>class Animal { public: virtual void make_sound() = 0; };       // pure virtual = interface
+class Dog : public Animal { public: void make_sound() { std::cout &lt;&lt; "Bark!\n"; } };
+Animal* a1 = new Dog();
+a1-&gt;make_sound();     // "Bark!": chọn hàm theo kiểu THẬT lúc chạy</code></pre>
+ <p>Rust dùng <code>trait</code>:</p>
+ <div class="lcap">Listing 18-1 <span>projects/s18_116_traits_intro/src/main.rs (rút gọn)</span></div>
+<pre><code>trait Animal {
+    fn make_sound(&amp;self); // chỉ có CHỮ KÝ, không có thân
+}
+struct Dog;
+impl Animal for Dog {
+    fn make_sound(&amp;self) { println!("    Woof-woof!"); }
+}
+struct Cat;
+impl Animal for Cat {
+    fn make_sound(&amp;self) { println!("    Meow!"); }
+}
+fn produce_sound(animal: &amp;dyn Animal) {
+    animal.make_sound(); // gọi qua vtable: hàm nào chạy tùy kiểu THẬT của đối tượng
+}</code></pre>
+ <ul class="notes">
+  <li><code>&amp;self</code> trong chữ ký là bắt buộc để đó là <b>method</b>. Thiếu <code>self</code> thì trait không dùng được với <code>dyn</code>: <code>error[E0038]: the trait `Animal` is not dyn compatible</code>, kèm gợi ý <i>consider turning `make_sound` into a method by giving it a `&amp;self` argument</i>.</li>
+  <li><code>&amp;dyn Animal</code> là <b>trait object</b>: "tham chiếu tới một kiểu nào đó implement <code>Animal</code>". <code>dyn</code> = <b>dynamic dispatch</b>: hàm nào chạy được quyết định lúc chạy.</li>
+  <li>Muốn gọi method của một trait thì trait đó phải có trong scope (<code>use</code>), như <code>FromStr</code> ở bài 98.</li>
+ </ul>
+
+ <h2 id="ch18-2"><small>18.2 <i>· bài 116</i></small>Method mặc định, ghi đè, và vtable của C</h2>
+ <p>Thêm hai method vào trait. Kiểu nào implement mà không viết đủ thì bị chặn:</p>
+<pre class="err"><code><span class="e">error[E0046]</span>: not all trait items implemented, missing: `set_age`, `get_age`</code></pre>
+ <p>Cách giải: cho method một <b>thân mặc định</b> ngay trong trait. Kiểu nào cần thì ghi đè (override); cài đặt của kiểu luôn ưu tiên hơn mặc định.</p>
+ <div class="lcap">Listing 18-2 <span>projects/s18_116_traits_intro/src/main.rs</span></div>
+<pre><code>trait Animal {
+    fn make_sound(&amp;self);
+    // Method có thân = cài đặt MẶC ĐỊNH
+    fn set_age(&amp;mut self, _age: u8) {
+        // `_age`: không dùng tham số → tránh warning unused variable
+        println!("    (set_age) This feature is not supported");
+    }
+    fn get_age(&amp;self) -&gt; u8 {
+        println!("    (get_age) This feature is not supported");
+        0
+    }
+}
+
+#[derive(Default)] // tạo sẵn Dog::default() → age = 0
+struct Dog {
+    age: u8,
+}
+impl Animal for Dog {
+    fn make_sound(&amp;self) { println!("    Woof-woof!"); }
+    // Dog GHI ĐÈ 2 method mặc định
+    fn set_age(&amp;mut self, age: u8) { self.age = age; }
+    fn get_age(&amp;self) -&gt; u8 { self.age }
+}
+// Cat chỉ viết make_sound, dùng set_age / get_age MẶC ĐỊNH</code></pre>
+ <p>Gọi <code>Dog::default()</code> khi chưa có <code>#[derive(Default)]</code>:</p>
+<pre class="err"><code><span class="e">error[E0599]</span>: no associated function or constant named `default` found for struct `Dog`
+help: items from traits can only be used if the trait is implemented and in scope</code></pre>
+ <p><code>#[derive(Default)]</code> bảo compiler tự implement trait <code>Default</code>: mọi field nhận giá trị mặc định (<code>u8</code> là 0).</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s18_116_traits_intro
+[1] Dynamic dispatch qua &amp;dyn Animal:
+    Woof-woof!
+    Meow!
+[2] Default method vs override:
+    Dog age = 5
+    (set_age) This feature is not supported
+    (get_age) This feature is not supported
+    Cat age = 0
+[3] Static dispatch &lt;T: Animal&gt;:
+    Woof-woof!
+    Meow!
+[4] Danh sách nhiều kiểu khác nhau: Vec&lt;Box&lt;dyn Animal&gt;&gt;
+    Woof-woof!
+    Meow!
+<span class="hl">[5] size_of::&lt;&amp;Dog&gt;() = 8 byte · size_of::&lt;&amp;dyn Animal&gt;() = 16 byte (data ptr + vtable ptr)</span>
+[6] Embedded: driver qua trait Sensor
+    TMP117  → 24.5 °C
+    BROKEN  → lỗi: I2C NACK
+    TMP117  → 25.0 °C
+    BROKEN  → lỗi: I2C NACK</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">&amp;dyn Animal chính là cặp (self, ops) bạn vẫn tự viết</div>
+<pre><code>typedef struct {
+    void (*make_sound)(const void *self);      // ← vtable
+} AnimalVTable;
+
+typedef struct { const void *self; const AnimalVTable *vt; } AnimalRef;   // ← giống &amp;dyn Animal
+
+void produce_sound(AnimalRef a) { a.vt-&gt;make_sound(a.self); }</code></pre>
+  <p><code>&amp;dyn Animal</code> là một <b>fat pointer</b> (con trỏ béo): con trỏ dữ liệu + con trỏ vtable. Vì vậy <code>&amp;Dog</code> 8 byte còn <code>&amp;dyn Animal</code> 16 byte. Khác biệt: Rust <b>tự tạo vtable</b> và kiểm tra kiểu lúc compile. Trong C, gán nhầm hàm hay ép nhầm <code>void*</code> thì không ai báo.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">embedded-hal: cả hệ sinh thái dựng trên trait</div>
+  <p><code>embedded-hal</code> định nghĩa các khe cắm chuẩn: <code>OutputPin</code>, <code>I2c</code>, <code>SpiBus</code>, <code>DelayNs</code>... HAL của từng chip (STM32, nRF, ESP32, RP2040) implement chúng. Driver cảm biến viết <b>một lần</b>, generic theo <code>I2C: I2c</code>, chạy trên <b>mọi</b> chip.</p>
+<pre><code>trait Sensor {
+    fn name(&amp;self) -&gt; &amp;str;
+    fn read(&amp;mut self) -&gt; Result&lt;f32, String&gt;;
+}
+/// Code ứng dụng chỉ biết "một Sensor nào đó" — không phụ thuộc phần cứng cụ thể
+fn log_all(sensors: &amp;mut [Box&lt;dyn Sensor&gt;]) {
+    for s in sensors.iter_mut() {
+        match s.read() {
+            Ok(v) =&gt; println!("    {:&lt;7} → {v:.1} °C", s.name()),
+            Err(e) =&gt; println!("    {:&lt;7} → lỗi: {e}", s.name()),
+        }
+    }
+}</code></pre>
+  <p>Code mẫu có hai cảm biến giả lập: <code>MockTempSensor</code> tăng dần 0.5 °C mỗi lần đọc, <code>MockFaultySensor</code> luôn báo <code>I2C NACK</code> (xem output <code>[6]</code> ở trên).</p>
+ </div>
+
+ <h3>Static hay dynamic dispatch?</h3>
+ <p>Có hai cách gọi method qua trait. Generic <code>&lt;T: Animal&gt;</code> (chương 16) cho compiler đúc ra một bản riêng cho mỗi kiểu. <code>&amp;dyn Animal</code> chỉ có một bản, tra vtable lúc chạy. Xem hai cách làm việc song song:</p>
+</section>
+
+<div class="sim" id="ch18-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const fnbox=(x,y,w,name,sub,o={})=>cell(x,y,w,52,name,sub,{hl:o.hl,c:o.c||'var(--blue)',vfs:13,dash:o.dash});
+const st=(hl)=>fnbox(20,50,250,'static::<Dog>','gọi thẳng Dog::make_sound',{hl:hl===0})+fnbox(20,115,250,'static::<Cat>','gọi thẳng Cat::make_sound',{hl:hl===1});
+const vt=(hl)=>fnbox(320,50,260,'produce_sound (1 bản)','đọc vtable rồi gọi',{hl:hl!=null,c:'var(--acc)'})+cell(320,150,125,70,'vtable Dog','make_sound',{hl:hl===0,c:'var(--ok)',vfs:12})+cell(455,150,125,70,'vtable Cat','make_sound',{hl:hl===1,c:'var(--ok)',vfs:12});
+const fat=(who)=>cell(320,235,260,44,null,'&dyn Animal = (&'+who+', vtable '+who+')',{hl:1,c:'var(--acc)',vfs:12});
+SIM.mount('ch18-sim1',{
+ title:'Mô phỏng 18-1 · Static vs dynamic dispatch', sub:'cùng một việc, hai cách gọi',
+ W:600,H:290,
+ code:['fn produce_sound_static<T: Animal>(animal: &T) {','    animal.make_sound();','}','fn produce_sound(animal: &dyn Animal) {','    animal.make_sound();','}','','produce_sound_static(&my_dog);','produce_sound_static(&my_cat);','produce_sound(&my_dog);','produce_sound(&my_cat);'],
+ bg:()=>region(10,30,280,255,'STATIC <T: Animal>')+region(310,30,280,255,'DYNAMIC &dyn Animal'),
+ steps:[
+  {l:[1,2,3],t:'Lúc compile: đúc hai bản',x:'Thấy produce_sound_static được gọi với Dog và Cat, compiler đúc hai bản riêng. Mỗi bản gọi thẳng hàm của kiểu đó, có thể inline luôn.',d:()=>st()},
+  {l:8,t:'Gọi static với Dog',x:'Không tra cứu gì cả: nhảy thẳng vào bản static::<Dog>, rồi thẳng Dog::make_sound.',out:'    Woof-woof!',d:()=>st(0)+txt(30,205,'đường gọi: 1 lệnh call trực tiếp',{fs:13,c:'var(--blue)',w:600})},
+  {l:9,t:'Gọi static với Cat',x:'Tương tự, bản static::<Cat>. Hai bản code nằm trong flash.',out:'    Woof-woof!\n    Meow!',d:()=>st(1)+txt(30,205,'flash: 2 bản hàm',{fs:13,c:'var(--red)',w:600})},
+  {l:[4,5,6],t:'Lúc compile: một bản + vtable',x:'produce_sound chỉ có MỘT bản. Compiler tạo thêm một vtable cho mỗi cặp (kiểu, trait), đặt trong vùng read-only.',d:()=>st()+vt()},
+  {l:10,t:'Gọi dynamic với Dog',x:'&my_dog được ép thành fat pointer (data, vtable Dog). Trong hàm, máy đọc vtable ptr, lấy địa chỉ make_sound, rồi gọi.',out:'    Woof-woof!',d:()=>st()+vt(0)+fat('Dog')+line(385,235,385,222,'var(--acc)')+arrow(450,128,382,150,'var(--ok)')},
+  {l:11,t:'Gọi dynamic với Cat',x:'Cùng một bản produce_sound, chỉ khác vtable truyền vào. Đó là lý do một Vec<Box<dyn Animal>> chứa được cả chó lẫn mèo.',out:'    Woof-woof!\n    Meow!',d:()=>st()+vt(1)+fat('Cat')+line(515,235,515,222,'var(--acc)')+arrow(450,128,517,150,'var(--ok)')},
+  {l:[1,4],t:'Tổng kết',x:'Static: nhanh nhất, inline được, mỗi kiểu một bản code. Dynamic: một bản + vtable, thêm một lần gọi gián tiếp, nhưng trộn được nhiều kiểu.',d:()=>st()+vt()+txt(30,205,'nhanh · tốn flash',{fs:14,w:700,c:'var(--blue)'})+txt(30,230,'không trộn kiểu được',{fs:13,c:'var(--mute)'})+txt(320,250,'gọn flash · trộn được kiểu',{fs:14,w:700,c:'var(--acc)'})+txt(320,272,'+1 lần gọi gián tiếp',{fs:13,c:'var(--mute)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <h2 id="ch18-3"><small>18.3 <i>· bài 117</i></small>Associated type: chỗ trống về kiểu</h2>
+ <p>Trước hết, phân biệt với <b>type alias</b>: <code>type Byte = u8;</code> chỉ đặt tên khác cho kiểu có sẵn, y như <code>typedef uint8_t Byte;</code> trong C. Không tạo kiểu mới.</p>
+ <p>Còn <code>type</code> đặt <b>bên trong trait</b> là chuyện khác: nó khai báo một <b>associated type</b> (kiểu liên kết), một "chỗ trống" mà mỗi kiểu implement tự điền. Chó cân theo kg nguyên, mèo cân chính xác tới phần lẻ:</p>
+ <div class="lcap">Listing 18-3 <span>projects/s18_117_associated_types/src/main.rs</span></div>
+<pre><code>trait Animal {
+    type Weight; // "chỗ trống" về kiểu — mỗi kiểu implement tự điền
+    fn make_sound(&amp;self);
+    fn set_weight(&amp;mut self, weight: Self::Weight); // Self = kiểu đang implement
+    fn get_weight(&amp;self) -&gt; Self::Weight;
+    fn set_age(&amp;mut self, age: u8);
+    fn get_age(&amp;self) -&gt; u8;
+}
+impl Animal for Dog {
+    type Weight = u8; // Dog cân theo kg nguyên
+    fn set_weight(&amp;mut self, weight: u8) { self.weight = weight; }
+    // ...
+}
+impl Animal for Cat {
+    type Weight = f32; // Cat cân chính xác tới phần lẻ
+    // ...
+}</code></pre>
+ <p>Trait không biết kiểu cụ thể, nên viết <code>Self::Weight</code>: "kiểu Weight <b>của kiểu đang implement</b>". Tên associated type dùng PascalCase.</p>
+
+ <h3>Trait object phải nói rõ Weight</h3>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>Kết quả</th></tr>
+  <tr><td><code>fn produce_sound(animal: &amp;dyn Animal)</code></td><td><code>error[E0191]: the value of the associated type `Weight` in `Animal` must be specified</code></td></tr>
+  <tr><td><code>&amp;dyn Animal&lt;Weight = f32&gt;</code>, truyền <code>&amp;dog</code></td><td><code>error[E0271]: type mismatch resolving `&lt;Dog as Animal&gt;::Weight == f32`</code></td></tr>
+  <tr><td><code>&amp;dyn Animal&lt;Weight = u8&gt;</code>, truyền <code>&amp;dog</code></td><td>được</td></tr>
+  <tr><td><code>fn produce_sound&lt;W&gt;(animal: &amp;dyn Animal&lt;Weight = W&gt;)</code></td><td>được, nhận cả Dog lẫn Cat</td></tr>
+  <tr><td><code>fn describe&lt;A: Animal&gt;(animal: &amp;A)</code></td><td>được, cách phổ biến nhất (static dispatch)</td></tr>
+ </table></div>
+ <p>Vì sao? Vtable của <code>dyn Animal</code> phải biết <code>get_weight</code> trả về kiểu gì. <code>u8</code> và <code>f32</code> khác nhau, nên <code>dyn Animal&lt;Weight = u8&gt;</code> và <code>dyn Animal&lt;Weight = f32&gt;</code> là hai kiểu trait object khác nhau.</p>
+<pre><code>fn describe&lt;A: Animal&gt;(animal: &amp;A)
+where
+    A::Weight: Display, // ràng buộc thêm cho associated type
+{
+    println!("    tuổi {}, nặng {}", animal.get_age(), animal.get_weight());
+}</code></pre>
+
+ <h3>Associated type hay generic trên trait? (bổ sung)</h3>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>trait Animal { type Weight; }</code></th><th><code>trait Animal&lt;W&gt; { ... }</code></th></tr>
+  <tr><td>Mỗi kiểu implement được</td><td><b>đúng 1 lần</b> (một Weight duy nhất)</td><td><b>nhiều lần</b> (<code>Animal&lt;u8&gt;</code>, <code>Animal&lt;f32&gt;</code> cho cùng Dog)</td></tr>
+  <tr><td>Khi dùng</td><td>không cần ghi kiểu: <code>dog.get_weight()</code></td><td>có thể phải chỉ rõ <code>W</code></td></tr>
+ </table></div>
+ <p>Ví dụ kinh điển là <code>Iterator</code>: mỗi iterator sinh ra <b>đúng một loại</b> phần tử.</p>
+<pre><code>struct Counter {
+    n: u32,
+}
+impl Iterator for Counter {
+    type Item = u32; // mỗi kiểu iterator có ĐÚNG MỘT kiểu phần tử
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt; {
+        if self.n &lt; 3 {
+            self.n += 1;
+            Some(self.n)
+        } else {
+            None
+        }
+    }
+}</code></pre>
+ <p>Có thể ràng buộc ngay trên associated type: <code>type Sample: Copy + Display;</code>. Kiểu nào điền <code>String</code> vào thì <code>error[E0277]: the trait bound `String: Copy` is not satisfied</code>. C không có gì tương đương; gần nhất là <code>void *data</code> + <code>size_t elem_size</code>, và không kiểm tra kiểu.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Mỗi ADC một kiểu mẫu</div>
+<pre><code>trait AdcChannel {
+    type Sample: Copy + Display; // ràng buộc ngay trên associated type
+    fn read(&amp;mut self) -&gt; Self::Sample;
+}
+impl AdcChannel for Adc12Bit {
+    type Sample = u16; // 0..4095
+    fn read(&amp;mut self) -&gt; u16 { 2048 }
+}
+impl AdcChannel for Adc24Bit {
+    type Sample = i32; // có dấu, 24-bit
+    fn read(&amp;mut self) -&gt; i32 { -1_234_567 }
+}
+fn sample_twice&lt;C: AdcChannel&gt;(ch: &amp;mut C) -&gt; (C::Sample, C::Sample) {
+    (ch.read(), ch.read())
+}</code></pre>
+  <p>Compiler biết chính xác kiểu cho từng ADC. <code>embedded-hal</code> dùng đúng kỹ thuật này cho lỗi: <code>type Error</code> trong trait <code>ErrorType</code>, để mỗi HAL tự định nghĩa kiểu lỗi của mình.</p>
+ </div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s18_117_associated_types
+[1] type alias: a: Byte = 255, origin: Point = (0, 0)
+[2] produce_sound_u8 (chỉ nhận Weight = u8):
+    Woof-woof!
+[3] produce_sound&lt;W&gt; (nhận mọi Weight):
+    Woof-woof!
+    Meow!
+[4] describe&lt;A: Animal&gt; (static dispatch):
+    tuổi 2, nặng 10
+    tuổi 3, nặng 4.5
+[5] Counter (Iterator, Item = u32) → [1, 2, 3]
+[6] Adc12Bit → (2048, 2048) : u16 · Adc24Bit → (-1234567, -1234567) : i32</code></pre>
+
+ <h2 id="ch18-4"><small>18.4 <i>· bài 118–119</i></small>Bài tập Display: vì sao {} không in được struct?</h2>
+ <p><b>Đề bài:</b> in struct <code>Dog</code> bằng <code>{}</code>.</p>
+<pre><code>struct Dog { weight: u8, age: u8, name: String }
+println!("{}", my_dog);</code></pre>
+<pre class="err"><code><span class="e">error[E0277]</span>: `Dog` doesn't implement `std::fmt::Display`
+   = note: in format strings you may be able to use `{:?}` (or `{:#?}` for pretty-print) instead</code></pre>
+ <p>Thử <code>#[derive(Display)]</code> thì gặp <code>error: cannot find derive macro `Display` in this scope</code>, kèm gợi ý tự implement.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>Debug</code> (<code>{:?}</code>)</th><th><code>Display</code> (<code>{}</code>)</th></tr>
+  <tr><td>Dành cho</td><td>lập trình viên debug</td><td>người dùng cuối</td></tr>
+  <tr><td>Derive được?</td><td>có, <code>#[derive(Debug)]</code></td><td>không, phải tự viết</td></tr>
+  <tr><td>Vì sao</td><td>chỉ cần in đủ các field</td><td>"đẹp" thế nào là tùy ứng dụng, compiler không đoán được</td></tr>
+ </table></div>
+ <p>Trait <code>Display</code> nằm trong module <code>std::fmt</code>, cùng họ với <code>Debug</code>, <code>Binary</code> (<code>{:b}</code>), <code>LowerHex</code> (<code>{:x}</code>), <code>Octal</code>... chính là các specifier ở bài 9.</p>
+<pre><code>pub trait Display {
+    fn fmt(&amp;self, f: &amp;mut Formatter&lt;'_&gt;) -&gt; Result;
+}</code></pre>
+ <ul class="notes">
+  <li><b><code>Formatter</code></b>: vừa chứa các tùy chọn định dạng (width, precision, fill, align...) vừa là <b>đích ghi</b>. Có <code>width()</code>, <code>precision()</code>, <code>alternate()</code>, <code>pad()</code>, <code>write_str()</code>, <code>debug_struct()</code>...</li>
+  <li><b><code>fmt::Result</code></b> = <code>Result&lt;(), fmt::Error&gt;</code>: type alias riêng của module <code>fmt</code> (giống <code>io::Result</code> ở chương 15).</li>
+  <li>Implement <code>Display</code> là có <b>miễn phí</b> <code>.to_string()</code>, nhờ blanket impl <code>impl&lt;T: Display + ?Sized&gt; ToString for T</code>.</li>
+ </ul>
+ <p><b>Bạn không bao giờ tự tạo <code>Formatter</code>.</b> Các macro định dạng làm việc đó rồi truyền <code>&amp;mut Formatter</code> vào hàm <code>fmt</code> của bạn:</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 180" role="img" aria-label="println format và write tạo Formatter với đích khác nhau rồi gọi Dog fmt">
+  <g font-size="13"><rect x="20" y="20" width="170" height="38" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="44">println!("{}", dog)</text>
+  <rect x="20" y="72" width="170" height="38" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="96">format!("{}", dog)</text>
+  <rect x="20" y="124" width="170" height="38" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="148">write!(uart, "{}", dog)</text></g>
+  <rect x="240" y="50" width="150" height="80" fill="var(--tint)" stroke="var(--blue)" stroke-width="3"/>
+  <text x="315" y="80" text-anchor="middle" font-size="14" font-weight="600">Formatter</text>
+  <text x="315" y="100" text-anchor="middle" font-size="12" style="fill:var(--mute)">tùy chọn + đích</text>
+  <g stroke="var(--blue)" stroke-width="2" fill="none"><path d="M190 39 C215 39 215 75 238 75"/><path d="M190 91 H238"/><path d="M190 143 C215 143 215 105 238 105"/></g>
+  <rect x="430" y="60" width="150" height="60" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="505" y="86" text-anchor="middle" font-size="13" font-weight="600">Dog::fmt(&amp;dog,</text>
+  <text x="505" y="104" text-anchor="middle" font-size="13" font-weight="600">&amp;mut f)</text>
+  <path d="M390 90 H426" stroke="var(--acc)" stroke-width="3"/>
+  <g font-size="12" style="fill:var(--mute)"><text x="200" y="176">đích: stdout · String mới · UART</text></g>
+ </svg></div><figcaption><b>Hình 18-2.</b> Cùng một hàm <code>fmt</code> phục vụ mọi macro. Đích ghi là gì do macro quyết định.</figcaption></figure>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">fmt::Result không nhận tham số</div>
+  <p>Giảng viên viết nhầm <code>-&gt; fmt::Result&lt;()&gt;</code>:</p>
+<pre class="err"><code><span class="e">error[E0107]</span>: type alias takes 0 generic arguments but 1 generic argument was supplied
+   help: remove the unnecessary generics</code></pre>
+  <p><code>fmt::Result</code> đã cố định là <code>Result&lt;(), fmt::Error&gt;</code>. Khác với <code>io::Result&lt;T&gt;</code> vốn cần <code>T</code>.</p>
+ </div>
+ <h3>write! và căn chỉnh</h3>
+ <p><code>write!(đích, "...", args)</code> ghi dữ liệu đã định dạng vào một đích bất kỳ. Trong <code>fmt</code>, đích là <code>f</code>. Ghi vào <code>String</code> cần <code>use std::fmt::Write;</code>, thiếu thì <code>error[E0599]: cannot write into `String`</code>. Ghi vào file hay stdout cần <code>std::io::Write</code>.</p>
+ <div class="scroll"><table>
+  <tr><th>Ký hiệu</th><th>Ý nghĩa</th><th>Thử thật</th></tr>
+  <tr><td><code>&lt;</code> <code>^</code> <code>&gt;</code></td><td>căn trái / giữa / phải</td><td><code>{:^16}</code> → <code>[  Dog details   ]</code></td></tr>
+  <tr><td><code>#^16</code></td><td>lấp đầy bằng <code>#</code>, căn giữa, rộng 16</td><td><code>[##Dog details###]</code></td></tr>
+  <tr><td><code>.2</code></td><td>độ chính xác</td><td></td></tr>
+ </table></div>
+ <p>Phần dư lẻ dồn sang <b>bên phải</b>: 16 − 11 = 5 ký tự, 2 bên trái, 3 bên phải.</p>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Đừng in self trong fmt (bổ sung)</div>
+<pre><code>impl fmt::Display for Dog {
+    fn fmt(&amp;self, f: &amp;mut fmt::Formatter) -&gt; fmt::Result {
+        write!(f, "{}", self)       // ← "{}" lại gọi Dog::fmt → gọi lại chính nó...
+    }
+}</code></pre>
+  <p>Compile bình thường, nhưng chạy thì <code>thread 'main' has overflowed its stack</code> (đã chạy thử). Bên trong <code>fmt</code> chỉ in <b>từng field</b>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">printf("%s", dog) là chuyện không tưởng</div>
+  <p>Trong C bạn phải tự viết <code>void dog_to_string(char *buf, size_t n, const Dog *d)</code> rồi gọi <code>snprintf</code>. Rust gắn cách in <b>vào chính kiểu dữ liệu</b>, nên mọi macro (<code>println!</code>, <code>format!</code>, <code>write!</code>) đều dùng được. Và <code>core::fmt</code> có sẵn trong <code>no_std</code>, không cần heap.</p>
+ </div>
+
+ <h2 id="ch18-5"><small>18.5 <i>· bài 120</i></small>Lời giải Display: căn cột và width động</h2>
+ <div class="lcap">Listing 18-4 <span>exercises/s18_118_display_trait/src/main.rs</span></div>
+<pre><code>use std::fmt; // trait Display nằm trong module std::fmt
+
+impl fmt::Display for Dog {
+    fn fmt(&amp;self, f: &amp;mut fmt::Formatter) -&gt; fmt::Result {
+        if let Some(w) = f.width() {
+            // Người gọi có chỉ định width, vd println!("{:15}", dog)
+            writeln!(f, "{:^w$}", "Dog details", w = w * 2)?;
+            writeln!(f, "{:&lt;w$}{:&gt;w$}", "Age", self.age)?;
+            writeln!(f, "{:&lt;w$}{:&gt;w$}", "Weight", self.weight)?;
+            writeln!(f, "{:&lt;w$}{:&gt;w$}", "Name", self.name)
+        } else {
+            // Mặc định: cột rộng 8
+            writeln!(f, "{:^17}", "Dog details")?;
+            writeln!(f, "{:&lt;8}{:&gt;8}", "Age", self.age)?;
+            writeln!(f, "{:&lt;8}{:&gt;8}", "Weight", self.weight)?;
+            writeln!(f, "{:&lt;8}{:&gt;8}", "Name", self.name)
+        }
+    }
+}</code></pre>
+ <ul class="notes">
+  <li><code>writeln!</code> = <code>write!</code> + xuống dòng. <code>?</code> sau mỗi dòng: lỗi thì trả về ngay (chương 15). Dòng cuối không có <code>?</code> và <code>;</code>: đó là giá trị trả về.</li>
+  <li><code>f.width()</code> trả <code>Option&lt;usize&gt;</code>: có giá trị khi người gọi viết <code>{:15}</code>, còn <code>{}</code> thì là <code>None</code>.</li>
+  <li>Width lấy từ biến <b>phải có <code>$</code></b>: <code>{:&lt;w$}</code>. Thiếu <code>$</code> là <code>error: unknown format trait `w`</code>. Tham số đặt tên: <code>w = w * 2</code>.</li>
+ </ul>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s18_118_display_trait
+[A] println!("{dog}"):
+   Dog details
+Age            2
+Weight        10
+Name       Nacho
+[B] println!("{dog:15}"):
+         Dog details
+Age                          2
+Weight                      10
+Name                     Nacho
+[C] to_string() có 4 dòng
+[D] Bổ sung — log cảm biến:
+    |#01   24.6C OK |
+    |#12   -3.2C ERR|
+[E] Bổ sung — enum + f.pad(): [Nắng] [     Mưa] [***Nắng***]
+[F] Bổ sung — UART TX bytes: [54, 3D, 32, 34, 2E, 36, 0D, 0A]</code></pre>
+ <p>Ba phần bổ sung (ngoài bài giảng): <code>Display</code> cho enum dùng <code>f.pad(s)</code> để <b>tôn trọng width/fill/align</b> của người gọi; log cảm biến dạng cột rộng cố định; và một "UART" giả lập implement <code>fmt::Write</code>, chỉ cần viết <code>write_str</code> là dùng được <code>write!</code>:</p>
+<pre><code>struct UartWriter {
+    tx: Vec&lt;u8&gt;, // trên MCU: ghi vào thanh ghi TX
+}
+impl fmt::Write for UartWriter {
+    fn write_str(&amp;mut self, s: &amp;str) -&gt; fmt::Result {
+        self.tx.extend_from_slice(s.as_bytes());
+        Ok(())
+    }
+}
+write!(uart, "T={:.1}\r\n", 24.56).unwrap();</code></pre>
+ <div class="side"><div class="t">Cú pháp format spec đầy đủ (gom bài 6, 9)</div>
+<pre><code>{ [tham_số] : [fill][align][sign][#][0][width][.precision][type] }
+  0, 1, tên   ký tự  &lt; ^ &gt;  +    dạng  đệm  8, w$, 1$  .2, .*    ? x X b o e
+                                  thay  số 0
+                                  thế</code></pre>
+  <p>Đã chạy thử: <code>{:&lt;w$}</code> (w = 10) → <code>[a         ]</code> · <code>{:&lt;1$}</code> (width lấy từ tham số thứ 1 = 7) → <code>[b      ]</code> · <code>{:.*}</code> (độ chính xác 2 lấy từ tham số) → <code>[3.14]</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">UART và LCD 16x2</div>
+  <p>Trên MCU, struct UART implement <code>core::fmt::Write</code>, nên <code>write!(uart, ...)</code> chạy được <b>không cần heap</b>. Màn LCD 16x2 chính là trường hợp "width = 16": <code>{:&lt;10}{:&gt;6.1}</code> cho một dòng vừa khít (xem Thử sức 18-3).</p>
+ </div>
+
+ <h2 id="ch18-6"><small>18.6 <i>· bài 121</i></small>Trait bound: đi theo lỗi lần nữa</h2>
+ <p>Phần cơ bản (<code>T: PartialOrd + Copy</code>, <code>where</code>) bạn đã gặp ở chương 16. Bài này thêm bound có associated type. Bài toán: diện tích của <code>Rectangle&lt;T&gt;</code>.</p>
+<pre><code>struct Rectangle&lt;T&gt; { width: T, height: T }
+impl&lt;T&gt; Rectangle&lt;T&gt; { fn area(&amp;self) -&gt; T { self.width * self.height } }</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Bước</th><th>Bound</th><th>Compiler nói</th></tr>
+  <tr><td>1</td><td>(không có)</td><td><code>error[E0369]: cannot multiply `T` by `T`</code>: không phải kiểu nào cũng nhân được (vd <code>String</code>)</td></tr>
+  <tr><td>2</td><td><code>T: Mul&lt;Output = T&gt;</code></td><td><code>error[E0507]: cannot move out of `self.width` which is behind a shared reference</code></td></tr>
+  <tr><td>3</td><td><code>T: Mul&lt;Output = T&gt; + Copy</code></td><td>chạy</td></tr>
+ </table></div>
+ <p>Nhìn vào trait <code>Mul</code> là hiểu bước 2:</p>
+<pre><code>trait Mul&lt;Rhs = Self&gt; {
+    type Output;                              // associated type
+    fn mul(self, rhs: Rhs) -&gt; Self::Output;   // nhận self THEO GIÁ TRỊ
+}</code></pre>
+ <ul class="notes">
+  <li>Phải ghi <code>Output = T</code> để kết quả nhân cũng là <code>T</code>, đúng kiểu trả về của <code>area</code>.</li>
+  <li><code>mul(self, ...)</code> lấy giá trị, mà <code>&amp;self</code> chỉ cho mượn <code>self.width</code>. Thêm <code>Copy</code> để copy ra, hoặc viết hàm nhận luôn <code>Rectangle&lt;T&gt;</code> theo giá trị (<code>area_consume</code>).</li>
+ </ul>
+ <div class="lcap">Listing 18-5 <span>projects/s18_121_trait_bounds/src/main.rs</span></div>
+<pre><code>impl&lt;T&gt; Rectangle&lt;T&gt;
+where
+    T: Mul&lt;Output = T&gt; + Copy, // T nhân được (kết quả cũng là T) VÀ copy được
+{
+    fn area(&amp;self) -&gt; T {
+        self.width * self.height
+    }
+}
+// Method có bound RIÊNG: chỉ tồn tại khi T: Display
+impl&lt;T: Display&gt; Rectangle&lt;T&gt; {
+    fn describe(&amp;self) -&gt; String {
+        format!("{} x {}", self.width, self.height)
+    }
+}
+/// impl Trait ở vị trí tham số = đường tắt cho &lt;T: Display&gt;
+fn show(x: impl Display) -&gt; String {
+    format!("&lt;{x}&gt;")
+}
+/// Trả về impl Trait: "một kiểu nào đó có Display"
+fn status_text(ok: bool) -&gt; impl Display {
+    if ok { "OK" } else { "FAIL" }
+}</code></pre>
+ <p><code>Rectangle&lt;String&gt;</code> vẫn tạo được và có <code>describe()</code>, nhưng gọi <code>area()</code> thì <code>error[E0599]: the method `area` exists for struct `Rectangle&lt;String&gt;`, but its trait bounds were not satisfied</code>. <b>Trait bound là bộ lọc</b>: thu hẹp <code>T</code> xuống các kiểu có đủ khả năng.</p>
+ <p>Về đường dẫn trait: trait trong prelude (<code>Clone</code>, <code>Copy</code>, <code>PartialOrd</code>, <code>Iterator</code>...) dùng thẳng tên. Trait ở module khác thì <code>impl std::fmt::Display for X</code>, hoặc <code>use std::fmt;</code> rồi <code>impl fmt::Display</code>. Đường dẫn đầy đủ giúp phân biệt hai trait cùng tên như <code>std::fmt::Write</code> và <code>std::io::Write</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s18_121_trait_bounds
+[1] area i32 = 20, area f64 = 10
+[1] describe = 4 x 5
+[2] Rectangle&lt;String&gt; vẫn tạo được, có describe = a x b
+[3] area_consume = 21
+[4] show(42) = &lt;42&gt;, show("hi") = &lt;hi&gt;, status = OK
+[5] average u16 = 505, average f32 = 25</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C không có, C++20 mới có</div>
+  <p>C không có cơ chế ràng buộc kiểu cho macro hay <code>void*</code>. C++20 có <b>concepts</b>: <code>template&lt;typename T&gt; requires std::integral&lt;T&gt;</code>, tương đương trait bound. Trước C++20, lỗi template dài cả màn hình.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Trung bình cho mọi kiểu số, và cái bẫy tràn</div>
+<pre><code>fn average&lt;T&gt;(samples: &amp;[T]) -&gt; T
+where
+    T: Copy + Add&lt;Output = T&gt; + Div&lt;Output = T&gt; + From&lt;u8&gt;,
+{
+    let mut sum = T::from(0);
+    for &amp;s in samples {
+        sum = sum + s; // ⚠️ với u16, tổng có thể TRÀN (debug: panic)
+    }
+    sum / T::from(samples.len() as u8)
+}</code></pre>
+  <p>Chạy được cho cả <code>u16</code> (ADC) và <code>f32</code>: ra <code>505</code> và <code>25</code>. Thực tế nên cộng bằng <code>u32</code> để khỏi tràn. Driver generic <code>struct Bme280&lt;I2C: embedded_hal::i2c::I2c&gt; { i2c: I2C }</code>: bound bảo đảm đối tượng truyền vào thật sự có <code>write_read</code>.</p>
+ </div>
+
+ <h2 id="ch18-7"><small>18.7 <i>· bài 122</i></small>Trait object và vtable</h2>
+ <p>Bài toán: một danh sách chứa nhiều loại hình.</p>
+<pre><code>trait Shape { fn area(&amp;self) -&gt; f64; }
+struct Circle { radius: f64 }                // radius 3.0
+struct Rectangle { width: f64, height: f64 } // 4 x 5</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Thử</th><th>Kết quả</th></tr>
+  <tr><td><code>vec![circle, rectangle]</code></td><td><code>E0308 mismatched types</code>: Vec chỉ chứa một kiểu</td></tr>
+  <tr><td><code>vec![&amp;circle, &amp;rectangle]</code></td><td><code>E0308</code>: <code>&amp;Circle</code> khác <code>&amp;Rectangle</code></td></tr>
+  <tr><td><code>let v: Vec&lt;dyn Shape&gt;</code></td><td><code>error[E0277]: the size for values of type `dyn Shape` cannot be known at compilation time</code></td></tr>
+  <tr><td><code>let v: Vec&lt;&amp;dyn Shape&gt; = vec![&amp;circle, &amp;rectangle];</code></td><td>được</td></tr>
+ </table></div>
+ <p><code>dyn Shape</code> là "bất kỳ kiểu nào implement Shape": Circle 8 byte, Rectangle 16 byte, nên kích thước không cố định. Đó là <b>DST</b> (Dynamically Sized Type, kiểu không rõ kích thước). Vec cần mọi phần tử cùng kích thước. Giải pháp: đặt <code>dyn Shape</code> <b>sau một con trỏ</b>; con trỏ luôn có kích thước cố định. <code>&amp;Circle</code> được tự động ép thành <code>&amp;dyn Shape</code> (unsizing coercion).</p>
+ <p>Giờ xem máy thật sự làm gì khi gọi <code>shape.area()</code> qua fat pointer:</p>
+</section>
+
+<div class="sim" id="ch18-sim2"></div>
+<script>{
+const {rect,txt,line,region,cell,hlfill}=SIM;
+const stk=(h)=>cell(20,50,160,50,'circle','radius 3.0',{hl:h===0,c:'var(--blue)',vfs:13})+cell(20,130,160,62,'rectangle','4.0 | 5.0',{hl:h===1,c:'var(--blue)',vfs:13})+txt(20,212,'8 B / 16 B',{fs:12,c:'var(--mute)'});
+const fp=(i,hd,hv)=>{const y=50+i*80;return cell(210,y,86,48,'['+i+'] data','ptr',{hl:hd,c:'var(--blue)',vfs:12})+cell(298,y,86,48,'vtable','ptr',{hl:hv,c:'var(--ok)',vfs:12})};
+const vt=(i,name,size,fn,hrow)=>{const y=40+i*135;let s=rect(420,y,170,120,{fill:'var(--bg)',stroke:hrow!=null?'var(--ok)':'var(--ink)',sw:hrow!=null?3:2})+txt(428,y-6,'vtable · '+name,{fs:12,w:700});const rows=['drop_in_place','size = '+size,'align = 8','area → '+fn];rows.forEach((r,k)=>{if(hrow===k)s+=rect(422,y+4+k*29,166,26,{fill:hlfill('var(--acc)'),stroke:'none'});s+=txt(430,y+22+k*29,r,{fs:12,w:hrow===k?700:400})});return s};
+const vts=(h0,h1)=>vt(0,'Circle',8,'Circle::area',h0)+vt(1,'Rectangle',16,'Rect::area',h1);
+const ptrs=(a)=>line(212,74,184,75,a===0?'var(--acc)':'var(--rule)',{sw:2})+line(386,74,418,70,a===0?'var(--acc)':'var(--rule)',{sw:2})+line(212,154,184,160,a===1?'var(--acc)':'var(--rule)',{sw:2})+line(386,154,418,200,a===1?'var(--acc)':'var(--rule)',{sw:2});
+const out=(s)=>txt(210,270,s,{fs:15,w:700,c:'var(--acc)'});
+SIM.mount('ch18-sim2',{
+ title:'Mô phỏng 18-2 · Gọi shape.area() qua vtable', sub:'fat pointer → vtable → hàm thật',
+ W:600,H:300,
+ code:['let circle = Circle { radius: 3.0 };','let rectangle = Rectangle { width: 4.0, height: 5.0 };','let v: Vec<&dyn Shape> = vec![&circle, &rectangle];','for shape in &v {','    print_area(*shape);  // shape.area()','}'],
+ bg:()=>region(10,30,180,200,'STACK')+region(200,30,195,200,'BUFFER CỦA VEC')+txt(420,22,'.RODATA / FLASH',{cls:'lab',fs:13}),
+ steps:[
+  {l:[1,2],t:'Hai biến trên stack',x:'circle chỉ có radius (8 byte), rectangle có width và height (16 byte). Không có con trỏ ẩn nào bên trong.',d:()=>stk()},
+  {l:3,t:'Ép thành &dyn Shape',x:'Mỗi phần tử Vec là fat pointer 16 byte: data ptr trỏ vào biến, vtable ptr trỏ vào bảng của kiểu đó. Các vtable được compiler tạo sẵn lúc compile.',d:()=>stk()+fp(0)+fp(1)+vts()+ptrs()},
+  {l:4,t:'Lấy phần tử 0',x:'shape là fat pointer đầu tiên: (địa chỉ circle, vtable Circle). Hàm print_area không biết đây là hình gì.',d:()=>stk()+fp(0,1,1)+fp(1)+vts()+ptrs(0)},
+  {l:5,t:'① Đọc vtable ptr',x:'Máy đọc nửa sau của fat pointer, đi theo tới vtable <Circle as Shape> trong flash.',d:()=>stk()+fp(0,0,1)+fp(1)+vts(-1)+ptrs(0)},
+  {l:5,t:'② Lấy ô area',x:'Trong vtable, ô "area" chứa địa chỉ của Circle::area. Mỗi method của trait có một ô cố định.',d:()=>stk()+fp(0,0,1)+fp(1)+vts(3)+ptrs(0)},
+  {l:5,t:'③ Gọi với data ptr làm &self',x:'Gọi Circle::area, truyền nửa đầu (data ptr) làm &self. π × 3 × 3 = 28.27.',out:'    area = 28.27',d:()=>stk(0)+fp(0,1,0)+fp(1)+vts(3)+ptrs(0)+out('Circle::area(&circle) = 28.27')},
+  {l:5,t:'Phần tử 1: cùng ba bước',x:'Fat pointer thứ hai trỏ tới vtable <Rectangle as Shape>. Cùng một dòng code, nhưng giờ ô area dẫn tới Rect::area: 4 × 5 = 20.',out:'    area = 28.27\n    area = 20.00',d:()=>stk(1)+fp(0)+fp(1,1,1)+vts(null,3)+ptrs(1)+out('Rect::area(&rectangle) = 20.00')},
+  {l:3,t:'size_of_val đọc từ vtable',x:'Ô size trong vtable cho biết kích thước thật của dữ liệu sau con trỏ: 8 và 16. Đó là cách Rust biết kích thước của một DST lúc chạy.',out:'[2] size_of_val qua &dyn (đọc từ vtable): circle = 8, rectangle = 16',d:()=>stk()+fp(0)+fp(1)+vts(1,1)+ptrs()}
+ ]
+});
+}</script>
+
+<section class="body">
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s18_122_trait_objects_vtable
+[1] Vec&lt;&amp;dyn Shape&gt;:
+    area = 28.27
+    area = 20.00
+[2] size_of: Circle = 8, Rectangle = 16, &amp;Circle = 8, &amp;dyn Shape = 16
+[2] size_of_val qua &amp;dyn (đọc từ vtable): circle = 8, rectangle = 16
+[2] data ptr: circle @ 0xb1475ff3b8, rectangle @ 0xb1475ff3c0 (trỏ vào biến trên stack)
+[3] &amp;mut dyn Write → String:
+[LOG] boot ok
+[LOG] sensor ready</code></pre>
+ <p>Mỗi cặp (kiểu, trait) có <b>đúng một vtable</b>, gồm <code>drop_in_place</code>, size, align và con trỏ tới từng method. Bài giảng nói fat pointer "4 + 4 byte" là trên máy 32-bit; trên PC 64-bit là 8 + 8.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C viết tay, C++ giấu vptr trong object</div>
+<pre><code>struct shape_ops { double (*area)(const void *self); };              // vtable
+struct shape     { const struct shape_ops *ops; const void *self; }; // ≈ &amp;dyn Shape
+double a = s.ops-&gt;area(s.self);</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C++ <code>virtual</code></th><th>Rust <code>dyn Trait</code></th></tr>
+   <tr><td>Con trỏ vtable nằm ở</td><td><b>bên trong mỗi object</b> (vptr ẩn)</td><td><b>trong con trỏ</b> (fat pointer)</td></tr>
+   <tr><td><code>sizeof(Circle)</code></td><td>8 + 8 (vptr) = 16</td><td><b>8</b>, không có gì ẩn</td></tr>
+   <tr><td>Dùng kiểu không qua <code>dyn</code></td><td>vẫn mang vptr</td><td>không tốn gì</td></tr>
+   <tr><td>Biến kiểu có sẵn thành trait object</td><td>phải thiết kế trước (kế thừa)</td><td>kiểu nào implement trait cũng được</td></tr>
+  </table></div>
+ </div>
+ <div class="scroll"><table>
+  <tr><th></th><th>Static <code>&lt;T: Shape&gt;</code></th><th>Dynamic <code>&amp;dyn Shape</code></th></tr>
+  <tr><td>Quyết định</td><td>lúc compile (monomorphization)</td><td>lúc chạy (vtable)</td></tr>
+  <tr><td>Tốc độ</td><td>nhanh nhất, inline được</td><td>thêm một lần gọi gián tiếp</td></tr>
+  <tr><td>Code sinh ra</td><td>một bản cho <b>mỗi</b> kiểu (tốn flash)</td><td><b>một</b> bản + một vtable mỗi kiểu</td></tr>
+  <tr><td>Trộn nhiều kiểu trong một danh sách</td><td>không</td><td>có</td></tr>
+ </table></div>
+ <h3>Dyn compatibility (bổ sung)</h3>
+ <p>Không phải trait nào cũng làm trait object được. Trait có method trả về <code>Self</code>:</p>
+<pre><code>trait Cloner { fn dup(&amp;self) -&gt; Self; }
+fn f(x: &amp;dyn Cloner) {}
+//     ⛔ error[E0038]: the trait `Cloner` is not dyn compatible</code></pre>
+ <p>Qua <code>dyn</code>, compiler không biết <code>Self</code> là kiểu nào nên không biết kích thước giá trị trả về. Method generic cũng gặp vấn đề tương tự. Cách gỡ: thêm <code>where Self: Sized</code> vào method đó; method ấy không gọi được qua <code>dyn</code> nữa, nhưng trait thì vẫn dùng được với <code>dyn</code>.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Bảng ops, flash, và logger đa đích</div>
+  <ul class="plain">
+   <li>Bảng driver / HAL ops trong C là vtable; trong Rust là <code>&amp;dyn Trait</code>.</li>
+   <li>Đánh đổi flash: <code>dyn</code> là một bản code + vtable mỗi kiểu, generic là một bản code cho mỗi kiểu. Firmware nhiều loại cảm biến mà flash ít thì <code>dyn</code> có thể nhỏ hơn.</li>
+   <li>Logger nhận <code>&amp;mut dyn core::fmt::Write</code>: cùng code log, đích là UART, RTT hay buffer tùy ý.</li>
+  </ul>
+<pre><code>/// Logger nhận BẤT KỲ đích ghi nào: String, UART, RTT...
+fn log_line(out: &amp;mut dyn std::fmt::Write, msg: &amp;str) {
+    let _ = writeln!(out, "[LOG] {msg}");
+}</code></pre>
+ </div>
+
+ <h2 id="ch18-8"><small>18.8 <i>· bài 123</i></small>Box&lt;dyn Trait&gt;: sở hữu trait object</h2>
+ <p><code>Vec&lt;&amp;dyn Shape&gt;</code> chỉ <b>mượn</b>: bản gốc vẫn dùng được (<code>circle.radius</code> in ra <code>1</code>), nhưng mọi tham chiếu phải sống ngắn hơn biến gốc. Muốn danh sách <b>sở hữu</b> các hình, dùng <code>Box</code>.</p>
+ <p><code>Box&lt;T&gt;</code> (module <code>std::boxed</code>) là <b>smart pointer</b>: đặt dữ liệu lên heap, tự giải phóng khi hết scope, một chủ sở hữu duy nhất. Kích thước Box luôn cố định, như cái hộp đặt trên sàn: đồ bên trong to hay nhỏ thì cái hộp vẫn vậy (chương 21 nói kỹ hơn).</p>
+ <div class="bars" role="img" aria-label="Box i32 8 byte, Box dyn Shape 16 byte, Box u8 slice 16 byte">
+  <div class="bar"><code>Box&lt;i32&gt;</code><div class="tr"><div class="fill b" style="width:50%"></div></div><span class="v">8 B</span></div>
+  <div class="bar"><code>Box&lt;dyn Shape&gt;</code><div class="tr"><div class="fill" style="width:100%"></div></div><span class="v">16 B</span></div>
+  <div class="bar"><code>Box&lt;[u8]&gt;</code><div class="tr"><div class="fill" style="width:100%"></div></div><span class="v">16 B</span></div>
+ </div>
+ <p class="cap"><b>Hình 18-3.</b> Đo thật: Box thường là một con trỏ; Box của DST là fat pointer (data + vtable, hoặc data + len).</p>
+ <div class="lcap">Listing 18-6 <span>projects/s18_123_box_dyn/src/main.rs</span></div>
+<pre><code>let vec_of_shapes: Vec&lt;Box&lt;dyn Shape&gt;&gt; = vec![Box::new(c2), Box::new(r2)];
+// println!("{}", c2.radius);
+//     ⛔ error[E0382]: borrow of moved value: `c2`
+
+/// Bài giảng: nhận Box theo giá trị → LẤY quyền sở hữu, drop khi hàm kết thúc
+fn print_area(shape: Box&lt;dyn Shape&gt;) {
+    println!("    area = {:.2}", shape.area()); // tự deref; (*shape).area() cũng được
+}
+/// Bổ sung: chỉ mượn → Vec không bị tiêu thụ
+fn print_area_ref(shape: &amp;dyn Shape) {
+    println!("    area = {:.2}", shape.area());
+}
+for shape in &amp;vec_of_shapes {
+    print_area_ref(shape.as_ref()); // hoặc &amp;**shape
+}
+for shape in vec_of_shapes {
+    print_area(shape);              // Vec bị tiêu thụ, mỗi Box drop sau khi in
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s18_123_box_dyn
+[1] Vec&lt;&amp;dyn Shape&gt; (mượn):
+    area = 3.14
+    area = 6.00
+[1] circle.radius vẫn dùng được: 1
+[2] Box::new(10) = 10, heap @ 0x17a63338ee0 · size_of::&lt;Box&lt;i32&gt;&gt;() = 8
+[2] size_of: Box&lt;dyn Shape&gt; = 16, Box&lt;[u8]&gt; = 16 (fat pointer)
+[3] duyệt bằng tham chiếu (Vec còn nguyên):
+    area = 28.27
+    area = 20.00
+[3] duyệt theo giá trị như bài giảng (Vec bị tiêu thụ, mỗi Box drop sau khi in):
+    area = 28.27
+<span class="hl">    🧹 drop Circle(r = 3)</span>
+    area = 20.00
+<span class="hl">    🧹 drop Rectangle(4 x 5)</span>
+[4] enum dispatch: 0.79, 1.00 · size_of::&lt;AnyShape&gt;() = 24
+[5] hết main → drop các biến còn lại:
+    🧹 drop Circle(r = 0.5)
+    🧹 drop Rectangle(1 x 1)
+    🧹 drop Rectangle(2 x 3)
+    🧹 drop Circle(r = 1)</code></pre>
+ <p class="cap">Struct có <code>impl Drop</code> in ra lúc bị giải phóng. Địa chỉ heap trên máy bạn sẽ khác.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Box&lt;dyn Shape&gt; = unique_ptr&lt;Shape&gt; có compiler canh cửa</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>C++</th><th>Rust</th></tr>
+   <tr><td>Cấp phát</td><td><code>malloc</code></td><td><code>std::make_unique&lt;Circle&gt;()</code></td><td><code>Box::new(circle)</code></td></tr>
+   <tr><td>Đa hình</td><td><code>void*</code> + struct ops</td><td><code>std::unique_ptr&lt;Shape&gt;</code> + <code>virtual</code></td><td><code>Box&lt;dyn Shape&gt;</code></td></tr>
+   <tr><td>Giải phóng</td><td>tự <code>free</code> (dễ quên, dễ free 2 lần)</td><td>tự động</td><td>tự động</td></tr>
+   <tr><td>Dùng sau khi move</td><td>không ai cấm</td><td><code>unique_ptr</code> thành null, dùng là UB</td><td><b>lỗi compile</b> E0382</td></tr>
+  </table></div>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Không có heap? Dùng enum dispatch</div>
+  <p><code>Box</code> cần heap (crate <code>alloc</code> + global allocator). Firmware <code>no_std</code> không allocator thì dùng <code>&amp;dyn Trait</code> trỏ tới biến <code>static</code>, hoặc <b>enum dispatch</b>, thường được ưu tiên trên MCU:</p>
+<pre><code>enum AnyShape {
+    Circle(Circle),
+    Rect(Rectangle),
+}
+impl AnyShape {
+    fn area(&amp;self) -&gt; f64 {
+        match self {
+            AnyShape::Circle(c) =&gt; c.area(),
+            AnyShape::Rect(r) =&gt; r.area(),
+        }
+    }
+}</code></pre>
+  <p>Không heap, không vtable. <code>size_of::&lt;AnyShape&gt;()</code> = 24 (kiểu lớn nhất + tag), xếp được trong một mảng thường.</p>
+ </div>
+
+ <h2 id="ch18-9"><small>18.9 <i>· bài 124</i></small>Bố cục bộ nhớ thật của Box&lt;dyn Trait&gt;</h2>
+ <p>Giảng viên vẽ mỗi <code>Box::new(circle)</code> như một vùng heap chứa cả dữ liệu lẫn vtable pointer: Circle 8 + 4 = 12 byte, Rectangle 16 + 4 = 20 byte. Từ đó kết luận <code>dyn Shape</code> là DST (12 hay 20), còn Box thì cố định. Cú pháp ép kiểu tường minh: <code>Box::new(circle) as Box&lt;dyn Shape&gt;</code>.</p>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">vptr không nằm trong object</div>
+  <p>Kết luận "DST thay đổi, Box cố định" là <b>đúng</b>. Nhưng hình vẽ đặt vptr <b>bên trong object</b> là cách của C++. Rust không làm vậy: vtable pointer nằm trong <b>Box</b> (fat pointer), vùng heap chỉ chứa dữ liệu. Số đo thật bên dưới chứng minh.</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th>Đo</th><th>Kết quả</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>size_of::&lt;Circle&gt;()</code></td><td>8</td><td>chỉ có <code>radius</code>, không có vptr ẩn</td></tr>
+  <tr><td><code>size_of::&lt;Box&lt;Circle&gt;&gt;()</code></td><td>8</td><td>con trỏ mỏng (kiểu đã biết)</td></tr>
+  <tr><td><code>size_of::&lt;Box&lt;dyn Shape&gt;&gt;()</code></td><td>16</td><td>fat pointer: data ptr + vtable ptr</td></tr>
+  <tr><td><code>size_of_val(&amp;*boxed_circle)</code></td><td>8</td><td>vùng heap của Circle chỉ 8 byte</td></tr>
+  <tr><td>buffer <code>Vec&lt;Box&lt;dyn Shape&gt;&gt;</code> (2 phần tử)</td><td>2 × 16 = 32</td><td>mỗi phần tử là một fat pointer</td></tr>
+ </table></div>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 250" role="img" aria-label="Vec trên stack trỏ tới buffer chứa hai fat pointer, mỗi cái trỏ tới vùng heap dữ liệu riêng và vtable trong flash">
+  <text x="20" y="22" class="lab" font-size="12">STACK</text><text x="170" y="22" class="lab" font-size="12">HEAP: BUFFER CỦA VEC</text><text x="430" y="22" class="lab" font-size="12">HEAP: CẤP PHÁT RIÊNG</text>
+  <g font-size="12"><rect x="20" y="34" width="110" height="80" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="30" y="56">ptr</text><text x="30" y="80">len = 2</text><text x="30" y="104">cap = 2</text>
+  <rect x="170" y="34" width="110" height="34" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="180" y="56">data ptr</text>
+  <rect x="280" y="34" width="110" height="34" fill="var(--bg)" stroke="var(--ok)" stroke-width="2"/><text x="290" y="56">vtable ptr</text>
+  <rect x="170" y="68" width="110" height="34" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="180" y="90">data ptr</text>
+  <rect x="280" y="68" width="110" height="34" fill="var(--bg)" stroke="var(--ok)" stroke-width="2"/><text x="290" y="90">vtable ptr</text>
+  <text x="170" y="120" style="fill:var(--mute)">…bd70, …bd80 (cách 0x10)</text>
+  <rect x="430" y="34" width="120" height="34" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="440" y="56">radius = 3.0</text><text x="558" y="56" style="fill:var(--mute)">8 B</text>
+  <rect x="430" y="80" width="150" height="34" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="440" y="102">4.0 | 5.0</text><text x="586" y="102" style="fill:var(--mute)">16 B</text>
+  <text x="430" y="152" class="lab" font-size="12">.RODATA / FLASH</text>
+  <rect x="300" y="166" width="160" height="70" fill="var(--tint)" stroke="var(--ok)" stroke-width="2"/><text x="310" y="186">vtable Circle</text><text x="310" y="206">drop | size=8</text><text x="310" y="226">align=8 | area</text>
+  <rect x="470" y="166" width="160" height="70" fill="var(--tint)" stroke="var(--ok)" stroke-width="2"/><text x="480" y="186">vtable Rectangle</text><text x="480" y="206">drop | size=16</text><text x="480" y="226">align=8 | area</text></g>
+  <g fill="none" stroke-width="2"><path d="M130 52 H168" stroke="var(--ink)"/><path d="M280 51 C350 20 400 51 428 51" stroke="var(--blue)"/><path d="M280 85 C340 120 400 97 428 97" stroke="var(--blue)"/><path d="M390 51 C420 140 380 150 380 164" stroke="var(--ok)"/><path d="M390 85 C520 120 540 150 550 164" stroke="var(--ok)"/></g>
+ </svg></div><figcaption><b>Hình 18-4.</b> Bố cục đo thật. Vùng heap của từng hình chỉ chứa dữ liệu; mọi thông tin "đa hình" nằm trong con trỏ.</figcaption></figure>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s18_124_box_dyn_layout
+[1] size_of: Circle = 8, Rectangle = 16 (không có vptr ẩn bên trong)
+[1] size_of::&lt;Box&lt;Circle&gt;&gt;() = 8, size_of::&lt;Box&lt;dyn Shape&gt;&gt;() = 16 (data ptr + vtable ptr)
+[1] size_of_val(&amp;*boxed_circle) = 8, size_of_val(&amp;*boxed_rect) = 16 (đọc từ vtable)
+[2] Vec buffer @ 0x15de7f2bd70, len 2 × 16 byte = 32 byte
+[2]   phần tử 0 @ 0x15de7f2bd70 → dữ liệu heap riêng @ 0x15de7f24ea0 (8 byte), area = 28.27
+[2]   phần tử 1 @ 0x15de7f2bd80 → dữ liệu heap riêng @ 0x15de7f2cc90 (16 byte), area = 20.00
+[3] 2 Circle khác dữ liệu? true · cùng kích thước theo vtable? true · Circle vs Rectangle kích thước: 8 vs 16</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Vì sao Rust chọn fat pointer?</th><th>Giải thích</th></tr>
+  <tr><td>Không tốn bộ nhớ cho mỗi object</td><td>1000 <code>Circle</code> vẫn là 8000 byte. C++ thêm 1000 vptr (8000 byte nữa)</td></tr>
+  <tr><td>Kiểu nào cũng thành trait object được</td><td>không cần thiết kế trước; <code>i32</code> cũng có thể là <code>&amp;dyn Display</code></td></tr>
+  <tr><td>Dùng tĩnh thì không tốn gì</td><td>cùng <code>Circle</code>, dùng trực tiếp thì không có vptr</td></tr>
+  <tr><td>Một kiểu, nhiều trait</td><td><code>&amp;dyn Shape</code> và <code>&amp;dyn Debug</code> của cùng object trỏ tới hai vtable khác nhau</td></tr>
+ </table></div>
+ <p>Đánh đổi duy nhất: con trỏ to gấp đôi.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Struct thanh ghi không bao giờ bị nhét vptr</div>
+  <p>Struct dùng cho thanh ghi hay gói tin không bao giờ bị nhét vptr ẩn vào (khác C++ khi class có <code>virtual</code>). Bố cục <code>#[repr(C)]</code> vẫn đúng như khai báo, kể cả khi kiểu đó implement trait và được dùng qua <code>dyn</code>.</p>
+ </div>
+
+ <h2 id="ch18-10"><small>18.10</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 18-1: LED với toggle mặc định</div>
+  <p>Định nghĩa <code>trait Led</code> có <code>on</code>, <code>off</code>, <code>is_on</code> và <code>toggle</code> mặc định. <code>MockLed</code> chỉ implement ba method đầu.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>trait Led {
+    fn on(&amp;mut self);
+    fn off(&amp;mut self);
+    fn is_on(&amp;self) -&gt; bool;
+    fn toggle(&amp;mut self) {
+        if self.is_on() { self.off() } else { self.on() }
+    }
+}
+struct MockLed { state: bool }
+impl Led for MockLed {
+    fn on(&amp;mut self) { self.state = true; println!("LED on"); }
+    fn off(&amp;mut self) { self.state = false; println!("LED off"); }
+    fn is_on(&amp;self) -&gt; bool { self.state }
+}
+let mut led = MockLed { state: false };
+led.toggle();
+led.toggle();
+println!("is_on = {}", led.is_on());</code></pre>
+<pre class="term"><code>LED on
+LED off
+is_on = false</code></pre>
+  <p>Cài đặt mặc định được phép gọi các method khác của trait.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 18-2: Iterator đếm ngược</div>
+  <p>Viết <code>Countdown { n: u8 }</code> implement <code>Iterator</code>, đếm ngược tới 1.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>struct Countdown { n: u8 }
+impl Iterator for Countdown {
+    type Item = u8;
+    fn next(&amp;mut self) -&gt; Option&lt;u8&gt; {
+        if self.n == 0 { None } else { self.n -= 1; Some(self.n + 1) }
+    }
+}
+let v: Vec&lt;u8&gt; = Countdown { n: 3 }.collect();
+println!("Countdown = {v:?}");</code></pre>
+<pre class="term"><code>Countdown = [3, 2, 1]</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 18-3: Display có chế độ alternate, và dòng LCD</div>
+  <p>Implement <code>Display</code> cho <code>Point { x, y }</code> in <code>(x, y)</code>; nếu người gọi dùng <code>{:#}</code> thì in <code>Point { x = .., y = .. }</code>. Rồi tạo một dòng LCD 16 ký tự: nhãn căn trái, giá trị căn phải 1 chữ số thập phân.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>impl fmt::Display for Point {
+    fn fmt(&amp;self, f: &amp;mut fmt::Formatter) -&gt; fmt::Result {
+        if f.alternate() { write!(f, "Point {{ x = {}, y = {} }}", self.x, self.y) }
+        else { write!(f, "({}, {})", self.x, self.y) }
+    }
+}
+let p = Point { x: 3, y: -1 };
+println!("{p} | {p:#}");
+let line = format!("{:&lt;10}{:&gt;6.1}", "Temp", 25.34);
+println!("[{line}] len = {}", line.len());</code></pre>
+<pre class="term"><code>(3, -1) | Point { x = 3, y = -1 }
+[Temp        25.3] len = 16</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 18-4: Thêm Triangle, tính tổng diện tích</div>
+  <p>Thêm <code>Triangle { base, height }</code> vào <code>Vec&lt;&amp;dyn Shape&gt;</code> (cùng circle r = 3, rectangle 4 x 5) rồi tính tổng diện tích. Có phải sửa vòng lặp không?</p>
+  <div class="sol">Lời giải</div>
+<pre><code>impl Shape for Triangle { fn area(&amp;self) -&gt; f64 { 0.5 * self.base * self.height } }
+let triangle = Triangle { base: 6.0, height: 2.0 };
+let shapes: Vec&lt;&amp;dyn Shape&gt; = vec![&amp;circle, &amp;rectangle, &amp;triangle];
+let total: f64 = shapes.iter().map(|s| s.area()).sum();
+println!("total area = {total:.2}");</code></pre>
+<pre class="term"><code>total area = 54.27</code></pre>
+  <p>Không sửa gì ở chỗ duyệt: thêm kiểu mới mà không đụng code cũ, đúng tinh thần của trait.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 18-5: Hàm nhà máy trả Box&lt;dyn Shape&gt;</div>
+  <p>Viết <code>fn make_shape(kind: &amp;str) -&gt; Box&lt;dyn Shape&gt;</code>: <code>"circle"</code> thì trả Circle bán kính 1, còn lại trả Rectangle 1 x 2.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn make_shape(kind: &amp;str) -&gt; Box&lt;dyn Shape&gt; {
+    if kind == "circle" { Box::new(Circle { radius: 1.0 }) } else { Box::new(Rectangle { width: 1.0, height: 2.0 }) }
+}
+for k in ["circle", "rect"] {
+    println!("make_shape({k:?}).area() = {:.2}", make_shape(k).area());
+}</code></pre>
+<pre class="term"><code>make_shape("circle").area() = 3.14
+make_shape("rect").area() = 2.00</code></pre>
+  <p>Hai nhánh trả <b>hai kiểu khác nhau</b>, đó là lý do phải dùng <code>Box&lt;dyn&gt;</code>. Với 100 Circle + 100 Rectangle trong <code>Vec&lt;Box&lt;dyn Shape&gt;&gt;</code>: buffer 200 × 16 = 3200 byte, dữ liệu 100 × 8 + 100 × 16 = 2400 byte, tổng 5600 byte heap. Dùng enum dispatch <code>[AnyShape; 200]</code>: 200 × 24 = 4800 byte, không heap.</p>
+ </div>
+
+ <h2 id="ch18-11"><small>18.11</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Thiếu method (không có cài đặt mặc định) khi <code>impl</code> thì sao? <span class="o">A. Chạy, gọi tới thì panic · B. Lỗi E0046 lúc compile</span></li>
+  <li><code>size_of::&lt;&amp;dyn Animal&gt;()</code> trên máy 64-bit? <span class="o">A. 8 · B. 16</span></li>
+  <li><code>&amp;dyn Animal</code> khi <code>Animal</code> có <code>type Weight</code>? <span class="o">A. Được · B. Lỗi E0191, phải chỉ rõ <code>Weight = ...</code></span></li>
+  <li><code>#[derive(Display)]</code> có được không? <span class="o">A. Có · B. Không, phải tự <code>impl fmt::Display</code></span></li>
+  <li><code>write!(f, "{}", self)</code> bên trong <code>Display::fmt</code>? <span class="o">A. In đúng · B. Đệ quy vô hạn, tràn stack</span></li>
+  <li>Vì sao <code>Rectangle&lt;T&gt;::area(&amp;self)</code> cần thêm <code>Copy</code> ngoài <code>Mul&lt;Output = T&gt;</code>? <span class="o">A. <code>mul(self)</code> lấy giá trị, mà ta chỉ có <code>&amp;self</code> · B. Cho nhanh</span></li>
+  <li>Vì sao <code>Vec&lt;dyn Shape&gt;</code> không được? <span class="o">A. <code>dyn Shape</code> không biết kích thước (DST) · B. Trait không đặt trong Vec được</span></li>
+  <li>Trong Rust, vtable pointer nằm ở đâu? <span class="o">A. Trong vùng heap của object · B. Trong fat pointer (<code>&amp;dyn</code> / <code>Box&lt;dyn&gt;</code>)</span></li>
+  <li><code>fn f(x: impl Display)</code> tương đương? <span class="o">A. <code>fn f&lt;T: Display&gt;(x: T)</code> · B. <code>fn f(x: &amp;dyn Display)</code></span></li>
+  <li>MCU không có heap thì thay <code>Vec&lt;Box&lt;dyn Shape&gt;&gt;</code> bằng gì? <span class="o">A. Enum dispatch, hoặc <code>&amp;dyn</code> tới biến static · B. Không có cách</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Hợp đồng được kiểm tra lúc compile</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Data ptr + vtable ptr</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Vtable phải biết kiểu trả về của <code>get_weight</code></td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>"Đẹp" thế nào là tùy ứng dụng</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Đã chạy: stack overflow</td></tr>
+  <tr><td>6</td><td><b>A</b></td><td>Thiếu thì E0507</td></tr>
+  <tr><td>7</td><td><b>A</b></td><td>Circle 8 byte hay Rectangle 16 byte?</td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Đo thật: Circle vẫn 8 byte</td></tr>
+  <tr><td>9</td><td><b>A</b></td><td>Static dispatch</td></tr>
+  <tr><td>10</td><td><b>A</b></td><td><code>AnyShape</code> 24 byte, không heap, không vtable</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Trait = tập chữ ký method mà kiểu implement phải có (≈ interface C++, struct con trỏ hàm C). <code>trait T { fn m(&amp;self); }</code> + <code>impl T for MyType</code>.</li>
+   <li>Method mặc định trong trait, kiểu có thể ghi đè; thiếu method bắt buộc là E0046.</li>
+   <li>Associated type <code>type Weight;</code> + <code>Self::Weight</code>: mỗi kiểu chọn <b>một</b> kiểu (như <code>Iterator::Item</code>); làm trait object phải chỉ rõ <code>dyn Animal&lt;Weight = f32&gt;</code>.</li>
+   <li><code>Display</code> không derive được: tự viết <code>fmt(&amp;self, f: &amp;mut Formatter) -&gt; fmt::Result</code>; có luôn <code>to_string()</code>; <code>f.width()</code>, <code>{:&lt;w$}</code>, <code>writeln!(f, ..)?</code>; đừng in <code>self</code> bên trong.</li>
+   <li>Trait bound <code>T: Mul&lt;Output = T&gt; + Copy</code> / <code>where</code>; method chỉ tồn tại khi bound thỏa (E0599).</li>
+   <li><code>dyn Trait</code> là DST, phải nằm sau con trỏ: <code>&amp;dyn</code>, <code>Box&lt;dyn&gt;</code>. Fat pointer = data + vtable (16 byte); vtable mỗi kiểu một bảng trong <code>.rodata</code>; <b>vptr nằm trong con trỏ, không trong object</b>.</li>
+   <li>Static (generic) nhanh, inline, tốn flash; dynamic (<code>dyn</code>) gọn code, trộn kiểu, thêm một lần gọi gián tiếp. Không heap thì dùng <code>&amp;dyn</code> hoặc enum dispatch.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 18</span><span>Tiếp theo: Closure và iterator · Udemy bài 125</span></div>
+</div></div>
+</section>

@@ -1,0 +1,23 @@
+{"errors":[
+ {"code":"E0308","msg":"mismatched types","hint":"Gán hoặc truyền &T vào chỗ cần T. Thêm * để dereference: let tmp: i32 = *r;","where":"ch06-2"},
+ {"code":"E0594","msg":"cannot assign to `*r`, which is behind a `&` reference","hint":"Ghi qua reference chỉ đọc (&). Mượn bằng &mut thay vì &, và referent phải là let mut.","where":"ch06-4"},
+ {"code":"E0596","msg":"cannot borrow `x` as mutable, as it is not declared as mutable","hint":"Lấy &mut (hoặc gọi method &mut self như sort, reverse) trên biến không mut. Thêm mut khi khai báo.","where":"ch06-4"},
+ {"code":"E0499","msg":"cannot borrow `x` as mutable more than once at a time","hint":"Hai &mut cùng còn sống. Dùng xong &mut thứ nhất rồi mới tạo cái thứ hai (xem dòng 'later used here').","where":"ch06-5"},
+ {"code":"E0502","msg":"cannot borrow `x` as mutable because it is also borrowed as immutable","hint":"Trộn & và &mut chồng lấn nhau. Đổi thứ tự: dùng xong reference cũ rồi mới mượn kiểu kia (NLL).","where":"ch06-6"},
+ {"code":"E0277","msg":"the size for values of type `[i32]` cannot be known at compilation time","hint":"Slice [T] phải đứng sau con trỏ: viết &a[0..2] thay vì a[0..2]. In slice bằng {:?}, không phải {}.","where":"ch06-7"}
+],
+"terms":[
+ {"en":"reference","vi":"tham chiếu","note":"&T: lưu địa chỉ như con trỏ C nhưng chỉ đọc mặc định, không null, không dangling","where":"ch06-1"},
+ {"en":"referent","vi":"giá trị được tham chiếu","note":"giá trị/biến mà reference trỏ tới","where":"ch06-1"},
+ {"en":"dereference","vi":"giải tham chiếu","note":"*r lấy giá trị; println!/method/toán tử tự deref","where":"ch06-2"},
+ {"en":"borrow","vi":"mượn","note":"tạo reference bằng & hoặc &mut, không lấy quyền sở hữu","where":"ch06-3"},
+ {"en":"borrower","vi":"người mượn","note":"biến giữ reference","where":"ch06-3"},
+ {"en":"immutable borrow","vi":"mượn chỉ đọc","note":"&x, kiểu &T; nhiều lượt cùng lúc được","where":"ch06-4"},
+ {"en":"mutable borrow","vi":"mượn để ghi","note":"&mut x, kiểu &mut T; chỉ một lượt tại một thời điểm, x phải mut","where":"ch06-4"},
+ {"en":"borrow checker","vi":"bộ kiểm tra mượn","note":"phần compiler bảo đảm luật nhiều người đọc HOẶC một người ghi","where":"ch06-5"},
+ {"en":"NLL (Non-Lexical Lifetimes)","vi":"vòng đời không theo khối","note":"lượt mượn hết hạn ở lần dùng cuối, không phải ở cuối { }","where":"ch06-6"},
+ {"en":"slice","vi":"lát cắt","note":"&[T] / &mut [T]: mượn một đoạn liên tiếp của mảng, Vec, chuỗi","where":"ch06-7"},
+ {"en":"range expression","vi":"biểu thức khoảng","note":"start..end (loại trừ end), start..=end (gồm end), .., start.., ..end","where":"ch06-7"},
+ {"en":"fat pointer","vi":"con trỏ béo","note":"con trỏ kèm độ dài: &[i32] nặng 16 byte trên máy 64-bit","where":"ch06-8"},
+ {"en":"auto-borrow","vi":"tự mượn khi gọi method","note":"arr.sort() tự tạo &mut arr theo chữ ký &mut self","where":"ch06-10"}
+]}

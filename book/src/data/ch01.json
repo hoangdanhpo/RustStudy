@@ -1,0 +1,29 @@
+{"errors":[
+ {"code":"E0505","msg":"cannot move out of `x` because it is borrowed","hint":"Đang có reference mượn x mà lại move/drop x. Dùng xong reference rồi mới move, hoặc clone.","where":"ch01-4"},
+ {"code":"E0597","msg":"`x` does not live long enough","hint":"Reference sống lâu hơn dữ liệu nó trỏ tới. Khai báo dữ liệu ở scope ngoài, hoặc trả về giá trị thay vì reference.","where":"ch01-4"},
+ {"code":"E0382","msg":"borrow of moved value / use of moved value","hint":"Biến đã bị move (gán sang biến khác hoặc truyền vào hàm). Clone, hoặc chỉ cho mượn bằng &.","where":"ch01-4"},
+ {"code":"E0381","msg":"used binding `x` isn't initialized / is possibly-uninitialized","hint":"Biến dùng trước khi chắc chắn được gán. Khởi tạo ngay, hoặc gán ở MỌI nhánh (if là biểu thức).","where":"ch01-5"},
+ {"code":"E0369","msg":"cannot add `{integer}` to `Option<usize>`","hint":"Option không phải con số. Mở hộp bằng match, if let hoặc unwrap_or trước khi tính.","where":"ch01-4"},
+ {"code":"E0502","msg":"cannot borrow `v` as mutable because it is also borrowed as immutable","hint":"Đang giữ &v[..] mà lại sửa v (push có thể cấp phát lại). Sửa xong rồi mới mượn.","where":"ch01-4"},
+ {"code":"E0499","msg":"cannot borrow `x` as mutable more than once at a time","hint":"Hai chỗ (vd hai thread) cùng mượn &mut. Dùng Mutex, atomic, hoặc tách thời điểm mượn.","where":"ch01-5"},
+ {"code":"E0133","msg":"use of mutable static is unsafe and requires unsafe block","hint":"static mut dễ gây data race. Dùng Mutex/atomic thay vì biến global mutable.","where":"ch01-5"},
+ {"code":"E0308","msg":"mismatched types","hint":"Rust không ép kiểu ngầm. Viết đúng kiểu, hoặc đổi rõ ràng bằng as / try_from.","where":"ch01-5"},
+ {"code":"E0004","msg":"non-exhaustive patterns","hint":"match thiếu nhánh. Thêm nhánh còn thiếu hoặc nhánh _ =>.","where":"ch01-5"}
+],
+"terms":[
+ {"en":"memory safety","vi":"an toàn bộ nhớ","note":"safe Rust: code có lỗi bộ nhớ không compile được","where":"ch01-1"},
+ {"en":"undefined behavior","vi":"hành vi không xác định (UB)","note":"chạy đúng, sai hay crash đều có thể","where":"ch01-2"},
+ {"en":"RAII","vi":"gắn tài nguyên vào vòng đời đối tượng","note":"hết scope thì tự trả tài nguyên","where":"ch01-2"},
+ {"en":"ownership","vi":"quyền sở hữu","note":"mỗi giá trị có đúng một owner; owner hết scope thì drop","where":"ch01-3"},
+ {"en":"borrowing","vi":"mượn","note":"nhiều &T hoặc một &mut T tại một thời điểm","where":"ch01-3"},
+ {"en":"lifetime","vi":"vòng đời","note":"reference không sống lâu hơn dữ liệu","where":"ch01-3"},
+ {"en":"borrow checker","vi":"bộ kiểm tra mượn","note":"phần của compiler kiểm tra quy tắc mượn","where":"ch01-4"},
+ {"en":"move","vi":"chuyển quyền sở hữu","note":"let b = a; a không dùng được nữa","where":"ch01-4"},
+ {"en":"dangling pointer","vi":"con trỏ treo","note":"trỏ vào vùng nhớ đã giải phóng","where":"ch01-4"},
+ {"en":"panic","vi":"dừng có kiểm soát","note":"vd khi truy cập ngoài mảng","where":"ch01-5"},
+ {"en":"fat pointer","vi":"con trỏ béo","note":"con trỏ kèm độ dài, như slice &[T]","where":"ch01-5"},
+ {"en":"Cargo","vi":"trình quản lý project/package","note":"tạo, build, chạy, quản lý dependency","where":"ch01-8"},
+ {"en":"crate","vi":"đơn vị biên dịch","note":"binary crate (main.rs) hoặc library crate (lib.rs)","where":"ch01-8"},
+ {"en":"package","vi":"gói","note":"thư mục có Cargo.toml, chứa một hoặc nhiều crate","where":"ch01-8"},
+ {"en":"macro","vi":"macro","note":"tên kết thúc bằng !, vd println!","where":"ch01-9"}
+]}

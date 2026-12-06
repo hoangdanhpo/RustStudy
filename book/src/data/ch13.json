@@ -1,0 +1,29 @@
+{"errors":[
+ {"code":"E0061","msg":"this enum variant takes 3 arguments but 1 argument was supplied","hint":"Tạo variant tuple phải truyền đủ số dữ liệu đã khai báo.","where":"ch13-1"},
+ {"code":"E0533","msg":"expected value, found struct variant","hint":"Variant có tên phải tạo bằng { field: .. }; == không nhận mẫu, dùng matches! hoặc match.","where":"ch13-1"},
+ {"code":"E0369","msg":"binary operation `==` cannot be applied to type","hint":"Thêm #[derive(PartialEq)] cho enum và cho mọi kiểu dữ liệu bên trong variant.","where":"ch13-2"},
+ {"code":"E0308","msg":"mismatched types","hint":"Không gán số nguyên vào enum; pattern literal \"x\" là &str không khớp String, dùng guard if s == \"x\".","where":"ch13-3"},
+ {"code":"E0605","msg":"non-primitive cast","hint":"Chỉ enum không dữ liệu mới ép bằng as; Option phải mở bằng match/if let trước khi dùng như số.","where":"ch13-4"},
+ {"code":"E0004","msg":"non-exhaustive patterns","hint":"Thêm arm cho variant hoặc khoảng giá trị bị thiếu, hoặc arm tổng quát On { .. } / _.","where":"ch13-6"},
+ {"code":"E0573","msg":"expected type, found variant","hint":"Variant không phải kiểu: kiểu trả về là enum (Shape hoặc Self).","where":"ch13-5"},
+ {"code":"E0106","msg":"missing lifetime specifier","hint":"Enum chứa &str hoặc hàm trả &str từ &[&str] cần tham số lifetime 'a.","where":"ch13-9"},
+ {"code":"E0382","msg":"use of moved value","hint":"match e đã move String ra khỏi e; dùng match &e để chỉ mượn.","where":"ch13-6"},
+ {"code":"E0282","msg":"type annotations needed for `Option<_>`","hint":"None / Ok(..) một mình không đủ để suy ra kiểu; ghi rõ Option<i32> hoặc Result<i32, String>.","where":"ch13-7"},
+ {"code":"E0277","msg":"`Option<{integer}>` doesn't implement `std::fmt::Display`","hint":"Option và Result chỉ có Debug: in bằng {:?}.","where":"ch13-7"}
+],
+"terms":[
+ {"en":"enum","vi":"kiểu liệt kê","note":"giá trị là đúng một trong các variant","where":"ch13-1"},
+ {"en":"variant","vi":"biến thể","note":"một lựa chọn của enum, có thể mang dữ liệu riêng","where":"ch13-1"},
+ {"en":"associated data","vi":"dữ liệu đi kèm","note":"dạng tuple, có tên (anonymous struct) hoặc struct","where":"ch13-1"},
+ {"en":"tagged union","vi":"union có nhãn","note":"tag cho biết variant nào + vùng dữ liệu bằng variant lớn nhất","where":"ch13-3"},
+ {"en":"discriminant","vi":"giá trị nhãn","note":"số đại diện variant, tự chọn được với #[repr(u8)]","where":"ch13-4"},
+ {"en":"exhaustive","vi":"đầy đủ","note":"match phải phủ mọi variant/giá trị, thiếu là E0004","where":"ch13-2"},
+ {"en":"matches!","vi":"macro kiểm tra mẫu","note":"trả bool cho biết giá trị có khớp pattern không","where":"ch13-2"},
+ {"en":"Self","vi":"kiểu hiện tại","note":"trong impl Shape, Self = Shape","where":"ch13-5"},
+ {"en":"Option<T>","vi":"giá trị có thể không có","note":"Some(T) hoặc None, thay cho NULL và -1","where":"ch13-7"},
+ {"en":"prelude","vi":"bộ tên tự import","note":"Option, Some, None, Result, Ok, Err dùng không cần use","where":"ch13-7"},
+ {"en":"niche optimization","vi":"tối ưu hốc trống","note":"Option<&T> dùng giá trị 0 làm None nên không tốn thêm byte","where":"ch13-8"},
+ {"en":"let-else","vi":"let hoặc thoát","note":"let Some(v) = x else { return; };","where":"ch13-9"},
+ {"en":"Result<T, E>","vi":"kết quả hoặc lỗi","note":"Ok(T) hoặc Err(E), lỗi mang lý do","where":"ch13-10"},
+ {"en":"must_use","vi":"bắt buộc dùng","note":"bỏ qua Result sinh warning; cố ý bỏ: let _ = ...","where":"ch13-10"}
+]}

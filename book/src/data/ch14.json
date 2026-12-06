@@ -1,0 +1,26 @@
+{"errors":[
+ {"code":"E0282","msg":"type annotations needed for `Vec<_>`","hint":"Vec rỗng mà không dùng gì thêm thì compiler không đoán được kiểu phần tử. Ghi rõ: let v: Vec<i32> = Vec::new();","where":"ch14-1"},
+ {"code":"E0596","msg":"cannot borrow `v` as mutable, as it is not declared as mutable","hint":"push/pop cần &mut. Khai báo let mut v.","where":"ch14-1"},
+ {"code":"E0502","msg":"cannot borrow `d` as mutable because it is also borrowed as immutable","hint":"Đang giữ &v[0] hoặc slice mà lại push (có thể cấp phát lại). Dùng xong tham chiếu rồi mới push, hoặc lưu index thay vì tham chiếu.","where":"ch14-2"},
+ {"code":"E0507","msg":"cannot move out of index of `Vec<String>`","hint":"Không được khuân phần tử không Copy ra khỏi v[i]. Mượn &v[i], hoặc dùng mem::take / mem::replace / remove / swap_remove.","where":"ch14-3"},
+ {"code":"E0499","msg":"cannot borrow `buf` as mutable more than once at a time","hint":"Hai lần &mut trên cùng Vec. Muốn hai nửa không chồng nhau thì dùng split_at_mut.","where":"ch14-8"},
+ {"code":"E0554","msg":"`#![feature]` may not be used on the stable release channel","hint":"Code viết cho nightly. Tính năng đã stable thì bỏ dòng #![feature] (vd extract_if từ Rust 1.87).","where":"ch14-7"},
+ {"code":"E0061","msg":"this method takes 2 arguments but 1 argument was supplied","hint":"Gọi sai số đối số, thường do API đã đổi. extract_if hiện nhận (range, điều_kiện).","where":"ch14-7"},
+ {"code":"E0369","msg":"binary operation `==` cannot be applied to type `Vec<Person>`","hint":"Kiểu phần tử chưa biết so sánh. Thêm #[derive(PartialEq)] (và PartialOrd nếu cần <, >).","where":"ch14-10"},
+ {"code":"E0433","msg":"cannot find type `HashMap` in this scope","hint":"HashMap không có trong prelude: use std::collections::HashMap;","where":"ch14-12"}
+],
+"terms":[
+ {"en":"Vec","vi":"mảng động","note":"struct {ptr, len, cap} trỏ tới buffer liên tục trên heap","where":"ch14-1"},
+ {"en":"capacity","vi":"sức chứa","note":"số phần tử chứa được mà không phải cấp phát lại; khác len","where":"ch14-2"},
+ {"en":"reallocation","vi":"cấp phát lại","note":"len == cap mà push: xin vùng lớn hơn, chép sang, trả vùng cũ (địa chỉ đổi)","where":"ch14-2"},
+ {"en":"amortized O(1)","vi":"O(1) khấu hao","note":"capacity gấp đôi nên tổng chi phí copy tỉ lệ với n","where":"ch14-2"},
+ {"en":"slice","vi":"lát cắt","note":"&[T]: con trỏ + độ dài trỏ vào buffer có sẵn, không copy","where":"ch14-4"},
+ {"en":"closure","vi":"hàm ẩn danh","note":"|x| *x > 0, viết tại chỗ, dùng với retain, extract_if, map_err...","where":"ch14-7"},
+ {"en":"VecDeque","vi":"hàng đợi hai đầu","note":"ring buffer tự lớn; push/pop hai đầu O(1)","where":"ch14-11"},
+ {"en":"ring buffer","vi":"bộ đệm vòng","note":"chỉ số head/tail quay vòng theo modulo; dữ liệu có thể chia hai đoạn","where":"ch14-11"},
+ {"en":"HashMap","vi":"bảng băm","note":"key → value, tra cứu trung bình O(1), thứ tự duyệt không xác định","where":"ch14-12"},
+ {"en":"HashDoS","vi":"tấn công từ chối dịch vụ qua va chạm hash","note":"lý do std dùng hasher có khóa ngẫu nhiên (RandomState)","where":"ch14-12"},
+ {"en":"BTreeMap","vi":"cây B có thứ tự","note":"map luôn sắp theo key, dùng khi cần thứ tự ổn định","where":"ch14-12"},
+ {"en":"entry API","vi":"API ô của key","note":"map.entry(k) trả Occupied/Vacant; or_insert, or_insert_with, and_modify","where":"ch14-13"},
+ {"en":"eager / lazy","vi":"tính ngay / tính khi cần","note":"or_insert(f()) luôn gọi f; or_insert_with(f) chỉ gọi khi Vacant","where":"ch14-13"}
+]}

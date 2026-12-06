@@ -1,0 +1,108 @@
+{
+ "errors": [
+  {
+   "code": "E0597",
+   "msg": "`value` does not live long enough",
+   "hint": "Reference được dùng sau khi dữ liệu nó trỏ tới đã chết. Dùng trong scope, cho dữ liệu sống lâu hơn, hoặc copy giá trị ra.",
+   "where": "ch17-1"
+  },
+  {
+   "code": "E0515",
+   "msg": "cannot return reference to local variable",
+   "hint": "Biến local chết khi hàm return. Trả giá trị sở hữu thay vì reference.",
+   "where": "ch17-1"
+  },
+  {
+   "code": "E0106",
+   "msg": "missing lifetime specifier",
+   "hint": "Elision không xác định được output mượn từ đâu. Ghi rõ 'a cho tham số và kết quả.",
+   "where": "ch17-2"
+  },
+  {
+   "code": "E0621",
+   "msg": "explicit lifetime required in the type of `y`",
+   "hint": "Trả hoặc gán một reference chưa được hứa sống bằng 'a. Thêm 'a vào kiểu tham số đó.",
+   "where": "ch17-3"
+  },
+  {
+   "code": "E0726",
+   "msg": "implicit elided lifetime not allowed here",
+   "hint": "Struct có lifetime: viết impl<'a> S<'a> hoặc impl S<'_>.",
+   "where": "ch17-9"
+  },
+  {
+   "code": "E0133",
+   "msg": "use of mutable static is unsafe and requires unsafe block",
+   "hint": "Dùng Atomic/Mutex thay static mut, hoặc bọc trong unsafe nếu chắc chắn không có data race.",
+   "where": "ch17-10"
+  },
+  {
+   "code": "E0435",
+   "msg": "attempt to use a non-constant value in a constant",
+   "hint": "const phải tính được lúc compile; không dùng biến let.",
+   "where": "ch17-10"
+  }
+ ],
+ "terms": [
+  {
+   "en": "lifetime",
+   "vi": "thời gian sống",
+   "note": "khoảng thời gian reference còn trỏ vào dữ liệu hợp lệ",
+   "where": "ch17-1"
+  },
+  {
+   "en": "scope",
+   "vi": "phạm vi",
+   "note": "vùng code biến truy cập được",
+   "where": "ch17-1"
+  },
+  {
+   "en": "borrow checker",
+   "vi": "bộ kiểm tra mượn",
+   "note": "phân tích lifetime lúc compile, 0 chi phí lúc chạy",
+   "where": "ch17-1"
+  },
+  {
+   "en": "dangling reference",
+   "vi": "tham chiếu treo",
+   "note": "trỏ vào dữ liệu đã bị giải phóng",
+   "where": "ch17-1"
+  },
+  {
+   "en": "lifetime annotation",
+   "vi": "chú thích lifetime",
+   "note": "'a trong chữ ký: hợp đồng, không kéo dài sự sống",
+   "where": "ch17-3"
+  },
+  {
+   "en": "lifetime elision",
+   "vi": "lược bỏ lifetime",
+   "note": "3 quy tắc compiler tự điền lifetime",
+   "where": "ch17-5"
+  },
+  {
+   "en": "'static",
+   "vi": "sống suốt chương trình",
+   "note": "string literal, static, hằng trong flash",
+   "where": "ch17-3"
+  },
+  {
+   "en": "NLL (non-lexical lifetimes)",
+   "vi": "lifetime không theo khối",
+   "note": "lifetime kết thúc ở lần dùng cuối",
+   "where": "ch17-1"
+  },
+  {
+   "en": "zero-copy",
+   "vi": "không sao chép",
+   "note": "parse bằng slice trỏ vào buffer gốc",
+   "where": "ch17-7"
+  },
+  {
+   "en": "const / static",
+   "vi": "hằng / biến tĩnh",
+   "note": "const được dán vào chỗ dùng, static có một địa chỉ cố định",
+   "where": "ch17-10"
+  }
+ ]
+}

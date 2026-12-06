@@ -1,0 +1,180 @@
+<title>Rust cho dân Embedded</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;700;800&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday — giáo trình Rust cho kỹ sư embedded, đọc nội bộ
+   IDEA sách nhập môn in: đầu trang, biểu tượng lề, listing và hình đánh số, mô phỏng bấm từng bước
+   PICTURE mỗi chương: hình mở chương + mô phỏng stack/heap/luồng chạy
+   COLOUR giấy trắng, mực gần đen, cam gỉ #c2410c, xanh thép cho Góc C
+   TYPE Be Vietnam Pro + Literata + JetBrains Mono (đều có tiếng Việt)
+   LAYOUT >=1100px: mục lục dính bên trái 290px + trang sách 940px; hẹp hơn: mục lục gập ở đầu trang */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#17191d,#e9e7e2);--mute:light-dark(#5b6068,#a2a7ae);--rule:light-dark(#e2e2e2,#2c3036);--acc:light-dark(#c2410c,#f07a3e);--blue:light-dark(#1f5f8b,#6fb0dc);--tint:light-dark(#f5f3ef,#1b1e22);--code:light-dark(#f7f7f5,#191c20);--side:light-dark(#eceef0,#1d2126);--ok:light-dark(#2f7d4f,#6cc493);--fix:light-dark(#7a3e9d,#c39be0);--red:light-dark(#d13b1a,#ff7a5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{background:var(--bg);color:var(--ink);font:17px/1.7 Literata,Georgia,serif;overflow-x:clip;margin:0}
+a{color:var(--blue)}
+.layout{display:block}
+nav.toc{border-bottom:1px solid var(--rule);background:var(--bg);padding:12px max(5vw,16px)}
+nav.toc summary{font:800 16px "Be Vietnam Pro",sans-serif;cursor:pointer;min-height:44px;display:flex;align-items:center}
+nav.toc .brand{font:800 20px/1.15 "Be Vietnam Pro",sans-serif;margin:6px 0 2px}
+nav.toc .tag{font:500 13px "Be Vietnam Pro",sans-serif;color:var(--mute);margin-bottom:12px}
+nav.toc ol{list-style:none;margin:0;padding:0}
+nav.toc .part{font:800 12px "Be Vietnam Pro",sans-serif;color:var(--acc);margin:14px 0 4px}
+nav.toc a{display:block;text-decoration:none;color:var(--ink);font:500 14px/1.35 "Be Vietnam Pro",sans-serif;padding:5px 8px;border-left:3px solid transparent}
+nav.toc a:hover{background:var(--tint)}
+nav.toc a.on{border-left-color:var(--acc);background:var(--tint);font-weight:700}
+nav.toc a b{color:var(--mute);font-weight:700;margin-right:6px}
+nav.toc .sub a{font-size:13px;padding-left:30px;color:var(--mute)}
+@media(min-width:1100px){.layout{display:grid;grid-template-columns:290px minmax(0,1fr)}nav.toc{position:sticky;top:0;height:100vh;overflow-y:auto;border-bottom:0;border-right:1px solid var(--rule);padding:20px 14px 40px 18px}nav.toc summary{display:none}}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.page{max-width:940px;margin:0 auto}
+.cover{min-height:min(88svh,820px);display:grid;align-content:center;gap:18px;border-bottom:1px solid var(--rule)}
+.cover h1{font-size:clamp(44px,7vw,76px)}
+.cover .lead{font-size:19px;max-width:60ch}
+.partban{background:var(--ink);color:var(--bg);padding:clamp(28px,5vw,56px) max(5vw,16px)}
+.partban .pn{font:800 15px "Be Vietnam Pro",sans-serif;color:var(--acc)}
+.partban h2{font:800 clamp(30px,4.5vw,44px)/1.1 "Be Vietnam Pro",sans-serif;margin:6px 0 8px;letter-spacing:-.02em}
+.partban p{margin:0;max-width:62ch;opacity:.85}
+.chapter{border-top:1px solid var(--rule)}
+.head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font:600 13px/1.4 "Be Vietnam Pro",sans-serif;color:var(--mute);border-bottom:1px solid var(--rule);padding-bottom:8px}
+.opener{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:36px;align-items:center;margin-top:28px}
+.num{font:800 15px/1 "Be Vietnam Pro",sans-serif;color:var(--acc)}
+h1{font:800 clamp(34px,5vw,50px)/1.05 "Be Vietnam Pro",sans-serif;letter-spacing:-.02em;margin:10px 0 6px}
+.orig{font:500 15px/1.4 "Be Vietnam Pro",sans-serif;color:var(--mute);margin:0}
+.inchap{margin-top:22px;border:2px solid var(--ink);padding:14px 18px}
+.inchap b{font:800 15px "Be Vietnam Pro",sans-serif;display:block;margin-bottom:6px}
+.inchap ul{margin:0;padding:0;list-style:none}
+.inchap li{padding-left:22px;position:relative;font-size:16px;line-height:1.55}
+.inchap li::before{content:"";position:absolute;left:2px;top:.55em;width:9px;height:9px;background:var(--acc);transform:rotate(45deg)}
+figure{margin:0 0 20px}
+figure svg,.art{width:100%;height:auto;display:block}
+figcaption,.cap{font:500 14px/1.45 "Be Vietnam Pro",sans-serif;color:var(--mute);margin-top:8px}
+figcaption b,.cap b{color:var(--ink)}
+.figwrap{overflow-x:auto}
+.figwrap svg{min-width:520px}
+.body{display:grid;grid-template-columns:120px minmax(0,1fr);column-gap:28px;margin-top:36px}
+.body>*{grid-column:2}
+.body>.rail{grid-column:1;justify-self:end}
+.body>.wide,.body>.sim{grid-column:1/-1}
+.drop::first-letter{float:left;font:800 64px/.86 "Be Vietnam Pro",sans-serif;color:var(--acc);margin:6px 10px 0 0}
+p{margin:0 0 16px;max-width:68ch}
+h2{font:800 27px/1.2 "Be Vietnam Pro",sans-serif;letter-spacing:-.01em;margin:40px 0 12px}
+h2 small{font:700 15px "Be Vietnam Pro",sans-serif;color:var(--acc);display:block;margin-bottom:4px}
+h2 small i{font-style:normal;color:var(--mute);font-weight:500}
+h3{font:800 19px/1.3 "Be Vietnam Pro",sans-serif;margin:24px 0 8px}
+ul.plain,ol.plain{margin:0 0 16px;padding-left:22px;max-width:66ch}
+code{font:15px "JetBrains Mono",monospace;background:var(--tint);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+.lcap{font:700 14px "Be Vietnam Pro",sans-serif;border-top:3px solid var(--ink);padding-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+.lcap span{color:var(--mute);font-weight:500;overflow-wrap:anywhere}
+pre{overflow-x:auto;margin:0 0 8px;background:var(--code);border:1px solid var(--rule);padding:14px 16px;font:15px/1.6 "JetBrains Mono",monospace}
+.lcap+pre{border-top:0}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.kw{color:var(--acc);font-weight:600}.st{color:var(--blue)}.cm{color:var(--mute);font-style:italic}.nu{color:var(--ok)}.ty{color:var(--fix)}.mc{color:var(--acc)}
+.run{font:600 14px "Be Vietnam Pro",sans-serif;margin:12px 0 6px}
+.term{background:#15171a;color:#e8e6e1;border:0;border-radius:4px}
+.term .pr{color:#8fd18f}.term .hl{color:#ffd27a}
+.err{background:light-dark(#fff4f1,#2a1a16);border:1px solid light-dark(#f1c4b6,#5a2e22);color:var(--ink)}
+.err .e{color:var(--red);font-weight:600}
+.notes{margin:0 0 18px;padding:0;list-style:none}
+.notes li{padding-left:26px;position:relative;margin-bottom:8px;max-width:66ch}
+.notes li::before{content:"";position:absolute;left:4px;top:.6em;width:10px;height:10px;border:2px solid var(--ink);border-radius:50%}
+.rail{width:96px;text-align:center;font:700 12px/1.25 "Be Vietnam Pro",sans-serif;color:var(--mute);padding-top:6px}
+.rail svg{width:52px;height:52px;display:block;margin:0 auto 4px}
+.box{border-left:4px solid var(--acc);padding:4px 0 4px 18px;margin:6px 0 22px}
+.box.c{border-color:var(--blue)}.box.w{border-color:#e8b200}.box.r{border-color:var(--ok)}.box.tip{border-color:#e8b200}.box.fix{border-color:var(--fix)}
+.box .t,.side .t{font:800 16px "Be Vietnam Pro",sans-serif;margin-bottom:4px}
+.box p:last-child,.side p:last-child{margin-bottom:0}
+.side{background:var(--side);padding:18px 20px;margin:6px 0 22px}
+.side p{font-size:16px}
+.scroll{overflow-x:auto;margin:4px 0 18px}
+table{border-collapse:collapse;width:100%;font:15px/1.45 "Be Vietnam Pro",sans-serif}
+th{text-align:left;font-weight:800;border-bottom:2px solid var(--ink);padding:8px 10px;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:8px 10px;vertical-align:top}
+td code{font-size:14px}
+.sim{border:2px solid var(--ink);margin:10px 0 26px}
+.simhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--ink);color:var(--bg);padding:10px 16px;font:800 15px "Be Vietnam Pro",sans-serif}
+.simhead span{font-weight:500;opacity:.8}
+.simgrid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.4fr)}
+.simcode{background:var(--code);border-right:1px solid var(--rule);padding:14px 0;font:14px/1.75 "JetBrains Mono",monospace;overflow-x:auto}
+.simcode div{padding:0 14px;white-space:pre;border-left:4px solid transparent}
+.simcode div.on{background:light-dark(#fde7d9,#3a2418);border-left-color:var(--acc)}
+.simcode i{color:var(--mute);font-style:normal;display:inline-block;width:2ch;text-align:right;margin-right:12px}
+.simfig{overflow-x:auto;padding:10px}
+.simfig svg{display:block;width:100%;min-width:520px;height:auto}
+.simfig text,figure svg text{font-family:"JetBrains Mono",monospace}
+.simfig text:not([fill]),figure svg text:not([fill]){fill:var(--ink)}
+.simfig .lab,figure svg .lab{font-family:"Be Vietnam Pro",sans-serif;font-weight:800;fill:var(--mute)}
+.simout{font:14px/1.5 "JetBrains Mono",monospace;background:#15171a;color:#e8e6e1;padding:8px 14px;white-space:pre-wrap;min-height:2.2em}
+.simout:empty{display:none}
+.simfoot{border-top:1px solid var(--rule);padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+.simfoot .t{font:800 16px "Be Vietnam Pro",sans-serif}
+.simfoot p{margin:4px 0 0;font-size:16px}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctl button{font:700 15px "Be Vietnam Pro",sans-serif;min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.ctl button:hover{background:var(--tint)}
+.ctl button:disabled{opacity:.35;cursor:default}
+.ctl button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.dots{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.dots b{width:10px;height:10px;border-radius:50%;background:var(--rule)}
+.dots b.on{background:var(--acc)}
+.bars{margin:6px 0 4px;font:600 14px "Be Vietnam Pro",sans-serif}
+.bar{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr) 72px;gap:10px;align-items:center;margin-bottom:8px}
+.bar code{font-size:13px}
+.bar .tr{height:22px;background:var(--tint)}
+.bar .fill{height:100%;background:var(--acc)}
+.bar .fill.b{background:var(--blue)}
+.bar .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.try{border:2px dashed var(--acc);padding:14px 18px;margin:6px 0 20px}
+.try .t{font:800 16px "Be Vietnam Pro",sans-serif;color:var(--acc)}
+.try .sol{font:800 14px "Be Vietnam Pro",sans-serif;margin:12px 0 4px;color:var(--ok)}
+.quiz{counter-reset:q;padding:0;margin:0 0 14px;list-style:none}
+.quiz li{counter-increment:q;padding-left:34px;position:relative;margin-bottom:10px;max-width:68ch}
+.quiz li::before{content:counter(q);position:absolute;left:0;top:2px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font:800 13px/24px "Be Vietnam Pro",sans-serif;text-align:center}
+.quiz .o{display:block;font-size:15px;color:var(--mute)}
+.remember{background:var(--ink);color:var(--bg);padding:20px 22px;margin:8px 0 10px}
+.remember .t{font:800 18px "Be Vietnam Pro",sans-serif;margin-bottom:8px}
+.remember ul{margin:0;padding-left:20px}
+.remember li{margin-bottom:6px}
+.remember code{background:color-mix(in srgb,var(--bg) 16%,transparent);color:var(--bg)}
+.foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font:600 13px "Be Vietnam Pro",sans-serif;color:var(--mute);border-top:1px solid var(--rule);padding-top:10px;margin-top:36px}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:10px 0 20px}
+.legend div{display:flex;gap:10px;align-items:center;font:500 14px/1.35 "Be Vietnam Pro",sans-serif}
+.legend svg{width:38px;height:38px;flex:none}
+.pending{border:2px dashed var(--rule);padding:24px;color:var(--mute);font:600 16px "Be Vietnam Pro",sans-serif}
+@media(max-width:760px){.opener{grid-template-columns:minmax(0,1fr);gap:20px}.body{grid-template-columns:minmax(0,1fr)}.body>*,.body>.rail,.body>.wide,.body>.sim{grid-column:1;justify-self:start}.body>.wide,.body>.sim,.body>.scroll,.body>pre,.body>figure,.body>.box,.body>.side,.body>.try,.body>.remember{justify-self:stretch}.rail{display:flex;align-items:center;gap:8px;width:auto;text-align:left;padding:0;margin-bottom:-2px}.rail svg{width:34px;height:34px;margin:0}.simgrid{grid-template-columns:minmax(0,1fr)}.simcode{border-right:0;border-bottom:1px solid var(--rule)}.simfoot{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:minmax(90px,120px) minmax(0,1fr) 60px}table{font-size:13px}th,td{padding:6px 5px}}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-c" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--blue)"/><text x="26" y="34" text-anchor="middle" font-family="Be Vietnam Pro,sans-serif" font-weight="800" font-size="24" fill="#fff">C</text></symbol>
+ <symbol id="i-chip" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--acc)"/><rect x="16" y="16" width="20" height="20" rx="2" fill="none" stroke="#fff" stroke-width="3"/><path d="M21 10v6M31 10v6M21 36v6M31 36v6M10 21h6M10 31h6M36 21h6M36 31h6" stroke="#fff" stroke-width="3"/></symbol>
+ <symbol id="i-warn" viewBox="0 0 52 52"><path d="M26 4 49 46H3Z" fill="#e8b200"/><path d="M26 18v14" stroke="#17191d" stroke-width="5" stroke-linecap="round"/><circle cx="26" cy="39" r="3" fill="#17191d"/></symbol>
+ <symbol id="i-tech" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--ink)"/><circle cx="18" cy="24" r="6" fill="none" stroke="var(--bg)" stroke-width="3"/><circle cx="34" cy="24" r="6" fill="none" stroke="var(--bg)" stroke-width="3"/><path d="M24 24h4M12 24H8M40 24h4" stroke="var(--bg)" stroke-width="3"/><path d="M19 35q7 5 14 0" fill="none" stroke="var(--bg)" stroke-width="3" stroke-linecap="round"/></symbol>
+ <symbol id="i-pin" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--ok)"/><path d="M20 12h12l-2 10 6 6H16l6-6Z" fill="#fff"/><path d="M26 28v13" stroke="#fff" stroke-width="3" stroke-linecap="round"/></symbol>
+ <symbol id="i-tip" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="#e8b200"/><path d="M26 11a10 10 0 0 0-6 18v4h12v-4a10 10 0 0 0-6-18Z" fill="#fff"/><path d="M21 37h10M22 41h8" stroke="#17191d" stroke-width="2.5" stroke-linecap="round"/></symbol>
+ <symbol id="i-fix" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--fix)"/><path d="M15 37l3-9 15-15 6 6-15 15Z" fill="#fff"/><path d="M15 37l9-3" stroke="var(--fix)" stroke-width="2"/></symbol>
+</svg>
+<script>
+/* Bộ mô phỏng dùng chung. Các chương gọi: SIM.mount('chNN-simK', spec) */
+window.SIM=(()=>{
+ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const rect=(x,y,w,h,o={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}"${o.rx?` rx="${o.rx}"`:''} fill="${o.fill||'var(--bg)'}" stroke="${o.stroke||'var(--ink)'}" stroke-width="${o.sw??2}"${o.dash?' stroke-dasharray="6 5"':''}${o.op!=null?` opacity="${o.op}"`:''}/>`;
+ const txt=(x,y,s,o={})=>`<text x="${x}" y="${y}" font-size="${o.fs||14}"${o.a?` text-anchor="${o.a}"`:''}${o.w?` font-weight="${o.w}"`:''}${o.c?` style="fill:${o.c}"`:''}${o.op!=null?` opacity="${o.op}"`:''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`;
+ const arrow=(x1,y1,x2,y2,c='var(--acc)',o={})=>{const dx=x2>=x1?1:-1,mx=(x1+x2)/2;return `<path d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2-10*dx} ${y2}" fill="none" stroke="${c}" stroke-width="${o.sw||3}"${o.dash?' stroke-dasharray="6 5"':''}/><path d="M${x2-12*dx} ${y2-7} ${x2} ${y2} ${x2-12*dx} ${y2+7}Z" fill="${c}"/>`};
+ const line=(x1,y1,x2,y2,c='var(--acc)',o={})=>`<path d="M${x1} ${y1} L${x2} ${y2}" stroke="${c}" stroke-width="${o.sw||3}" fill="none"${o.dash?' stroke-dasharray="6 5"':''}/>`+(o.head===false?'':(()=>{const a=Math.atan2(y2-y1,x2-x1),L=12,W=7;const p=(d,s)=>[x2-L*Math.cos(a)+s*W*Math.sin(a),y2-L*Math.sin(a)-s*W*Math.cos(a)];const[a1,b1]=p(0,1),[a2,b2]=p(0,-1);return `<path d="M${a1} ${b1} ${x2} ${y2} ${a2} ${b2}Z" fill="${c}"/>`})());
+ const region=(x,y,w,h,label)=>txt(x,y-10,label,{cls:'lab',fs:13})+rect(x,y,w,h,{fill:'var(--tint)',stroke:'var(--rule)',sw:1});
+ const hlfill=c=>`color-mix(in srgb,${c} 14%,var(--bg))`;
+ const cell=(x,y,w,h,top,val,o={})=>{const dead=o.dead,hl=o.hl,c=o.c||'var(--acc)';return rect(x,y,w,h,{stroke:dead?'var(--rule)':hl?c:(o.stroke||'var(--ink)'),sw:hl?3:2,fill:hl?hlfill(c):'var(--bg)',dash:o.dash})+(top!=null?txt(x+12,y+22,top,{fs:13,op:dead?.4:1,c:o.topc}):'')+(val!=null?txt(x+12,y+(top!=null?h-14:h/2+6),dead&&o.deadText?o.deadText:val,{fs:dead?12:(o.vfs||16),w:dead?400:600,c:dead?'var(--mute)':(o.vc||c)}):'')+(dead?`<path d="M${x+8} ${y+8} ${x+w-8} ${y+h-8}" stroke="var(--mute)" stroke-width="2" opacity=".5"/>`:'')};
+ function mount(id,S){
+  const root=document.getElementById(id);if(!root)return;let i=0;
+  const W=S.W||600,H=S.H||300;
+  root.innerHTML=`<div class="simhead">${esc(S.title||'Mô phỏng')}<span>${esc(S.sub||'')}</span></div><div class="simgrid"><div class="simcode">${(S.code||[]).map((c,k)=>`<div data-l="${k+1}"><i>${k+1}</i>${esc(c)}</div>`).join('')}</div><div class="simfig"><svg viewBox="0 0 ${W} ${H}" role="img"></svg></div></div><div class="simout"></div><div class="simfoot"><div><div class="t"></div><p></p><div class="dots">${S.steps.map(()=>'<b></b>').join('')}</div></div><div class="ctl"><button type="button" data-a="-1">◀ Lùi</button><button type="button" class="go" data-a="1">Bước tiếp ▶</button><button type="button" data-a="0">Làm lại</button></div></div>`;
+  const svg=root.querySelector('svg'),lines=root.querySelectorAll('.simcode div'),dots=root.querySelectorAll('.dots b'),bs=root.querySelectorAll('.ctl button'),out=root.querySelector('.simout');
+  const show=()=>{const s=S.steps[i];let body='';try{body=(S.bg?S.bg(s,i):'')+(typeof s.d==='function'?s.d():(s.d||''))}catch(e){body=txt(20,40,'Lỗi vẽ: '+e.message,{c:'var(--red)'})}svg.innerHTML=body;svg.setAttribute('aria-label',(s.t||'')+': '+(s.x||''));const ls=[].concat(s.l||[]);lines.forEach(el=>el.classList.toggle('on',ls.includes(+el.dataset.l)));dots.forEach((d,k)=>d.classList.toggle('on',k===i));root.querySelector('.simfoot .t').textContent=`Bước ${i+1}/${S.steps.length} · ${s.t||''}`;root.querySelector('.simfoot p').textContent=s.x||'';out.textContent=s.out||'';bs[0].disabled=i===0;bs[1].disabled=i===S.steps.length-1};
+  root.querySelector('.ctl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=+b.dataset.a;i=a===0?0:Math.max(0,Math.min(S.steps.length-1,i+a));show()});
+  root.tabIndex=0;root.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){i=Math.min(S.steps.length-1,i+1);show();e.preventDefault()}if(e.key==='ArrowLeft'){i=Math.max(0,i-1);show();e.preventDefault()}});
+  show();
+ }
+ return {esc,rect,txt,arrow,line,region,cell,hlfill,mount};
+})();
+</script>

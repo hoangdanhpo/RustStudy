@@ -1,0 +1,1218 @@
+<section class="chapter" id="ch13" data-title="Enum, Option và Result">
+<div class="band"><div class="page">
+<div class="head"><span>Phần III · Tự tạo kiểu dữ liệu</span><span>Udemy bài 69–73, 88</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 13</div>
+  <h1>Enum: Gói hàng có dán nhãn</h1>
+  <p class="orig">Enums · Option&lt;T&gt; · Result&lt;T, E&gt;</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Kiểu dữ liệu "chỉ được là MỘT trong mấy thứ", và mỗi thứ mang đồ riêng</li>
+    <li>Enum trong RAM: một cái nhãn (tag) và một ngăn vừa món to nhất</li>
+    <li>Viết method cho enum, match từng variant không sót cái nào</li>
+    <li><code>Option&lt;T&gt;</code>: tạm biệt <code>NULL</code> và cái <code>-1</code> thần thánh</li>
+    <li><code>Result&lt;T, E&gt;</code>: tạm biệt mã lỗi <code>int</code> và <code>errno</code></li>
+    <li>State machine, parser lệnh UART, thanh ghi <code>#[repr(u8)]</code> cho firmware</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Ba gói hàng có nhãn: MovingUp chứa 100, -67, 78; None rỗng; Err chứa phiếu lỗi NotConnected">
+   <g font-family="Be Vietnam Pro,sans-serif">
+    <text x="20" y="24" font-size="14" font-weight="800" style="fill:var(--mute)">KHO HÀNG CỦA COMPILER</text>
+    <rect x="20" y="40" width="200" height="140" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+    <path d="M20 80 H220" stroke="var(--ink)" stroke-width="2"/>
+    <rect x="34" y="50" width="120" height="22" rx="4" fill="var(--acc)"/>
+    <text x="94" y="66" font-size="13" font-weight="800" style="fill:#fff" text-anchor="middle">nhãn: MovingUp</text>
+    <text x="34" y="108" font-size="13" style="fill:var(--mute)">ruột hàng</text>
+    <g font-family="JetBrains Mono,monospace" font-size="16" font-weight="700" fill="var(--ink)">
+     <rect x="34" y="120" width="52" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="60" y="146" text-anchor="middle">100</text>
+     <rect x="94" y="120" width="52" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="120" y="146" text-anchor="middle">-67</text>
+     <rect x="154" y="120" width="52" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="180" y="146" text-anchor="middle">78</text>
+    </g>
+    <rect x="250" y="40" width="190" height="110" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2" stroke-dasharray="7 5"/>
+    <rect x="264" y="50" width="76" height="22" rx="4" fill="var(--blue)"/>
+    <text x="302" y="66" font-size="13" font-weight="800" style="fill:#fff" text-anchor="middle">None</text>
+    <text x="345" y="118" font-size="14" style="fill:var(--mute)" text-anchor="middle">(hộp rỗng)</text>
+    <rect x="250" y="172" width="190" height="110" rx="6" fill="var(--tint)" stroke="var(--red)" stroke-width="2"/>
+    <rect x="264" y="182" width="60" height="22" rx="4" fill="var(--red)"/>
+    <text x="294" y="198" font-size="13" font-weight="800" style="fill:#fff" text-anchor="middle">Err</text>
+    <g transform="translate(290 220) rotate(-5)"><rect width="130" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="10" y="18" font-size="12" style="fill:var(--mute)">phiếu lý do</text><text x="10" y="36" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--red)">NotConnected</text></g>
+    <text x="20" y="214" font-size="14" style="fill:var(--ink)">Nhìn nhãn trước,</text>
+    <text x="20" y="236" font-size="14" style="fill:var(--ink)">rồi mới được mở hộp.</text>
+    <text x="20" y="262" font-size="13" style="fill:var(--mute)">(đó chính là match)</text>
+   </g>
+  </svg>
+  <figcaption><b>Hình 13-1.</b> Một giá trị enum giống một gói hàng: cái <b>nhãn</b> cho biết bên trong là loại gì, <b>ruột</b> chứa đồ đúng loại đó. <code>Option</code> là gói có thể rỗng, <code>Result</code> là gói có thể kèm phiếu báo hỏng.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Bạn viết C cho ESP32 đã lâu, hẳn từng có đoạn code thế này: một <code>enum state</code>, kèm ba biến toàn cục <code>current_channel</code>, <code>error_code</code>, <code>retry_count</code>, và một bộ nhớ ngầm trong đầu kiểu "biến nào chỉ có nghĩa ở trạng thái nào". Ba tháng sau đồng nghiệp đọc <code>error_code</code> trong lúc máy đang ở trạng thái <code>IDLE</code>, và thế là có một buổi debug dài.</p>
+ <p>Rust giải bài này bằng <b>enum</b>, một thứ mạnh hơn nhiều so với <code>enum</code> của C. Cả chương chỉ cần một hình ảnh: <b>gói hàng có dán nhãn</b>. Nhãn nói gói đó là loại gì. Ruột chứa đồ của đúng loại đó. Muốn lấy đồ ra, bạn phải đọc nhãn trước: đó là <code>match</code>. Và compiler là anh thủ kho khó tính, không cho ai thò tay vào ruột khi chưa đọc nhãn.</p>
+
+ <h2 id="ch13-1"><small>13.1 <i>· bài 69</i></small>Enum: "chỉ được là một trong mấy thứ"</h2>
+ <p><b>Enum</b> (enumeration, kiểu liệt kê) là một kiểu dữ liệu mới mà mỗi giá trị của nó là <b>đúng MỘT</b> trong số các <b>variant</b> (biến thể) đã liệt kê. Điểm làm nên khác biệt: <b>mỗi variant có thể mang dữ liệu riêng</b>.</p>
+ <div class="lcap">Listing 13-1 <span>hai enum đầu tiên (bài 69)</span></div>
+<pre><code>enum GameState {
+    Restart,
+    End,
+    Pause,
+}
+
+enum CarStatus {
+    MovingUp(u32, u32, u32),   // variant này có dữ liệu đi kèm
+    MovingDown,
+    NotMoving,
+}</code></pre>
+ <p>Tạo một giá trị bằng cú pháp <code>TênEnum::TênVariant</code>, kèm dữ liệu nếu variant cần:</p>
+<pre><code>let state = GameState::Pause;                 // kiểu của state: GameState
+let s = CarStatus::MovingUp(100, 5, 7);       // phải đủ 3 giá trị
+let s = CarStatus::MovingUp(100);             // thiếu 2 giá trị</code></pre>
+<pre class="err"><code><span class="e">error[E0061]</span>: this enum variant takes 3 arguments but 1 argument was supplied</code></pre>
+ <p>Quy ước đặt tên: tên enum và tên variant đều là <code>UpperCamelCase</code> (<code>CarStatus</code>, <code>MovingUp</code>), khác với field của struct là <code>snake_case</code>. Đặt sai thì compiler nhắc nhẹ:</p>
+<pre class="term"><code>warning: type `car_status` should have an upper camel case name
+warning: variant `moving_up` should have an upper camel case name</code></pre>
+
+ <h3>Ba kiểu "ruột hàng"</h3>
+ <p>Dữ liệu đi kèm (associated data) của một variant có ba dạng. Bạn trộn chúng thoải mái trong cùng một enum:</p>
+<pre><code>struct Point { x: i32, y: i32 }
+
+enum CarStatus {
+    MovingUp { speed: u32, x: i32, y: i32 },   // ① dữ liệu CÓ TÊN (anonymous struct)
+    MovingDown(u32, i32, i32),                 // ② dữ liệu kiểu TUPLE
+    NotMoving(Point),                          // ③ dữ liệu là một STRUCT có sẵn
+    NotWorking,                                // không có dữ liệu
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Kiểu</th><th>Khai báo</th><th>Tạo giá trị</th></tr>
+  <tr><td>① Có tên</td><td><code>MovingUp { speed: u32, x: i32, y: i32 }</code></td><td><code>CarStatus::MovingUp { speed: 100, x: -67, y: 78 }</code></td></tr>
+  <tr><td>② Tuple</td><td><code>MovingDown(u32, i32, i32)</code></td><td><code>CarStatus::MovingDown(100, -67, 78)</code></td></tr>
+  <tr><td>③ Struct</td><td><code>NotMoving(Point)</code></td><td><code>CarStatus::NotMoving(Point { x: 0, y: 0 })</code></td></tr>
+ </table></div>
+ <ul class="notes">
+  <li>Kiểu ① gọi là cú pháp <b>anonymous struct</b>: giống khai báo struct nhưng không đặt tên struct, dùng ngoặc nhọn <code>{ }</code>.</li>
+  <li>① <b>dễ đọc hơn</b> ②: gặp <code>MovingUp(100, -67, 78)</code> bạn phải đoán 100 là gì, còn <code>{ speed: 100, x: -67, y: 78 }</code> thì đọc là hiểu.</li>
+  <li>Variant có tên mà tạo bằng ngoặc tròn thì bị chặn:</li>
+ </ul>
+<pre class="err"><code>CarStatus::MovingUp(100)
+<span class="e">error[E0533]</span>: expected value, found struct variant `CarStatus::MovingUp`</code></pre>
+
+ <h3>Struct là "VÀ", enum là "HOẶC"</h3>
+ <p>Đây là ý quan trọng nhất của mục này. Struct có <b>tất cả</b> các field cùng lúc. Enum chỉ có <b>một</b> variant tại một thời điểm.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 200" role="img" aria-label="Struct Point có cả x và y; enum Shape chỉ là Circle hoặc Rectangle">
+  <g font-family="Be Vietnam Pro,sans-serif">
+   <text x="20" y="24" font-size="14" font-weight="800" style="fill:var(--mute)">struct Point = x VÀ y</text>
+   <rect x="20" y="40" width="250" height="130" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <rect x="40" y="70" width="95" height="70" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <rect x="155" y="70" width="95" height="70" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <text x="87" y="112" font-size="18" font-weight="700" text-anchor="middle" style="fill:var(--ink)" font-family="JetBrains Mono,monospace">x</text>
+   <text x="202" y="112" font-size="18" font-weight="700" text-anchor="middle" style="fill:var(--ink)" font-family="JetBrains Mono,monospace">y</text>
+   <text x="145" y="162" font-size="13" text-anchor="middle" style="fill:var(--mute)">luôn có đủ cả hai ngăn</text>
+   <text x="320" y="24" font-size="14" font-weight="800" style="fill:var(--mute)">enum Shape = Circle HOẶC Rectangle</text>
+   <rect x="320" y="40" width="260" height="130" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <rect x="340" y="60" width="100" height="26" rx="4" fill="var(--acc)"/>
+   <text x="390" y="78" font-size="13" font-weight="800" text-anchor="middle" style="fill:#fff">Circle</text>
+   <rect x="460" y="60" width="100" height="26" rx="4" fill="var(--bg)" stroke="var(--rule)" stroke-width="2" stroke-dasharray="5 4"/>
+   <text x="510" y="78" font-size="13" text-anchor="middle" style="fill:var(--mute)">Rectangle</text>
+   <rect x="340" y="100" width="220" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="450" y="128" font-size="15" font-weight="700" text-anchor="middle" style="fill:var(--ink)" font-family="JetBrains Mono,monospace">x, y, radius</text>
+   <text x="450" y="162" font-size="13" text-anchor="middle" style="fill:var(--mute)">chỉ một nhãn được dán tại một lúc</text>
+  </g>
+ </svg></div><figcaption><b>Hình 13-2.</b> Tạo struct phải điền <b>mọi</b> field. Tạo enum chỉ chọn <b>một</b> variant và điền dữ liệu của variant đó.</figcaption></figure>
+ <p>Biến <code>mut</code> có thể đổi sang variant khác, kể cả khi dữ liệu khác hẳn. Giống như bóc nhãn cũ, dán nhãn mới, thay ruột:</p>
+<pre><code>let mut current_car_status = CarStatus::NotMoving(Point { x: 0, y: 0 });
+current_car_status = CarStatus::MovingUp { speed: 100, x: -67, y: 78 };</code></pre>
+
+ <h2 id="ch13-2"><small>13.2 <i>· bài 69</i></small>So sánh enum và lấy dữ liệu ra</h2>
+ <p>Thử hỏi "xe có đang hỏng không?" bằng <code>==</code>:</p>
+<pre><code>if current_car_status == CarStatus::NotWorking { ... }</code></pre>
+ <p>Lần lượt gặp các lỗi sau (đã chạy thử):</p>
+ <div class="scroll"><table>
+  <tr><th>Tình huống</th><th>Compiler nói</th></tr>
+  <tr><td>Enum <b>chưa</b> có <code>#[derive(PartialEq)]</code></td><td><code>error[E0369]: binary operation `==` cannot be applied to type `CarStatus`</code>, kèm gợi ý <code>consider annotating `CarStatus` with #[derive(PartialEq)]</code></td></tr>
+  <tr><td>Enum có derive nhưng <b><code>Point</code> thì chưa</b></td><td><code>error[E0369]: binary operation `==` cannot be applied to type `&amp;Point`</code></td></tr>
+  <tr><td>Derive cho <b>cả hai</b></td><td>compile ✅</td></tr>
+ </table></div>
+ <p>Vì sao <code>Point</code> cũng phải có? So sánh <code>NotMoving(p1) == NotMoving(p2)</code> nghĩa là phải so <code>p1 == p2</code>. Code mà <code>derive</code> sinh ra cần <b>mọi thứ bên trong</b> cũng so được (trait <code>PartialEq</code>).</p>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t"><code>==</code> không nhận "mẫu"</div>
+  <p>Bạn muốn hỏi "có phải đang <code>MovingUp</code> không, tốc độ bao nhiêu cũng được". Viết thế này là sai:</p>
+<pre class="err"><code>if current_car_status == CarStatus::MovingUp { .. } { }
+<span class="e">error[E0533]</span>: expected value, found struct variant `CarStatus::MovingUp`</code></pre>
+  <p><code>==</code> cần một <b>giá trị đầy đủ</b> ở vế phải. Muốn kiểm tra theo mẫu, dùng macro <code>matches!</code>, trả về <code>bool</code>:</p>
+<pre><code>matches!(current_car_status, CarStatus::MovingUp { .. })   // true / false</code></pre>
+ </div>
+ <div class="scroll"><table>
+  <tr><th>Bạn cần</th><th>Dùng</th></tr>
+  <tr><td>So với variant <b>không có dữ liệu</b> (<code>NotWorking</code>)</td><td><code>==</code> (sau khi <code>derive(PartialEq)</code>)</td></tr>
+  <tr><td>Hỏi "có phải variant X không?", bỏ qua dữ liệu</td><td><code>matches!(v, Enum::X { .. })</code></td></tr>
+  <tr><td>Lấy dữ liệu ra, xử lý từng variant</td><td><b><code>match</code></b> / <code>if let</code> ✅ cách chuẩn</td></tr>
+ </table></div>
+
+ <h3>match: đọc nhãn, mở hộp</h3>
+ <div class="lcap">Listing 13-2 <span>trích từ projects/s13_69_enums/src/main.rs</span></div>
+<pre><code>for status in [
+    CarStatus::MovingUp { speed: 100, x: -67, y: 78 },
+    CarStatus::NotMoving(Point { x: 5, y: 9 }),
+    CarStatus::NotWorking,
+] {
+    match status {
+        CarStatus::MovingUp { speed, .. } =&gt; {
+            // `..` = bỏ qua các field còn lại (x, y)
+            println!("[4] Car is moving up with speed {speed}");
+        }
+        CarStatus::NotMoving(Point { x, .. }) =&gt; {
+            println!("[4] Car is not moving and x is {x}");
+        }
+        _ =&gt; println!("[4] Car is not moving up"),
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s13_69_enums
+...
+[4] Car is moving up with speed 100
+[4] Car is not moving and x is 5
+[4] Car is not moving up</code></pre>
+ <ul class="notes">
+  <li><code>{ speed, .. }</code>: lấy field <code>speed</code> ra thành biến cùng tên. <b><code>..</code></b> nghĩa là "mấy field còn lại kệ nó".</li>
+  <li><code>NotMoving(Point { x, .. })</code>: pattern <b>lồng nhau</b>. Mở enum, rồi mở tiếp struct bên trong.</li>
+  <li>Không dùng <code>..</code> mà lấy cả <code>x</code>, <code>y</code> rồi bỏ đó thì có <code>warning: unused variable: `x`</code>.</li>
+  <li><b>Exhaustive</b> (phải đủ): match liệt kê đủ mọi variant thì <b>không cần <code>_</code></b>. Thiếu một variant là lỗi compile.</li>
+ </ul>
+<pre><code>match current_state {
+    ButtonState::Pressed =&gt; ...,
+    ButtonState::NotPressed =&gt; ...,
+    ButtonState::Bouncing(ms) =&gt; println!("Button is bouncing for {} ms", ms),
+}   // đủ 3 variant → không cần catch-all</code></pre>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Một đống warning lúc mới học</div>
+  <p>Viết code thử với enum, bạn sẽ gặp cả rổ cảnh báo kiểu này (đã chạy thật):</p>
+<pre class="term"><code>warning: unused variable: `x`
+warning: value assigned to `current_car_status` is never read
+warning: fields `x` and `y` are never read
+warning: field `0` is never read
+warning: variants `MovingDown` and `NotWorking` are never constructed</code></pre>
+  <p>Đó là cảnh báo <b>dead code</b> (code không ai dùng), không phải lỗi. Lúc học có thể tắt: <code>#[allow(dead_code)]</code> đặt trên một <code>enum</code>, hoặc <code>#![allow(dead_code, unused_variables)]</code> ở <b>dòng đầu</b> file (dấu <code>#!</code> = áp cho cả module/crate). Code thật thì nên để cảnh báo hiện, nó giúp bạn tìm code thừa.</p>
+ </div>
+
+ <h2 id="ch13-3"><small>13.3 <i>· bài 69</i></small>Bên trong gói hàng: tagged union an toàn</h2>
+ <p>Giờ mở nắp RAM ra xem một giá trị enum trông thế nào. Với dân C, câu trả lời rất quen: nó chính là cái <b>tagged union</b> bạn vẫn tự viết tay. Chỉ khác là lần này compiler giữ chìa khóa.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C enum chỉ là tên đặt cho số nguyên</div>
+<pre><code>enum GameState { RESTART, END, PAUSE };   /* = 0, 1, 2 */
+enum GameState g = 1;                     /* C cho gán số */
+g = 42;                                   /* C vẫn cho! 42 chẳng thuộc variant nào */</code></pre>
+  <p>Rust thì không:</p>
+<pre class="err"><code>let g: GameState = 1;
+<span class="e">error[E0308]</span>: mismatched types</code></pre>
+  <p>Muốn variant mang dữ liệu, C phải tự ghép <code>enum</code> + <code>union</code>, và không ai cản bạn đọc nhầm:</p>
+<pre><code>typedef struct {
+    enum { MOVING_UP, NOT_MOVING, NOT_WORKING } tag;   /* đang là variant nào */
+    union {
+        struct { uint32_t speed; int32_t x, y; } moving_up;
+        struct Point not_moving;
+    } data;                                            /* dùng chung vùng nhớ */
+} CarStatus;
+
+CarStatus s;
+s.tag = NOT_WORKING;
+printf("%u", s.data.moving_up.speed);   /* C cho đọc! tag nói NOT_WORKING → rác */</code></pre>
+  <p>Rust enum <b>chính là</b> cấu trúc đó, nhưng compiler bảo đảm tag và dữ liệu luôn khớp: chỉ lấy được <code>speed</code> sau khi đã <code>match</code> đúng <code>MovingUp</code>. Còn <code>switch</code> của C thiếu case thì chỉ có <code>-Wswitch</code> cảnh báo, và mất luôn cảnh báo khi có <code>default</code>.</p>
+ </div>
+
+ <p>Bấm từng bước để xem 16 byte của một biến <code>CarStatus</code> thay đổi thế nào khi ta đổi variant.</p>
+</section>
+
+<div class="sim" id="ch13-sim1"></div>
+<script>
+{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const X=[30,172,314,456];
+const off=()=>[0,4,8,12].map((o,k)=>txt(X[k]+4,150,'+'+o+' byte',{fs:12,c:'var(--mute)'})).join('');
+const mem=(tag,f,hlTag)=>cell(X[0],62,136,70,'tag (+pad)',tag,{hl:hlTag,c:'var(--acc)'})+[0,1,2].map(k=>f[k]?cell(X[k+1],62,136,70,f[k][0],f[k][1],{hl:f[k][2],c:'var(--blue)'}):cell(X[k+1],62,136,70,'(không dùng)','· · ·',{dash:1,vc:'var(--mute)'})).join('')+off();
+const note=(a,b)=>txt(30,196,a,{fs:14})+(b?txt(30,222,b,{fs:14,c:'var(--mute)'}):'');
+const arms=(on)=>['MovingUp { speed, .. }','NotMoving(Point { x, .. })','_'].map((a,k)=>rect(30+k*192,244,180,40,{stroke:on===k?'var(--acc)':'var(--ink)',sw:on===k?3:2,fill:on===k?hlfill('var(--acc)'):'var(--bg)'})+txt(40+k*192,269,a,{fs:12,w:on===k?600:400})).join('');
+SIM.mount('ch13-sim1',{
+ title:'Mô phỏng 13-1 · Một enum trong RAM',sub:'tag + vùng dữ liệu bằng variant lớn nhất (bố cục, số tag: minh họa)',
+ W:620,H:300,
+ code:['let mut s = CarStatus::NotMoving(','        Point { x: 0, y: 0 });','s = CarStatus::MovingUp {','        speed: 100, x: -67, y: 78 };','s = CarStatus::NotWorking;','match s {','    MovingUp { speed, .. } => ...,','    NotMoving(Point { x, .. }) => ...,','    _ => println!("[4] Car is not moving up"),','}','// size_of::<CarStatus>() == 16'],
+ bg:()=>region(20,44,580,118,'BIẾN s: CarStatus · 16 byte'),
+ steps:[
+  {l:[1,2],t:'Dán nhãn NotMoving',x:'Compiler ghi tag = NotMoving, rồi đặt Point { x: 0, y: 0 } vào vùng dữ liệu. Point chỉ cần 8 byte, ô cuối không dùng tới.',
+   d:()=>mem('NotMoving · 2',[['Point.x','0',1],['Point.y','0',1],null],1)+note('Nhãn: NotMoving → chỉ 8 byte đầu của vùng dữ liệu có nghĩa.','Vùng dữ liệu rộng 12 byte vì variant lớn nhất (MovingUp) cần 12 byte.')},
+  {l:[3,4],t:'Đổi nhãn sang MovingUp',x:'Gán variant mới: tag đổi thành MovingUp, cả 12 byte dữ liệu được ghi lại: speed, x, y. Cùng một biến, cùng 16 byte, nội dung khác hẳn.',
+   d:()=>mem('MovingUp · 0',[['speed: u32','100',1],['x: i32','-67',1],['y: i32','78',1]],1)+note('Nhãn: MovingUp → cả 3 ô dữ liệu đều có nghĩa.','Đây là lý do CarStatus = 16 byte: 4 (tag + pad) + 12 (MovingUp).')},
+  {l:5,t:'Đổi nhãn sang NotWorking',x:'NotWorking không mang dữ liệu. Chỉ tag đổi. Các byte cũ có thể vẫn nằm đó, nhưng không có cú pháp nào trong Rust an toàn đọc được chúng.',
+   d:()=>mem('NotWorking · 3',[null,null,null],1)+note('Trong C: s.data.moving_up.speed vẫn đọc được → rác.','Trong Rust: muốn lấy speed thì phải match đúng MovingUp trước.')},
+  {l:[6,9],t:'match đọc nhãn trước',x:'match nhìn tag: không phải MovingUp, không phải NotMoving, nên rơi vào arm _. Không arm nào được mở ruột hàng sai nhãn.',out:'[4] Car is not moving up',
+   d:()=>mem('NotWorking · 3',[null,null,null],1)+line(98,134,500,244,'var(--acc)')+arms(2)+txt(30,196,'tag = NotWorking → so lần lượt từng arm',{fs:14})},
+  {l:11,t:'Kích thước đo thật',x:'size_of::<CarStatus>() in ra 16 (output thật của s13_69_enums). Quy tắc: tag + variant lớn nhất + padding để căn lề 4 byte.',out:'[7] size_of: GameState = 1, Register = 1, Point = 8, CarStatus = 16, AdcState = 2',
+   d:()=>mem('tag',[['','speed / Point'],['','x'],['','y']],0)+txt(30,196,'tag + pad: 4 byte  |  vùng dữ liệu = MovingUp: 12 byte',{fs:14,w:600})+txt(30,222,'Tổng: 16 byte. Vị trí tag và thứ tự field là minh họa: Rust được quyền sắp lại.',{fs:13,c:'var(--mute)'})}
+ ]
+});
+}
+</script>
+
+<section class="body">
+ <p>Đây là kích thước <b>đo thật</b> bằng <code>size_of</code> trên máy 64-bit (output <code>[7]</code> của <code>s13_69_enums</code> và <code>s13_72_option</code>):</p>
+ <div class="bars" role="img" aria-label="GameState 1 byte, AdcState 2, Option u8 2, Point 8, Option &amp;u32 8, CarStatus 16">
+  <div class="bar"><code>GameState</code><div class="tr"><div class="fill" style="width:6.25%"></div></div><span class="v">1 B</span></div>
+  <div class="bar"><code>AdcState</code><div class="tr"><div class="fill" style="width:12.5%"></div></div><span class="v">2 B</span></div>
+  <div class="bar"><code>Option&lt;u8&gt;</code><div class="tr"><div class="fill" style="width:12.5%"></div></div><span class="v">2 B</span></div>
+  <div class="bar"><code>Point</code><div class="tr"><div class="fill b" style="width:50%"></div></div><span class="v">8 B</span></div>
+  <div class="bar"><code>Option&lt;&amp;u32&gt;</code><div class="tr"><div class="fill" style="width:50%"></div></div><span class="v">8 B</span></div>
+  <div class="bar"><code>CarStatus</code><div class="tr"><div class="fill" style="width:100%"></div></div><span class="v">16 B</span></div>
+ </div>
+ <p class="cap"><b>Hình 13-3.</b> <code>GameState</code> (3 variant, không dữ liệu) chỉ còn đúng cái nhãn: 1 byte. <code>AdcState</code> = tag 1 byte + 1 byte dữ liệu. <code>Option&lt;&amp;u32&gt;</code> bằng đúng <code>&amp;u32</code>: xem mục 13.8.</p>
+
+ <h2 id="ch13-4"><small>13.4 <i>· bài 69 (bổ sung)</i></small>Enum kiểu C, <code>#[repr(u8)]</code> và state machine</h2>
+ <p>Enum <b>không mang dữ liệu</b> ép sang số được bằng <code>as</code>. Mặc định các giá trị là 0, 1, 2...:</p>
+<pre><code>GameState::End as u8   // 1</code></pre>
+ <p>Enum <b>có dữ liệu</b> thì không ép được, vì không có một con số nào đại diện được cho cả ruột hàng:</p>
+<pre class="err"><code>CarStatus::NotWorking as u8
+<span class="e">error[E0605]</span>: non-primitive cast: `CarStatus` as `u8`</code></pre>
+ <p>Thêm <code>#[repr(u8)]</code> và tự chọn giá trị, bạn có một bảng thanh ghi y như datasheet:</p>
+ <div class="lcap">Listing 13-3 <span>trích từ projects/s13_69_enums/src/main.rs</span></div>
+<pre><code>#[repr(u8)] // mỗi variant chiếm đúng 1 byte, giá trị do ta chọn
+#[derive(Debug, Clone, Copy)]
+#[allow(clippy::upper_case_acronyms)] // tên thanh ghi theo datasheet
+enum Register {
+    CTRL = 0x20,
+    STATUS = 0x27,
+    DATA = 0x28,
+}
+
+for reg in [Register::CTRL, Register::STATUS, Register::DATA] {
+    println!("[6] {reg:?} → address {:#04X}", reg as u8);
+}</code></pre>
+<pre class="term"><code>[1] GameState as u8: Restart = 0, End = 1, Pause = 2
+[6] CTRL → address 0x20
+[6] STATUS → address 0x27
+[6] DATA → address 0x28</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>#define REG_CTRL 0x20</code> nhận mọi số</div>
+  <p>Trong C bạn viết <code>#define REG_CTRL 0x20</code> hoặc <code>enum { REG_CTRL = 0x20 }</code>. Nhưng hàm <code>i2c_write(uint8_t reg, ...)</code> nhận <b>mọi</b> số, truyền nhầm <code>0x99</code> cũng chẳng ai kêu. Ở Rust, nếu hàm nhận <code>reg: Register</code> thì chỉ truyền được các thanh ghi đã khai báo.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">State machine: dữ liệu dính chặt vào trạng thái</div>
+  <p>Enum có dữ liệu là cách tự nhiên nhất để viết state machine. Mỗi trạng thái mang theo thông tin của riêng nó:</p>
+<pre><code>#[derive(Debug)]
+enum AdcState {
+    Idle,
+    Sampling { channel: u8 },   // đang lấy mẫu kênh nào
+    Error(u8),                  // mã lỗi
+}
+
+let mut adc = AdcState::Idle;
+for step in 0..4 {
+    adc = match adc {
+        AdcState::Idle =&gt; AdcState::Sampling { channel: 0 },
+        AdcState::Sampling { channel } if channel &lt; 2 =&gt; AdcState::Sampling {
+            channel: channel + 1,
+        },
+        AdcState::Sampling { .. } =&gt; AdcState::Error(0xE1),
+        AdcState::Error(code) =&gt; {
+            println!("[5] lỗi {code:#X} → reset về Idle");
+            AdcState::Idle
+        }
+    };
+    println!("[5] step {step}: {adc:?}");
+}</code></pre>
+<pre class="term"><code>[5] step 0: Sampling { channel: 0 }
+[5] step 1: Sampling { channel: 1 }
+[5] step 2: Sampling { channel: 2 }
+[5] step 3: <span class="hl">Error(225)</span></code></pre>
+  <p><code>{:?}</code> in số ở hệ 10, nên <code>0xE1</code> hiện thành 225. Trong C bạn cần <code>enum state</code> cộng các biến toàn cục <code>current_channel</code>, <code>error_code</code>, và phải tự nhớ biến nào hợp lệ ở trạng thái nào. Ở đây <b>không thể</b> đọc <code>channel</code> khi đang ở <code>Error</code>. Quên arm <code>AdcState::Error(..)</code> thì compiler chặn ngay:</p>
+<pre class="err"><code><span class="e">error[E0004]</span>: non-exhaustive patterns: `AdcState::Error(_)` not covered</code></pre>
+ </div>
+
+ <h2 id="ch13-5"><small>13.5 <i>· bài 70</i></small>Method cho enum: mỗi method là một <code>match self</code></h2>
+ <p>Enum có <code>impl</code> giống hệt struct: <b>associated function</b> (không có <code>self</code>, hay dùng làm constructor) và <b>method</b> (có <code>self</code>, <code>&amp;self</code> hoặc <code>&amp;mut self</code>).</p>
+ <div class="lcap">Listing 13-4 <span>trích từ projects/s13_70_enum_methods/src/main.rs</span></div>
+<pre><code>use std::f32::consts::PI;
+
+#[derive(Debug)]
+struct Rectangle { x: f32, y: f32, h: f32, w: f32 }
+
+impl Rectangle {
+    fn new(x: f32, y: f32, h: f32, w: f32) -&gt; Self { Self { x, y, h, w } }
+}
+
+#[derive(Debug)]
+enum Shape {
+    Circle { x: f32, y: f32, radius: f32 },
+    Rectangle(Rectangle),
+    Square(f32, f32, f32), // (x, y, side)
+}
+
+impl Shape {
+    // associated function: không có self → gọi Shape::new_circle(...)
+    fn new_circle(x: f32, y: f32, radius: f32) -&gt; Shape {
+        Shape::Circle { x, y, radius } // field init shorthand: x thay cho x: x
+    }
+    fn new_rectangle(x: f32, y: f32, h: f32, w: f32) -&gt; Self {
+        Self::Rectangle(Rectangle::new(x, y, h, w)) // Self = Shape
+    }
+    fn new_square(x: f32, y: f32, side: f32) -&gt; Self {
+        Self::Square(x, y, side)
+    }
+
+    // method: &amp;self = self: &amp;Self → chỉ ĐỌC
+    fn area(&amp;self) -&gt; f32 {
+        match self {
+            // self là &amp;Shape → r là &amp;f32; f32 * &amp;f32 vẫn được (Mul&lt;&amp;f32&gt; for f32)
+            Shape::Circle { radius: r, .. } =&gt; PI * r * r,
+            Shape::Rectangle(rec) =&gt; rec.h * rec.w, // rec: &amp;Rectangle, tự deref khi .h
+            Shape::Square(_, _, s) =&gt; s * s,
+        }
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s13_70_enum_methods
+[1] Circle { x: 0.0, y: 2.0, radius: 4.5 }
+[1] area = 63.617252</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th>Associated function</th><th>Method</th></tr>
+  <tr><td>Tham số đầu</td><td><b>Không</b> có <code>self</code></td><td><code>self</code> / <code>&amp;self</code> / <code>&amp;mut self</code></td></tr>
+  <tr><td>Gọi</td><td><code>Shape::new_circle(...)</code></td><td><code>shape.area()</code></td></tr>
+  <tr><td>Dùng cho</td><td>Constructor (<code>new_...</code>), parser (<code>from_byte</code>)</td><td>Thao tác trên một giá trị cụ thể</td></tr>
+  <tr><td>🆚 C++</td><td><code>static</code> method</td><td>method thường</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính bài giảng: variant không phải là kiểu</div>
+  <p>Trong video, giảng viên viết kiểu trả về là một variant. Compiler không đồng ý:</p>
+<pre class="err"><code>fn new_circle(x: f32, y: f32, radius: f32) -&gt; Shape::Circle { ... }
+<span class="e">error[E0573]</span>: expected type, found variant `Shape::Circle`
+help: try using the variant's enum</code></pre>
+  <p>Chỉ có <code>Shape</code> là <b>kiểu</b>. <code>Shape::Circle{..}</code>, <code>Shape::Rectangle(..)</code>, <code>Shape::Square(..)</code> là các <b>giá trị có thể</b> của kiểu đó. Kiểu trả về phải là <code>Shape</code> (hoặc <code>Self</code>). Khác C: ở C, <code>struct Circle</code> là một kiểu riêng, còn Rust không có kiểu riêng cho từng variant.</p>
+ </div>
+
+ <h3><code>match self</code>: biến lấy ra là reference</h3>
+ <p><code>area(&amp;self)</code> nhận <code>&amp;Shape</code>. Khi match trên một reference, các biến bind ra cũng là reference, nghĩa là chỉ <b>mượn</b>, không copy:</p>
+<pre><code>match self            (self: &amp;Shape)
+  Shape::Circle { radius: r, .. }   →   r: &amp;f32
+  Shape::Rectangle(rec)             →   rec: &amp;Rectangle
+  Shape::Square(_, _, s)            →   s: &amp;f32</code></pre>
+ <p>Thế sao <code>PI * r * r</code> (f32 nhân &amp;f32) vẫn chạy? Vì thư viện chuẩn cài sẵn <code>impl Mul&lt;&amp;f32&gt; for f32</code>, giống <code>i32 + &amp;i32</code> bạn đã gặp. Còn <code>rec.h</code> thì toán tử <code>.</code> tự deref. Khi cần <b>giá trị</b> <code>f32</code> thật (ví dụ để trả tuple) thì viết <code>*x</code>.</p>
+ <p>Trong <code>impl Shape</code>, <b><code>Self</code> = <code>Shape</code></b>: dùng được ở kiểu trả về, lúc tạo giá trị, trong pattern. Đổi tên enum thì khỏi sửa từng chỗ. Hai method dưới đây dùng tới <code>x</code>, <code>y</code> (nếu không sẽ có <code>warning: fields `x` and `y` are never read</code>):</p>
+<pre><code>fn position(&amp;self) -&gt; (f32, f32) {
+    match self {
+        Self::Circle { x, y, .. } | Self::Square(x, y, _) =&gt; (*x, *y), // | gộp 2 variant
+        Self::Rectangle(rec) =&gt; (rec.x, rec.y),
+    }
+}
+
+fn translate(&amp;mut self, dx: f32, dy: f32) {      // &amp;mut self → được SỬA
+    match self {
+        Self::Circle { x, y, .. } | Self::Square(x, y, _) =&gt; {
+            *x += dx; // x: &amp;mut f32 → phải * để ghi
+            *y += dy;
+        }
+        Self::Rectangle(rec) =&gt; {
+            rec.x += dx;
+            rec.y += dy;
+        }
+    }
+}</code></pre>
+<pre class="term"><code>[2] Circle    area =  63.617, position = (0.0, 2.0)
+[2] Rectangle area =   6.000, position = (1.0, 1.0)
+[2] Square    area =  16.000, position = (5.0, 5.0)
+[3] Circle    new position = (10.0, 1.0)
+[3] Rectangle new position = (11.0, 0.0)
+[3] Square    new position = (15.0, 4.0)</code></pre>
+ <ul class="notes">
+  <li>Pattern <code>|</code> gộp được 2 variant khác nhau, miễn các biến cùng tên có <b>cùng kiểu</b> (<code>x</code>, <code>y</code> đều là <code>&amp;f32</code> hoặc đều là <code>&amp;mut f32</code>).</li>
+  <li>Với <code>&amp;mut self</code>, biến bind ra là <code>&amp;mut f32</code>: sửa thẳng dữ liệu <b>bên trong</b> gói hàng.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Đừng viết 3.14</div>
+  <p>Giảng viên dùng <code>3.14</code> trước rồi mới đổi sang <code>std::f32::consts::PI</code>. Với <code>3.14</code>, clippy báo <b>lỗi</b> (lint mức deny), không chỉ cảnh báo: <code>error: approximate value of `f{32, 64}::consts::PI` found</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Bảng chuyển trạng thái gọn trong một match</div>
+  <p>Method <code>next(self, event)</code> nhận trạng thái theo giá trị (<code>LedState</code> là <code>Copy</code>) và trả trạng thái mới. Match trên <b>tuple</b> (trạng thái, sự kiện):</p>
+<pre><code>impl LedState {
+    fn next(self, event: Event) -&gt; LedState {
+        match (self, event) {
+            (LedState::Off, Event::ButtonShort) =&gt; LedState::On,
+            (LedState::On, Event::ButtonShort) =&gt; LedState::Off,
+            (_, Event::ButtonLong) =&gt; LedState::Blinking { period_ms: 500 },
+            (LedState::Blinking { .. }, Event::ButtonShort) =&gt; LedState::Off,
+        }
+    }
+}</code></pre>
+<pre class="term"><code>[4] Off --ButtonShort--&gt; On
+[4] On --ButtonShort--&gt; Off
+[4] Off --ButtonLong--&gt; Blinking { period_ms: 500 }
+[4] Blinking { period_ms: 500 } --ButtonShort--&gt; Off</code></pre>
+  <p>Thiếu một tổ hợp (trạng thái, sự kiện) nào là <code>E0004</code>. Còn parser lệnh UART thì là một associated function trả <code>Option</code>:</p>
+<pre><code>impl Command {
+    fn from_byte(b: u8) -&gt; Option&lt;Command&gt; {
+        match b {
+            b'R' =&gt; Some(Command::Reset),
+            b'?' =&gt; Some(Command::Status),
+            b'0'..=b'9' =&gt; Some(Command::SetLevel(b - b'0')),
+            _ =&gt; None, // byte lạ
+        }
+    }
+}</code></pre>
+<pre class="term"><code>[5] 'R' → reset MCU
+[5] '7' → set level = 7
+[5] '?' → send status
+[5] 'x' → unknown byte → ignore</code></pre>
+  <p>🆚 C: <code>int parse_cmd(uint8_t b, cmd_t *out)</code> trả <code>-1</code> khi lỗi, kèm con trỏ out. Rust gói cả "có/không" lẫn "giá trị" vào một <code>Option&lt;Command&gt;</code>.</p>
+ </div>
+
+ <h2 id="ch13-6"><small>13.6 <i>· bài 71</i></small>Pattern matching: chọn nhãn, soi ruột, lấy đồ</h2>
+ <p>Pattern của enum làm ba việc cùng lúc: <b>chọn variant</b>, <b>kiểm tra dữ liệu</b> bên trong, và <b>lấy dữ liệu ra</b>. Bắt đầu bằng khớp một giá trị cụ thể:</p>
+<pre><code>enum LightState {
+    On { brightness: u8 },
+    Off,
+}
+
+let bulb = LightState::On { brightness: 180 };
+match bulb {
+    LightState::On { brightness: 180 } =&gt; println!("The light is on at brightness 180"),
+    LightState::Off =&gt; println!("The light is off"),
+}</code></pre>
+<pre class="err"><code><span class="e">error[E0004]</span>: non-exhaustive patterns:
+   `LightState::On { brightness: 0_u8..=179_u8 }` and
+   `LightState::On { brightness: 181_u8..=u8::MAX }` not covered</code></pre>
+ <p>Compiler còn chỉ đúng khoảng bị bỏ sót. <code>On { brightness: 180 }</code> chỉ phủ <b>một</b> giá trị của <code>u8</code>. Ba cách sửa:</p>
+ <div class="scroll"><table>
+  <tr><th>Arm thêm vào</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>LightState::On { .. } =&gt; ...</code></td><td>Mọi <code>On</code>, bỏ qua dữ liệu</td></tr>
+  <tr><td><code>LightState::On { brightness: _ } =&gt; ...</code></td><td>Như trên, viết rõ field</td></tr>
+  <tr><td><code>LightState::On { brightness: level } =&gt; ...</code></td><td>Mọi <code>On</code>, <b>lấy</b> độ sáng ra dùng</td></tr>
+ </table></div>
+ <p>Arm cụ thể (<code>180</code>) phải đứng <b>trước</b> arm tổng quát, vì match thử từ trên xuống. Chỉ quan tâm đúng một trường hợp thì dùng <code>if let</code>:</p>
+<pre><code>if let LightState::On { brightness: 200 } = state {
+    println!("[3] if let: brightness is exactly 200");
+}</code></pre>
+
+ <h3>Range, <code>@</code> và <code>matches!</code></h3>
+<pre><code>let desc = match bulb {
+    LightState::On { brightness: 0..=50 } =&gt; "dim".to_string(),
+    LightState::On { brightness: b @ 51..=200 } =&gt; format!("normal ({b})"), // @: kiểm tra + lấy
+    LightState::On { .. } =&gt; "bright".to_string(),
+    LightState::Off =&gt; "off".to_string(),
+};
+matches!(bulb, LightState::On { brightness: 200..=255 })   // bool</code></pre>
+<pre class="term"><code>[2] On { brightness: 20 } → dim, matches!(200..=255) = false
+[2] On { brightness: 120 } → normal (120), matches!(200..=255) = false
+[2] On { brightness: 250 } → bright, matches!(200..=255) = true
+[2] Off → off, matches!(200..=255) = false</code></pre>
+
+ <h3>Wildcard với dữ liệu kiểu tuple: <code>_</code> và <code>..</code></h3>
+<pre><code>enum MyEnum {
+    VariantA(i32, i32),
+    VariantB(String),
+    VariantC(bool, f64),
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Pattern</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>MyEnum::VariantA(_, _)</code></td><td>VariantA, bỏ qua <b>cả hai</b> phần tử</td></tr>
+  <tr><td><code>MyEnum::VariantA(..)</code></td><td>VariantA, bỏ qua <b>mọi</b> phần tử (khỏi đếm)</td></tr>
+  <tr><td><code>MyEnum::VariantA(_, b)</code></td><td>Bỏ phần tử 1, lấy phần tử 2 vào <code>b</code></td></tr>
+  <tr><td><code>MyEnum::VariantA(_, 20)</code></td><td>Phần tử 2 phải <b>bằng 20</b></td></tr>
+  <tr><td><code>MyEnum::VariantA(_, b @ 20)</code></td><td>Phần tử 2 bằng 20 <b>và</b> lấy vào <code>b</code></td></tr>
+  <tr><td><code>MyEnum::VariantA(first, ..)</code></td><td>Lấy phần tử đầu, bỏ phần còn lại</td></tr>
+  <tr><td><code>MyEnum::VariantC(true, _)</code></td><td>Phần tử 1 phải là <code>true</code></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t"><code>String</code> bên trong không khớp được với <code>"Sunday"</code></div>
+<pre class="err"><code>let e = MyEnum::VariantB("Sunday".to_string());
+match e {
+    MyEnum::VariantB("Sunday") =&gt; ...,
+    _ =&gt; ...,
+}
+<span class="e">error[E0308]</span>: mismatched types — expected `String`, found `&amp;str`
+help: consider converting the `String` to a `&amp;str` using `.as_str()`</code></pre>
+  <p>Pattern chỉ chứa được <b>literal</b>, mà <code>"Sunday"</code> là <code>&amp;str</code>, còn ruột hàng là <code>String</code>. Hai cách:</p>
+  <ul class="notes">
+   <li><b>Đổi ruột thành <code>&amp;str</code>:</b> nhưng enum chứa reference thì cần lifetime. <code>enum MyEnum { VariantB(&amp;str) }</code> báo <code>error[E0106]: missing lifetime specifier</code>; phải viết <code>enum MyEnum&lt;'a&gt; { VariantB(&amp;'a str) }</code> (lifetime học sau).</li>
+   <li><b>Giữ <code>String</code>, dùng guard</b> (giảng viên chọn cách này): <code>MyEnum::VariantB(s) if s == "Sunday" =&gt; ...</code>. <code>String == &amp;str</code> so được.</li>
+  </ul>
+ </div>
+
+ <h3>Match trên <code>&amp;enum</code> thì không move (bổ sung)</h3>
+<pre class="err"><code>let e = MyEnum::VariantB("Sunday".to_string());
+match e { MyEnum::VariantB(s) =&gt; println!("{s}"), _ =&gt; {} } // s lấy luôn String → e bị move
+match e { ... }
+<span class="e">error[E0382]</span>: use of moved value
+help: borrow this binding in the pattern to avoid moving the value</code></pre>
+ <p>Sửa: <code>match &amp;e</code> (hoặc duyệt <code>for item in &amp;items</code>). Khi đó <code>s: &amp;String</code>, chỉ <b>mượn</b>, gói hàng vẫn nguyên. Theo ví von của ta: <code>match e</code> là bóc hộp lấy đồ mang đi, <code>match &amp;e</code> là mở nắp nhìn rồi đóng lại.</p>
+<pre><code>match e     → s: String   (MOVE: lấy ra khỏi e, e không dùng được nữa)
+match &amp;e    → s: &amp;String  (BORROW: chỉ nhìn, e còn nguyên)</code></pre>
+ <div class="lcap">Listing 13-5 <span>trích từ projects/s13_71_enum_patterns/src/main.rs</span></div>
+<pre><code>for item in &amp;items {
+    // item: &amp;MyEnum → mọi biến bind ra đều là reference, KHÔNG move dữ liệu
+    match item {
+        MyEnum::VariantA(_, b @ 20) =&gt; println!("[4] VariantA: second field is exactly {b}"),
+        MyEnum::VariantA(first, ..) =&gt; println!("[4] VariantA: first field {first}, rest ignored"),
+        MyEnum::VariantB(s) if s == "Sunday" =&gt; println!("[4] VariantB: it's Sunday!"),
+        MyEnum::VariantB(s) =&gt; println!("[4] VariantB: just {s}"),
+        MyEnum::VariantC(true, _) =&gt; println!("[4] VariantC with first field true"),
+        MyEnum::VariantC(false, f) =&gt; println!("[4] VariantC with second field {f}"),
+    }
+}
+println!("[4] items vẫn dùng được sau match (vì match trên &amp;items): {}", items.len());</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s13_71_enum_patterns
+...
+[4] VariantA: second field is exactly 20
+[4] VariantA: first field 1, rest ignored
+[4] VariantB: it's Sunday!
+[4] VariantB: just Monday
+[4] VariantC with first field true
+[4] VariantC with second field 9.75
+[4] items vẫn dùng được sau match (vì match trên &amp;items): 6
+[5] số VariantA = 2</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Kiểm tra hợp lệ ngay trong pattern</div>
+<pre><code>let result = match cmd {
+    Cmd::SetPwm { channel: ch @ 0..=3, duty: d @ 0..=100 } =&gt; format!("PWM{ch} = {d}%"),
+    Cmd::SetPwm { channel: 4.., .. } =&gt; "invalid channel".to_string(),
+    Cmd::SetPwm { duty, .. } =&gt; format!("invalid duty {duty}"),
+    Cmd::Stop =&gt; "all PWM off".to_string(),
+};
+let msg = match r {
+    Reading::Temp(t @ -40..=125) =&gt; format!("temp OK {t}°C"),   // giới hạn đo của cảm biến
+    Reading::Temp(t) =&gt; format!("temp sensor fault ({t})"),
+    Reading::Humidity(h @ 0..=100) =&gt; format!("humidity OK {h}%"),
+    Reading::Humidity(h) =&gt; format!("humidity sensor fault ({h})"),
+};</code></pre>
+<pre class="term"><code>[6] SetPwm { channel: 2, duty: 75 } → PWM2 = 75%
+[6] SetPwm { channel: 7, duty: 50 } → invalid channel
+[6] SetPwm { channel: 1, duty: 150 } → invalid duty 150
+[6] Stop → all PWM off
+[6] Temp(25) → temp OK 25°C
+[6] Temp(300) → temp sensor fault (300)
+[6] Humidity(55) → humidity OK 55%
+[6] Humidity(130) → humidity sensor fault (130)</code></pre>
+  <p>🆚 C: <code>if (cmd.type == SET_PWM &amp;&amp; cmd.channel &lt;= 3 &amp;&amp; cmd.duty &lt;= 100) {...}</code>, rất dễ quên một điều kiện. Ở Rust các ràng buộc nằm ngay cạnh variant, và match buộc bạn xử lý luôn cả trường hợp <b>không hợp lệ</b>.</p>
+ </div>
+
+ <h2 id="ch13-7"><small>13.7 <i>· bài 72</i></small><code>Option&lt;T&gt;</code>: cái hộp có thể rỗng</h2>
+ <p>Rust <b>không có <code>null</code></b>. Thay vào đó là một enum bình thường trong thư viện chuẩn, chỉ có hai nhãn:</p>
+<pre><code>pub enum Option&lt;T&gt; {
+    None,       // không có giá trị
+    Some(T),    // có giá trị kiểu T
+}</code></pre>
+ <p><code>T</code> là <b>tham số kiểu generic</b>: <code>Option&lt;i32&gt;</code>, <code>Option&lt;String&gt;</code>, <code>Option&lt;char&gt;</code>... (generic học sau). Ý nghĩa: giá trị này <b>có thể có hoặc không</b>, và Rust bắt bạn xử lý cả trường hợp "không".</p>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính bài giảng: <code>core</code> mới là thứ dành cho bare-metal</div>
+  <p>Giảng viên nói <code>core::option</code> dùng cho "hosted environment". Thực ra ngược lại: <b><code>core</code></b> là thư viện lõi dùng được ở nơi <b>không có hệ điều hành</b> (bare-metal, <code>#![no_std]</code>, firmware MCU), còn <b><code>std</code></b> dành cho môi trường có OS (hosted). <code>std::option::Option</code> chính là <code>core::option::Option</code> được export lại. Vì vậy <code>Option</code> dùng thoải mái trong firmware <code>no_std</code>.</p>
+ </div>
+
+ <h3>Tạo Option</h3>
+<pre><code>let v1 = Option::Some(20);              // viết đầy đủ
+let v1b = Some(20);                     // viết gọn
+let v2: Option&lt;String&gt; = Some(String::from("hello"));
+let v3: Option&lt;i32&gt; = None;             // None: phải cho biết T
+let v4 = Option::&lt;i32&gt;::None;           // hoặc "turbofish" ::&lt;i32&gt;</code></pre>
+<pre class="term"><code>[1] v1 = Some(20), v1b = Some(20), v2 = Some("hello"), v3 = None, v4 = None</code></pre>
+ <ul class="notes">
+  <li>Không cần <code>use</code>: <code>Option</code>, <code>Some</code>, <code>None</code> nằm trong <b>prelude</b>, bộ tên Rust tự import vào mọi file.</li>
+  <li>Một mình <code>None</code> thì compiler không biết <code>T</code>: <code>let v5 = None;</code> → <code>error[E0282]: type annotations needed for `Option&lt;_&gt;`</code>.</li>
+  <li>Option có <code>Debug</code> nhưng <b>không có <code>Display</code></b>: <code>println!("{}", v1)</code> → <code>error[E0277]: `Option&lt;{integer}&gt;` doesn't implement `std::fmt::Display`</code>. In bằng <code>{:?}</code>.</li>
+ </ul>
+
+ <h3>Vấn đề: hàm tìm kiếm kiểu C trả <code>-1</code></h3>
+<pre><code>fn find_value_c_style(arr: &amp;[i32], target: i32) -&gt; i32 {
+    for (index, &amp;value) in arr.iter().enumerate() {
+        if value == target {
+            return index as i32; // index là usize; không `as` → E0308 expected `i32`, found `usize`
+        }
+    }
+    -1                           // "không tìm thấy"
+}</code></pre>
+ <p>Người gọi quên kiểm tra <code>-1</code>, đem đi làm index:</p>
+<pre class="term"><code>[2] find_value_c_style(88) = 3
+[2] find_value_c_style(100) = -1
+[2] -1 as usize = <span class="hl">18446744073709551615</span></code></pre>
+ <p>Dùng nó làm index thì: <code>panic: index out of bounds: the len is 5 but the index is 18446744073709551615</code>. Rust có bounds check nên chỉ panic. Trong C thì đó là <b>đọc ngoài vùng nhớ</b>, UB chính hiệu.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 190" role="img" aria-label="-1 kiểu i32 thành số khổng lồ khi ép sang usize; Option bắt phải mở hộp">
+  <g font-family="Be Vietnam Pro,sans-serif">
+   <text x="20" y="22" font-size="14" font-weight="800" style="fill:var(--mute)">KIỂU C: TRẢ -1</text>
+   <rect x="20" y="34" width="120" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="80" y="62" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">-1 (i32)</text>
+   <path d="M140 56 H190" stroke="var(--red)" stroke-width="3"/><path d="M186 49 198 56 186 63Z" fill="var(--red)"/>
+   <text x="168" y="46" font-size="12" text-anchor="middle" style="fill:var(--mute)">as usize</text>
+   <rect x="200" y="34" width="250" height="44" fill="var(--bg)" stroke="var(--red)" stroke-width="2"/>
+   <text x="325" y="62" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono,monospace" style="fill:var(--red)">0xFFFF_FFFF_FFFF_FFFF</text>
+   <path d="M450 56 H490" stroke="var(--red)" stroke-width="3"/><path d="M486 49 498 56 486 63Z" fill="var(--red)"/>
+   <text x="545" y="52" font-size="13" font-weight="700" text-anchor="middle" style="fill:var(--red)">arr[i]</text>
+   <text x="545" y="70" font-size="12" text-anchor="middle" style="fill:var(--mute)">panic / UB</text>
+   <text x="20" y="116" font-size="14" font-weight="800" style="fill:var(--mute)">KIỂU RUST: TRẢ Option</text>
+   <rect x="20" y="128" width="160" height="44" rx="6" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="100" y="156" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">Option&lt;usize&gt;</text>
+   <path d="M180 150 H230" stroke="var(--acc)" stroke-width="3"/><path d="M226 143 238 150 226 157Z" fill="var(--acc)"/>
+   <text x="245" y="146" font-size="14" style="fill:var(--ink)">phải match / if let / unwrap_or trước,</text>
+   <text x="245" y="166" font-size="14" style="fill:var(--ink)">dùng thẳng làm số thì không compile (E0605)</text>
+  </g>
+ </svg></div><figcaption><b>Hình 13-4.</b> <code>-1</code> là một <b>quy ước</b>, quên là toi. <code>Option</code> là một <b>kiểu</b>, compiler không cho quên.</figcaption></figure>
+
+ <h3>Giải pháp: trả về Option</h3>
+<pre><code>fn find_value(arr: &amp;[i32], target: i32) -&gt; Option&lt;i32&gt; {
+    for (index, &amp;value) in arr.iter().enumerate() {
+        if value == target {
+            return Some(index as i32);
+        }
+    }
+    None
+}</code></pre>
+ <p>Giờ thì không dùng kết quả như một con số được nữa:</p>
+<pre class="err"><code>my_array[find_value(&amp;my_array, 6) as usize]
+<span class="e">error[E0605]</span>: non-primitive cast: `Option&lt;i32&gt;` as `usize`</code></pre>
+ <p>Bắt buộc phải mở hộp:</p>
+<pre><code>for target in [6, 100] {
+    if let Some(i) = find_value(&amp;my_array, target) {
+        println!("[3] {target} found at index {i}");
+    } else {
+        println!("[3] {target}: Value not found in the array");
+    }
+}</code></pre>
+<pre class="term"><code>[3] 6 found at index 1
+[3] 100: Value not found in the array
+[3] find_index(88) = Some(3) → my_array[3] = 88</code></pre>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Trả <code>Option&lt;usize&gt;</code> cho gọn (bổ sung)</div>
+  <p>Index vốn là <code>usize</code>. Hàm <code>find_index</code> trong crate trả <code>Option&lt;usize&gt;</code>, khỏi phải <code>as i32</code> rồi lại <code>as usize</code>. Dòng cuối của output trên là từ nó.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bốn cách C báo "không có giá trị"</div>
+  <div class="scroll"><table>
+   <tr><th>C</th><th>Quên kiểm tra thì</th><th>Rust</th></tr>
+   <tr><td>Trả <code>NULL</code></td><td>dereference NULL → crash / HardFault</td><td><code>Option&lt;&amp;T&gt;</code></td></tr>
+   <tr><td>Trả <code>-1</code> / giá trị đặc biệt</td><td>dùng <code>-1</code> như dữ liệu thật</td><td><code>Option&lt;T&gt;</code></td></tr>
+   <tr><td><code>errno</code></td><td>bỏ sót lỗi</td><td><code>Result&lt;T, E&gt;</code> (mục 13.10)</td></tr>
+   <tr><td>Con trỏ out + <code>bool</code></td><td>đọc <code>*out</code> khi hàm trả <code>false</code> → rác</td><td><code>Option&lt;T&gt;</code></td></tr>
+  </table></div>
+ </div>
+
+ <h3>Các method hay dùng (xem trước)</h3>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th><code>Some(2)</code></th><th><code>None</code></th></tr>
+  <tr><td><code>is_some()</code></td><td><code>true</code></td><td><code>false</code></td></tr>
+  <tr><td><code>is_none()</code></td><td><code>false</code></td><td><code>true</code></td></tr>
+  <tr><td><code>unwrap()</code></td><td><code>2</code></td><td>⚠️ <b>panic</b>: <code>called `Option::unwrap()` on a `None` value</code></td></tr>
+  <tr><td><code>expect("msg")</code></td><td><code>2</code></td><td>panic với thông báo <code>msg</code></td></tr>
+  <tr><td><code>unwrap_or(999)</code></td><td><code>2</code></td><td><code>999</code></td></tr>
+  <tr><td><code>map(|i| i * 10)</code></td><td><code>Some(20)</code></td><td><code>None</code></td></tr>
+ </table></div>
+<pre class="term"><code>[4] is_some = true, is_none = true
+[4] unwrap_or(999): found → 2, missing → 999
+[4] map(|i| i * 10): found → Some(20), missing → None
+[4] found.unwrap() = 2
+[5] char::from_u32(0x41) = Some('A'), char::from_u32(0xD800) = None
+[5] "Rust".chars().nth(1) = Some('u'), nth(10) = None</code></pre>
+ <p><code>unwrap()</code> chỉ dùng khi <b>chắc chắn</b> là <code>Some</code>, hoặc trong test. Firmware thật nên dùng <code>match</code> / <code>if let</code> / <code>unwrap_or</code>. Và thật ra bạn đã gặp Option từ trước: <code>char::from_u32</code>, <code>chars().nth()</code> đều trả Option.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Option ở khắp nơi trong firmware</div>
+  <ul class="notes">
+   <li><code>fifo.pop() -&gt; Option&lt;u8&gt;</code>: FIFO rỗng thì <code>None</code>. <code>while let Some(byte) = rx_fifo.pop() { ... }</code> đọc đến hết.</li>
+   <li><code>find_device(addr) -&gt; Option&lt;Device&gt;</code>: không có thiết bị trên bus I2C thì <code>None</code>.</li>
+   <li><code>sensor.try_read() -&gt; Option&lt;Sample&gt;</code>: chưa có mẫu mới thì <code>None</code>, khỏi cần cờ <code>data_ready</code> riêng.</li>
+  </ul>
+<pre><code>let mut rx_fifo = vec![b'K', b'O'];
+while let Some(byte) = rx_fifo.pop() {
+    println!("[6] got {:?}", byte as char);
+}
+println!("[6] pop() khi rỗng = {:?}", rx_fifo.pop());</code></pre>
+<pre class="term"><code>[6] got 'O'
+[6] got 'K'
+[6] pop() khi rỗng = None</code></pre>
+ </div>
+
+ <h2 id="ch13-8"><small>13.8 <i>· bài 72</i></small><code>Option&lt;&amp;T&gt;</code> không tốn thêm byte nào</h2>
+ <p>Gói hàng nào cũng cần một cái nhãn. Vậy <code>Option</code> có làm phình bộ nhớ không? Đo thật:</p>
+<pre class="term"><code>[7] u32 = 4, Option&lt;u32&gt; = <span class="hl">8</span> | &amp;u32 = 8, Option&lt;&amp;u32&gt; = <span class="hl">8</span> | Box&lt;u32&gt; = 8, Option&lt;Box&lt;u32&gt;&gt; = <span class="hl">8</span></code></pre>
+ <p><code>Option&lt;u32&gt;</code> phình từ 4 lên 8 byte (thêm tag và padding). Nhưng <code>Option&lt;&amp;u32&gt;</code> vẫn 8 byte như <code>&amp;u32</code>. Bí mật: một reference <b>không bao giờ</b> bằng 0, nên giá trị 0 đang "bỏ trống" (gọi là <b>niche</b>, cái hốc). Rust nhét nhãn <code>None</code> vào đúng cái hốc đó. Bấm từng bước để thấy.</p>
+</section>
+
+<div class="sim" id="ch13-sim2"></div>
+<script>
+{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const xcell=(hl)=>cell(30,56,190,64,'x: u32 @ …f4a0','7',{hl:hl,c:'var(--blue)'});
+const rowA=(tag,val,hl,dead)=>txt(250,142,'Option<u32> · 8 byte',{fs:13,w:600})+cell(250,150,150,56,'tag (+pad)',tag,{hl:hl,c:'var(--acc)'})+cell(400,150,180,56,'payload u32',val,{hl:hl&&!dead,c:'var(--blue)',dash:dead,vc:dead?'var(--mute)':undefined});
+const rowB=(val,hl,isNull)=>txt(250,238,'Option<&u32> · 8 byte (chỉ một con trỏ)',{fs:13,w:600})+cell(250,246,330,56,'con trỏ',val,{hl:hl,c:isNull?'var(--red)':'var(--acc)'});
+SIM.mount('ch13-sim2',{
+ title:'Mô phỏng 13-2 · Niche của Option<&T>',sub:'kích thước là thật; địa chỉ và giá trị tag là minh họa',
+ W:600,H:320,
+ code:['let x: u32 = 7;','let a: Option<u32> = Some(x);','let n: Option<u32> = None;','let r: Option<&u32> = Some(&x);','let z: Option<&u32> = None;','// size_of: Option<u32> = 8','//          Option<&u32> = 8'],
+ bg:()=>region(20,40,210,90,'STACK')+txt(250,30,'Hai cách đóng gói "có thể không có"',{cls:'lab',fs:13}),
+ steps:[
+  {l:1,t:'Một số u32 bình thường',x:'x chiếm 4 byte trên stack, giả sử ở địa chỉ …f4a0 (minh họa).',d:()=>xcell(1)},
+  {l:2,t:'Some(7) cần một cái nhãn riêng',x:'Mọi giá trị 0..=u32::MAX đều hợp lệ cho u32, không còn chỗ trống để ghi "None". Nên Option<u32> phải thêm một ô tag. Căn lề 4 byte → tổng 8 byte.',d:()=>xcell(0)+rowA('1 = Some','7',1)},
+  {l:3,t:'None: tag đổi, payload bỏ trống',x:'None chỉ cần ghi tag. 4 byte payload không có nghĩa và không ai đọc được.',d:()=>xcell(0)+rowA('0 = None','(không dùng)',1,1)},
+  {l:4,t:'Some(&x): chỉ là một con trỏ',x:'Một &u32 hợp lệ luôn trỏ tới đâu đó, không bao giờ là 0. Vậy Some(&x) cất đúng địa chỉ của x, không cần tag.',d:()=>xcell(0)+rowA('1 = Some','7',0)+rowB('0x…f4a0',1)+line(250,274,125,124,'var(--acc)')},
+  {l:5,t:'None = toàn bit 0 = NULL',x:'Rust dùng giá trị 0 (cái "niche") làm None. Bố cục y hệt con trỏ C có NULL, nhưng compiler bắt bạn kiểm tra trước khi dùng.',d:()=>xcell(0)+rowA('1 = Some','7',0)+rowB('0x0000000000000000 → None',1,1)},
+  {l:[6,7],t:'So kích thước',x:'Option<u32>: 4 → 8 byte. Option<&u32>: 8 → 8, không tốn thêm byte nào. Option<Box<u32>> cũng vậy. Đây là null pointer optimization.',out:'[7] u32 = 4, Option<u32> = 8 | &u32 = 8, Option<&u32> = 8 | Box<u32> = 8, Option<Box<u32>> = 8',d:()=>xcell(0)+rowA('tag','payload',0)+rowB('địa chỉ, hoặc 0 = None',0)+txt(30,170,'+4 byte',{fs:16,w:600,c:'var(--acc)'})+txt(30,270,'+0 byte',{fs:16,w:600,c:'var(--ok)'})}
+ ]
+});
+}
+</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cùng bố cục với con trỏ C, khác ở chỗ ai kiểm tra</div>
+  <p>Trong C, <code>const uint32_t *p</code> có thể là <code>NULL</code> hoặc không, và chỉ có kỷ luật của bạn đứng giữa <code>*p</code> và HardFault. <code>Option&lt;&amp;u32&gt;</code> trong RAM giống hệt (8 byte trên PC, 4 byte trên MCU 32-bit, 0 = không có), nhưng muốn lấy <code>&amp;u32</code> ra thì phải qua <code>match</code>/<code>if let</code>. Bạn được an toàn mà không trả thêm byte nào.</p>
+ </div>
+
+ <h2 id="ch13-9"><small>13.9 <i>· bài 73</i></small>Dùng Option thật: tìm chuỗi dài nhất</h2>
+ <p>Đề bài: viết hàm trả về chuỗi dài nhất trong một mảng chuỗi. Mảng rỗng thì trả <code>None</code>, có thì <code>Some(chuỗi_dài_nhất)</code>.</p>
+ <div class="lcap">Listing 13-6 <span>trích từ projects/s13_73_option_usage/src/main.rs</span></div>
+<pre><code>fn find_biggest_item&lt;'a&gt;(strings: &amp;[&amp;'a str]) -&gt; Option&lt;&amp;'a str&gt; {
+    let mut longest: Option&lt;&amp;str&gt; = None;
+    for item in strings {
+        // `||` short-circuit: is_none() đúng → KHÔNG chạy vế phải → unwrap() an toàn
+        if longest.is_none() || item.len() &gt; longest.unwrap().len() {
+            longest = Some(item);
+        }
+    }
+    longest
+}
+
+let strings = ["Apple", "Banana", "Kiwi", "Mango"]; // [&amp;str; 4] → tự thành &amp;[&amp;str]
+let biggest_item = find_biggest_item(&amp;strings);</code></pre>
+ <p><code>strings</code> có kiểu <code>[&amp;str; 4]</code>. <code>&amp;strings</code> tự chuyển thành slice <code>&amp;[&amp;str]</code>, nên hàm nhận được mảng <b>mọi độ dài</b>. Chạy từng vòng:</p>
+ <div class="scroll"><table>
+  <tr><th>item</th><th><code>longest</code> trước</th><th>Điều kiện</th><th><code>longest</code> sau</th></tr>
+  <tr><td>Apple</td><td><code>None</code></td><td><code>is_none()</code> = true</td><td><code>Some("Apple")</code></td></tr>
+  <tr><td>Banana</td><td><code>Some("Apple")</code></td><td>6 &gt; 5</td><td><code>Some("Banana")</code></td></tr>
+  <tr><td>Kiwi</td><td><code>Some("Banana")</code></td><td>4 &gt; 6? không</td><td>giữ nguyên</td></tr>
+  <tr><td>Mango</td><td><code>Some("Banana")</code></td><td>5 &gt; 6? không</td><td>giữ nguyên</td></tr>
+ </table></div>
+ <ul class="notes">
+  <li><b>Vì sao <code>unwrap()</code> ở đây an toàn?</b> Giảng viên viết hai nhánh <code>if</code>/<code>else if</code> trước rồi gộp bằng <code>||</code>. Nhờ <b>short-circuit</b>: khi <code>is_none()</code> đúng, vế phải không chạy, nên <code>unwrap()</code> chỉ được gọi khi chắc chắn là <code>Some</code>.</li>
+  <li><code>unwrap()</code> lấy <code>self</code> theo giá trị (tiêu thụ Option), nhưng <code>Option&lt;&amp;str&gt;</code> là <code>Copy</code>, nên <code>longest</code> vẫn dùng tiếp được.</li>
+ </ul>
+ <div class="scroll"><table>
+  <tr><th>Quên</th><th>Lỗi (đã chạy thử)</th></tr>
+  <tr><td>Lifetime <code>&lt;'a&gt;</code></td><td><code>error[E0106]: missing lifetime specifier</code>: "this function's return type contains a borrowed value, but the signature does not say which one of `strings`'s 2 lifetimes it is borrowed from"</td></tr>
+  <tr><td><code>: Option&lt;&amp;str&gt;</code> khi khai báo <code>longest</code></td><td><code>error[E0282]: type annotations needed for `Option&lt;_&gt;`</code> (gọi <code>.unwrap().len()</code> khi compiler chưa biết <code>T</code>)</td></tr>
+ </table></div>
+ <p>Vì sao cần <code>'a</code>? <code>&amp;[&amp;str]</code> chứa <b>hai</b> reference: <code>&amp;</code> của slice và <code>&amp;</code> của từng chuỗi. Kết quả mượn từ cái nào thì compiler không tự đoán, nên ta ghi rõ: kết quả sống cùng các chuỗi bên trong. Lifetime học kỹ ở chương sau.</p>
+
+ <h3>Mảng rỗng và những cách mở hộp</h3>
+<pre><code>let empty: [&amp;str; 0] = []; // phải ghi kiểu: `let empty = [];` → error[E0282]
+let biggest_item = find_biggest_item(&amp;empty);   // None
+// biggest_item.unwrap()  → panic: called `Option::unwrap()` on a `None` value
+
+match biggest_item {
+    Some(v) =&gt; println!("[3] match: longest = {v}"),
+    None =&gt; println!("[3] match: array is empty"),
+}
+if let Some(v) = find_biggest_item(&amp;strings) { ... } else { ... }
+find_biggest_item(&amp;empty).unwrap_or("none")     // giá trị mặc định
+
+// let-else (bổ sung): lấy giá trị ra, không có thì thoát sớm
+fn print_longest(strings: &amp;[&amp;str]) {
+    let Some(v) = find_biggest_item(strings) else {
+        println!("[3] let-else: nothing to print");
+        return;                  // nhánh else BẮT BUỘC phải thoát (return/break/panic)
+    };
+    println!("[3] let-else: longest = {v}");
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s13_73_option_usage
+[1] biggest_item = Some("Banana")
+[1] unwrap() = Banana
+[2] biggest_item = None
+[3] match: array is empty
+[3] if let: longest = Banana
+[3] unwrap_or: none
+[3] let-else: longest = Banana
+[3] let-else: nothing to print
+[4] ties ["Kiwi", "Pear", "Fig"]: loop → Some("Kiwi"), max_by_key → <span class="hl">Some("Pear")</span>
+[5] strongest = Some((34, -45))
+[5] empty scan → None</code></pre>
+ <p>let-else giống mẫu "guard clause" quen thuộc trong C: <code>if (p == NULL) return;</code>, chỉ khác là sau dòng đó bạn đã có sẵn <code>v</code> để dùng.</p>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Viết kiểu khác, kết quả khác (bổ sung)</div>
+  <p>Cách "idiomatic" bằng iterator: <code>strings.iter().max_by_key(|s| s.len()).copied()</code>. Nhưng khi có nhiều chuỗi dài bằng nhau, kết quả <b>khác</b> vòng lặp (dòng <code>[4]</code> ở trên):</p>
+  <div class="scroll"><table>
+   <tr><th>Cách</th><th><code>["Kiwi", "Pear", "Fig"]</code></th></tr>
+   <tr><td>Vòng lặp (<code>&gt;</code>)</td><td><code>Some("Kiwi")</code>: giữ chuỗi <b>đầu tiên</b></td></tr>
+   <tr><td><code>max_by_key</code></td><td><code>Some("Pear")</code>: trả chuỗi <b>cuối cùng</b> trong số dài nhất</td></tr>
+  </table></div>
+  <p>Vì vậy cần unit test cho trường hợp rỗng, một phần tử, bình thường, và bằng nhau:</p>
+<pre class="term"><code><span class="pr">$</span> cargo test -p s13_73_option_usage
+running 5 tests
+test tests::normal_case_returns_longest ... ok
+test tests::empty_array_returns_none ... ok
+test tests::single_item_returns_it ... ok
+test tests::strongest_device_cases ... ok
+test tests::ties_loop_returns_first_iter_returns_last ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">"Tìm cái tốt nhất, có thể không có"</div>
+  <p>Cùng một mẫu: thiết bị BLE có <b>RSSI mạnh nhất</b> sau khi scan, <b>mẫu ADC lớn nhất</b> trong buffer, <b>trung bình</b> của buffer (rỗng thì <code>None</code> thay vì chia cho 0).</p>
+<pre><code>/// RSSI âm, càng gần 0 càng mạnh
+fn strongest_device(scan: &amp;[(u8, i8)]) -&gt; Option&lt;(u8, i8)&gt; {
+    let mut best: Option&lt;(u8, i8)&gt; = None;
+    for &amp;(addr, rssi) in scan {
+        match best {
+            Some((_, best_rssi)) if best_rssi &gt;= rssi =&gt; {} // giữ nguyên
+            _ =&gt; best = Some((addr, rssi)),
+        }
+    }
+    best
+}</code></pre>
+  <p>Output <code>strongest = Some((34, -45))</code> ở trên: <code>{:?}</code> in địa chỉ ở hệ 10, <code>0x22</code> = 34.</p>
+ </div>
+
+ <h2 id="ch13-10"><small>13.10 <i>· bài 88</i></small><code>Result&lt;T, E&gt;</code>: thành công, hoặc hỏng kèm lý do</h2>
+ <p class="cap">Trên Udemy bài 88 đứng sau các bài Vector/HashMap, nhưng nội dung nối tiếp Option và khép lại chủ đề enum, nên được đặt ở đây. Bài này chỉ giới thiệu; xử lý lỗi chi tiết (<code>?</code>, lan truyền lỗi) học ở chương 15.</p>
+ <p><code>Option</code> trả lời "có hay không". Nhưng giao tiếp I2C thất bại thì bạn muốn biết <b>vì sao</b>: NACK? bus bận? timeout? Đó là việc của <code>Result</code>, "kiểu dùng để trả về và truyền lỗi":</p>
+<pre><code>enum Result&lt;T, E&gt; {
+    Ok(T),     // thành công, kèm giá trị kiểu T
+    Err(E),    // thất bại, kèm thông tin lỗi kiểu E
+}</code></pre>
+ <p>Generic theo <b>hai</b> kiểu: <code>T</code> khi thành công, <code>E</code> khi lỗi. Giống Option, <code>Result</code>, <code>Ok</code>, <code>Err</code> đều nằm trong prelude: viết thẳng <code>Ok(..)</code>, không cần <code>use</code>.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 180" role="img" aria-label="Option rẽ thành Some hoặc None; Result rẽ thành Ok hoặc Err kèm lý do">
+  <g font-family="Be Vietnam Pro,sans-serif">
+   <rect x="20" y="20" width="150" height="50" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="95" y="51" font-size="14" font-weight="700" text-anchor="middle" style="fill:var(--ink)" font-family="JetBrains Mono,monospace">tìm "x"</text>
+   <path d="M170 45 C210 45 210 25 250 25" fill="none" stroke="var(--acc)" stroke-width="3"/>
+   <path d="M170 45 C210 45 210 70 250 70" fill="none" stroke="var(--blue)" stroke-width="3"/>
+   <rect x="250" y="8" width="130" height="34" rx="4" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/>
+   <text x="315" y="31" font-size="14" font-weight="700" text-anchor="middle" style="fill:var(--ink)" font-family="JetBrains Mono,monospace">Some(3)</text>
+   <rect x="250" y="54" width="130" height="34" rx="4" fill="var(--bg)" stroke="var(--blue)" stroke-width="2" stroke-dasharray="6 4"/>
+   <text x="315" y="77" font-size="14" font-weight="700" text-anchor="middle" style="fill:var(--ink)" font-family="JetBrains Mono,monospace">None</text>
+   <text x="395" y="77" font-size="13" style="fill:var(--mute)">"không có", khỏi cần lý do</text>
+   <rect x="20" y="110" width="150" height="50" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="95" y="141" font-size="14" font-weight="700" text-anchor="middle" style="fill:var(--ink)" font-family="JetBrains Mono,monospace">"abc".parse()</text>
+   <path d="M170 135 C210 135 210 115 250 115" fill="none" stroke="var(--ok)" stroke-width="3"/>
+   <path d="M170 135 C210 135 210 160 250 160" fill="none" stroke="var(--red)" stroke-width="3"/>
+   <rect x="250" y="98" width="130" height="34" rx="4" fill="var(--bg)" stroke="var(--ok)" stroke-width="2"/>
+   <text x="315" y="121" font-size="14" font-weight="700" text-anchor="middle" style="fill:var(--ink)" font-family="JetBrains Mono,monospace">Ok(42)</text>
+   <rect x="250" y="144" width="200" height="34" rx="4" fill="var(--bg)" stroke="var(--red)" stroke-width="2"/>
+   <text x="350" y="167" font-size="13" font-weight="700" text-anchor="middle" style="fill:var(--red)" font-family="JetBrains Mono,monospace">Err(InvalidDigit)</text>
+   <text x="460" y="167" font-size="13" style="fill:var(--mute)">hỏng, và hỏng VÌ SAO</text>
+  </g>
+ </svg></div><figcaption><b>Hình 13-5.</b> Hai gói hàng "có thể không suôn sẻ": <code>Option</code> chỉ báo có/không, <code>Result</code> gửi kèm phiếu lý do trong <code>Err</code>.</figcaption></figure>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>Option&lt;T&gt;</code></th><th><code>Result&lt;T, E&gt;</code></th></tr>
+  <tr><td>Variant</td><td><code>Some(T)</code> / <code>None</code></td><td><code>Ok(T)</code> / <code>Err(E)</code></td></tr>
+  <tr><td>Ý nghĩa</td><td>Có hoặc <b>không có</b> giá trị</td><td><b>Thành công</b> hoặc <b>thất bại kèm lý do</b></td></tr>
+  <tr><td>Trường hợp xấu mang gì</td><td>Không gì cả (<code>None</code>)</td><td>Thông tin lỗi (<code>E</code>)</td></tr>
+  <tr><td>Ví dụ</td><td>Tìm phần tử</td><td>Parse chuỗi, đọc file, giao tiếp I2C</td></tr>
+ </table></div>
+
+ <h3>Hàm trả Result</h3>
+ <div class="lcap">Listing 13-7 <span>trích từ projects/s13_88_result/src/main.rs</span></div>
+<pre><code>fn divide(a: i32, b: i32) -&gt; Result&lt;i32, String&gt; {
+    if b == 0 {
+        Err(String::from("division by zero"))
+    } else {
+        Ok(a / b)
+    }
+}
+
+let ok: Result&lt;i32, String&gt; = Ok(5);
+let err: Result&lt;i32, String&gt; = Err("bad".to_string());
+println!("[1] ok = {ok:?}, err = {err:?}");
+for (a, b) in [(10, 2), (10, 0)] {
+    match divide(a, b) {
+        Ok(q) =&gt; println!("[2] {a} / {b} = {q}"),
+        Err(e) =&gt; println!("[2] {a} / {b} → error: {e}"),
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s13_88_result
+[1] ok = Ok(5), err = Err("bad")
+[2] 10 / 2 = 5
+[2] 10 / 0 → error: division by zero</code></pre>
+ <p>Giống Option: in bằng <code>{:?}</code> (không có <code>Display</code>, <code>E0277</code>), và <code>let r = Ok(5);</code> báo <code>error[E0282]: type annotations needed for `Result&lt;i32, _&gt;`</code>: compiler biết <code>T = i32</code> nhưng chưa biết <code>E</code>.</p>
+
+ <h3>⭐ Lỗi là một enum: biết chính xác hỏng ở đâu</h3>
+ <p>Lỗi kiểu <code>String</code> thì tiện, nhưng người gọi chỉ đọc được <b>chữ</b>. Lỗi kiểu <b>enum</b> thì người gọi <code>match</code> được từng loại. Bấm từng bước để xem hai lần match nối nhau: trong hàm chọn variant để trả về, ngoài hàm chọn arm để xử lý.</p>
+</section>
+
+<div class="sim" id="ch13-sim3"></div>
+<script>
+{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const A1=['0','0x0FFF','1..=0x0FFE','_'];
+const A2=['Ok(t)','Err(NotConnected)','Err(Saturated)','Err(OutOfRange(v))'];
+const col=(x,title,arms,st)=>txt(x,74,title,{cls:'lab',fs:13})+arms.map((a,k)=>{const s=st[k]||0;return rect(x,86+k*50,270,40,{stroke:s===2?'var(--acc)':s===1?'var(--rule)':'var(--ink)',sw:s===2?3:2,fill:s===2?hlfill('var(--acc)'):'var(--bg)'})+txt(x+12,111+k*50,a,{fs:14,op:s===1?0.4:1,w:s===2?600:400})+(s?txt(x+256,111+k*50,s===2?'✓':'✗',{a:'end',fs:16,w:600,c:s===2?'var(--ok)':'var(--red)'}):'')}).join('');
+const top=(raw,res,rc)=>cell(20,8,270,44,null,'raw = '+raw,{c:'var(--blue)',hl:1})+(res?cell(330,8,270,44,null,res,{c:rc||'var(--acc)',hl:1}):'');
+const fig=(raw,s1,res,rc,s2)=>top(raw,res,rc)+col(20,'match raw (trong hàm)',A1,s1)+col(330,'match kết quả (ở main)',A2,s2||[]);
+SIM.mount('ch13-sim3',{
+ title:'Mô phỏng 13-3 · Result đi qua hai lần match',sub:'read_temperature: ADC 12-bit → °C (rút gọn SensorError::)',
+ W:620,H:290,
+ code:['fn read_temperature(raw: u16)','        -> Result<f32, SensorError> {','    match raw {','        0 => Err(NotConnected),','        0x0FFF => Err(Saturated),','        1..=0x0FFE => Ok(/* đổi ra °C */),','        _ => Err(OutOfRange(raw)),','    }','}','match read_temperature(raw) {','    Ok(t) => /* in t °C */,','    Err(NotConnected) => /* ... */,','    Err(Saturated) => /* ... */,','    Err(OutOfRange(v)) => /* in v */,','}'],
+ steps:[
+  {l:[3,4,5,6],t:'raw = 2048: thử từ trên xuống',x:'2048 không phải 0, không phải 0x0FFF, nhưng nằm trong 1..=0x0FFE. Arm thứ ba khớp.',d:()=>fig('2048 (0x0800)',[1,1,2],null)},
+  {l:6,t:'Đóng gói Ok',x:'Hàm tính nhiệt độ và gói vào Ok(..). Người gọi nhận một Result, chưa phải một f32 trần.',d:()=>fig('2048 (0x0800)',[1,1,2],'Ok(42.5…)','var(--ok)')+arrow(290,206,330,30,'var(--ok)')},
+  {l:[10,11],t:'main mở gói: arm Ok(t)',x:'Nhãn là Ok nên arm đầu tiên khớp, t nhận giá trị nhiệt độ.',out:'[3] raw 0x0800 → 42.5 °C',d:()=>fig('2048 (0x0800)',[1,1,2],'Ok(42.5…)','var(--ok)',[2])},
+  {l:[3,4],t:'raw = 0: khớp ngay arm đầu',x:'ADC đọc ra 0 nghĩa là cảm biến không được nối. Hàm trả Err(NotConnected).',d:()=>fig('0',[2],'Err(NotConnected)','var(--red)')+arrow(290,106,330,30,'var(--red)')},
+  {l:[10,11,12],t:'main xử lý đúng loại lỗi',x:'Ok(t) không khớp, Err(NotConnected) khớp. Có thể hiện "check wiring" thay vì một mã số khó hiểu.',out:'[3] raw 0x0000 → sensor not connected',d:()=>fig('0',[2],'Err(NotConnected)','var(--red)',[1,2])},
+  {l:[3,4,5,6,7],t:'raw = 5000: rơi xuống _',x:'5000 vượt 12-bit. Ba arm đầu đều trượt, arm _ khớp và gói luôn giá trị thô vào lỗi.',d:()=>fig('5000 (0x1388)',[1,1,1,2],'Err(OutOfRange(5000))','var(--red)')+arrow(290,256,330,30,'var(--red)')},
+  {l:[10,14],t:'Lấy dữ liệu từ trong lỗi',x:'Arm cuối khớp, v = 5000. Lỗi enum còn mang theo dữ liệu để log. Thêm một loại lỗi mới mà quên xử lý thì compiler báo E0004.',out:'[3] raw 0x1388 → out of range (5000)',d:()=>fig('5000 (0x1388)',[1,1,1,2],'Err(OutOfRange(5000))','var(--red)',[1,1,1,2])}
+ ]
+});
+}
+</script>
+
+<section class="body">
+ <div class="lcap">Listing 13-8 <span>trích từ projects/s13_88_result/src/main.rs</span></div>
+<pre><code>#[derive(Debug, PartialEq)]
+enum SensorError {
+    NotConnected,    // raw = 0x0000
+    OutOfRange(u16), // giá trị thô vượt giới hạn ADC 12-bit
+    Saturated,       // raw = 0x0FFF
+}
+
+/// Đổi giá trị ADC thô (12-bit) → nhiệt độ °C: 0..4095 ↔ -40..125 °C
+fn read_temperature(raw: u16) -&gt; Result&lt;f32, SensorError&gt; {
+    match raw {
+        0 =&gt; Err(SensorError::NotConnected),
+        0x0FFF =&gt; Err(SensorError::Saturated),
+        1..=0x0FFE =&gt; Ok(-40.0 + f32::from(raw) * 165.0 / 4095.0),
+        _ =&gt; Err(SensorError::OutOfRange(raw)),
+    }
+}
+
+for raw in [2048_u16, 0, 0x0FFF, 5000] {
+    match read_temperature(raw) {
+        Ok(t) =&gt; println!("[3] raw {raw:#06X} → {t:.1} °C"),
+        Err(SensorError::NotConnected) =&gt; println!("[3] raw {raw:#06X} → sensor not connected"),
+        Err(SensorError::Saturated) =&gt; println!("[3] raw {raw:#06X} → ADC saturated"),
+        Err(SensorError::OutOfRange(v)) =&gt; println!("[3] raw {raw:#06X} → out of range ({v})"),
+    }
+}
+if let Ok(t) = read_temperature(1000) {
+    println!("[3] if let Ok: {t:.1} °C");
+}</code></pre>
+<pre class="term"><code>[3] raw 0x0800 → 42.5 °C
+[3] raw 0x0000 → sensor not connected
+[3] raw 0x0FFF → ADC saturated
+[3] raw 0x1388 → out of range (5000)
+[3] if let Ok: 0.3 °C</code></pre>
+
+ <h3>Bạn đã gặp Result từ lâu</h3>
+ <div class="scroll"><table>
+  <tr><th>Hàm</th><th>Thành công</th><th>Thất bại</th></tr>
+  <tr><td><code>"42".parse::&lt;u32&gt;()</code></td><td><code>Ok(42)</code></td><td><code>"abc"</code> → <code>Err(ParseIntError { kind: InvalidDigit })</code></td></tr>
+  <tr><td><code>u8::try_from(200_i32)</code></td><td><code>Ok(200)</code></td><td><code>300</code> → <code>Err(TryFromIntError(PosOverflow))</code></td></tr>
+  <tr><td><code>io::stdin().read_line(..)</code></td><td><code>Ok(số byte)</code></td><td>lỗi I/O</td></tr>
+ </table></div>
+ <p>Mấy cái <code>expect</code>/<code>unwrap</code> bạn dùng từ hồi đọc bàn phím chính là "mở gói Result, gặp <code>Err</code> thì panic":</p>
+<pre class="term"><code>"abc".parse::&lt;u32&gt;().unwrap()
+→ panic: called `Result::unwrap()` on an `Err` value: ParseIntError { kind: InvalidDigit }
+
+u8::try_from(300).expect("value too big for u8")
+→ panic: value too big for u8: TryFromIntError(PosOverflow)</code></pre>
+ <p><code>u8::try_from(x)</code> là bản <b>an toàn</b> của <code>x as u8</code>: <code>as</code> âm thầm cắt bit (<code>300 as u8 = 44</code>), còn <code>try_from</code> trả <code>Err</code>. Vài method xem trước:</p>
+<pre class="term"><code>[5] is_ok = true, is_err = false, unwrap_or(0) cho lỗi = 0, .ok() = None</code></pre>
+ <p><code>.ok()</code> đổi <code>Result</code> thành <code>Option</code> (mất thông tin lỗi).</p>
+
+ <h3>Không được lờ Result đi</h3>
+<pre class="err"><code>divide(10, 0);      // gọi mà không dùng kết quả
+warning: unused `Result` that must be used
+note: this `Result` may be an `Err` variant, which should be handled
+help: use `let _ = ...` to ignore the resulting value</code></pre>
+ <p><code>Result</code> được đánh dấu <b><code>#[must_use]</code></b>: compiler nhắc khi bạn quên kiểm tra lỗi. Cố ý bỏ qua thì viết rõ <code>let _ = divide(10, 0);</code>.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Mã lỗi <code>int</code> và <code>errno</code></div>
+<pre><code>int i2c_write(uint8_t addr, const uint8_t *buf, size_t len);   /* 0 = OK, &lt;0 = lỗi */
+i2c_write(0x48, buf, 2);                /* bỏ qua mã lỗi → compile im re */
+int fd = open("x", O_RDONLY);           /* lỗi → -1, lý do nằm trong errno toàn cục */</code></pre>
+  <div class="scroll"><table>
+   <tr><th>C</th><th>Rust</th></tr>
+   <tr><td>Mã trả về <code>int</code> (0 / -1 / -EIO...), dễ lờ đi</td><td><code>Result&lt;T, E&gt;</code> + cảnh báo <code>must_use</code></td></tr>
+   <tr><td>Lý do lỗi nằm ở <code>errno</code> toàn cục, bị ghi đè nếu gọi hàm khác</td><td>Lý do lỗi nằm <b>trong</b> <code>Err(e)</code></td></tr>
+   <tr><td>Kết quả qua con trỏ out <code>int *out</code></td><td>Kết quả nằm trong <code>Ok(v)</code></td></tr>
+   <tr><td>Đọc kết quả khi đang lỗi → rác</td><td>Không lấy được <code>v</code> khi chưa kiểm tra <code>Ok</code></td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">HAL Rust trả Result khắp nơi</div>
+  <ul class="notes">
+   <li>Trong crate <code>embedded-hal</code>, hầu hết thao tác phần cứng trả <code>Result</code>: <code>i2c.write(addr, &amp;buf)</code> → <code>Result&lt;(), Error&gt;</code>. <code>()</code> nghĩa là "thành công, không có dữ liệu trả về".</li>
+   <li>API <b>non-blocking</b> dùng <code>nb::Result</code>: lỗi đặc biệt <code>WouldBlock</code> nghĩa là "chưa xong, gọi lại sau" (ví dụ UART chưa có byte).</li>
+   <li>Chuyển mã lỗi kiểu C (từ thanh ghi status, từ thư viện C) thành <code>enum</code> lỗi để code phía trên <code>match</code> được từng trường hợp (Thử sức 13-6).</li>
+  </ul>
+  <p><b>Xem trước:</b> toán tử <code>?</code> (<code>let v = s.parse::&lt;u32&gt;()?;</code>) lan truyền lỗi lên hàm gọi chỉ bằng một ký tự. Chương 15 học kỹ.</p>
+ </div>
+
+ <h2 id="ch13-11"><small>13.11</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 13-1: Nút nhấn bị dội phím</div>
+  <p>Với <code>enum ButtonState { Pressed, NotPressed, Bouncing(u32) }</code> (<code>u32</code> = số ms đang dội), viết <code>fn describe(state: &amp;ButtonState) -&gt; String</code>. <code>Bouncing</code> dưới 20 ms thì "wait", từ 20 ms trở lên thì "check hardware!".</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn describe(state: &amp;ButtonState) -&gt; String {
+    match state {
+        ButtonState::Pressed =&gt; "Button is pressed".to_string(),
+        ButtonState::NotPressed =&gt; "Button not pressed".to_string(),
+        ButtonState::Bouncing(ms) if *ms &lt; 20 =&gt; format!("Bouncing for {ms} ms → wait"),
+        ButtonState::Bouncing(ms) =&gt; format!("Bouncing for {ms} ms → too long, check hardware!"),
+    }
+}</code></pre>
+<pre class="term"><code>[BT1] Button is pressed
+[BT1] Button not pressed
+[BT1] Bouncing for 5 ms → wait
+[BT1] Bouncing for 50 ms → too long, check hardware!</code></pre>
+  <p>Guard nằm trên dữ liệu của variant. Phải viết <code>*ms</code> vì <code>state</code> là <code>&amp;ButtonState</code>, nên <code>ms</code> là <code>&amp;u32</code>.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 13-2: Sự kiện UART</div>
+  <p>Mô hình hóa sự kiện UART: nhận 1 byte, timeout (kèm số ms đã chờ), lỗi (kèm mã lỗi và cờ overrun). Byte <code>'\n'</code> → xử lý lệnh, byte khác → lưu, timeout → xóa buffer, overrun → reset FIFO, lỗi khác → in mã.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>#[derive(Debug)]
+enum UartEvent {
+    ByteReceived(u8),
+    Timeout { waited_ms: u32 },
+    Error { code: u8, overrun: bool },
+}
+
+fn handle(ev: &amp;UartEvent) -&gt; String {
+    match ev {
+        UartEvent::ByteReceived(b'\n') =&gt; "end of line → process command".to_string(),
+        UartEvent::ByteReceived(b) =&gt; format!("store byte {:?}", *b as char),
+        UartEvent::Timeout { waited_ms } =&gt; format!("timeout after {waited_ms} ms → flush buffer"),
+        UartEvent::Error { overrun: true, .. } =&gt; "overrun → reset FIFO".to_string(),
+        UartEvent::Error { code, .. } =&gt; format!("error code {code:#04X}"),
+    }
+}</code></pre>
+<pre class="term"><code>[BT2] ByteReceived(65) → store byte 'A'
+[BT2] ByteReceived(10) → end of line → process command
+[BT2] Timeout { waited_ms: 100 } → timeout after 100 ms → flush buffer
+[BT2] Error { code: 8, overrun: true } → overrun → reset FIFO
+[BT2] Error { code: 2, overrun: false } → error code 0x02</code></pre>
+  <p><code>ByteReceived(b'\n')</code> khớp giá trị cụ thể nên phải đứng <b>trước</b> <code>ByteReceived(b)</code>. <code>Error { overrun: true, .. }</code> khớp theo giá trị của một field.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 13-3: Độ sáng ra giá trị PWM</div>
+  <p>Viết <code>fn pwm_value(state: &amp;LightState) -&gt; u16</code>: <code>Off</code> hoặc <code>On { brightness: 0 }</code> → 0, ngược lại đổi độ sáng 0..=255 sang thang 0..=1000.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn pwm_value(state: &amp;LightState) -&gt; u16 {
+    match state {
+        LightState::Off | LightState::On { brightness: 0 } =&gt; 0,
+        // u16 * 1000 có thể tràn (255 * 1000 &gt; 65535) → tính bằng u32 rồi mới ép về u16
+        LightState::On { brightness } =&gt; (u32::from(*brightness) * 1000 / 255) as u16,
+    }
+}</code></pre>
+<pre class="term"><code>[71-1] pwm = 0
+[71-1] pwm = 0
+[71-1] pwm = 501
+[71-1] pwm = 1000</code></pre>
+  <p>(Input: Off, 0, 128, 255.) <b>Bug thật</b> gặp khi viết lời giải: bản đầu dùng <code>u16::from(*brightness) * 1000</code>, chạy lên <b>panic</b> <code>attempt to multiply with overflow</code> vì 128 × 1000 = 128000 &gt; 65535. Trong C, <code>uint16_t</code> sẽ âm thầm quay vòng và cho ra độ sáng sai.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 13-4: Tìm thiết bị I2C</div>
+  <p>Tìm tên thiết bị theo địa chỉ trong bảng <code>[(u8, &amp;str)]</code>. Không có thì <code>None</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn find_device&lt;'a&gt;(addr: u8, devices: &amp;[(u8, &amp;'a str)]) -&gt; Option&lt;&amp;'a str&gt; {
+    for &amp;(a, name) in devices {
+        if a == addr {
+            return Some(name);
+        }
+    }
+    None
+}</code></pre>
+<pre class="term"><code>[72-2] 0x68 → Some("MPU6050"), 0x50 → None</code></pre>
+  <p>Với <code>bus = [(0x48, "TMP102"), (0x68, "MPU6050"), (0x76, "BME280")]</code>.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 13-5: Trung bình không chia cho 0</div>
+  <p>Viết <code>fn average(buf: &amp;[u16]) -&gt; Option&lt;f32&gt;</code>: trung bình các mẫu ADC, <code>None</code> nếu buffer rỗng.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn average(buf: &amp;[u16]) -&gt; Option&lt;f32&gt; {
+    if buf.is_empty() {
+        return None;
+    }
+    let mut sum: u32 = 0;                 // cộng dồn bằng u32 để không tràn u16
+    for &amp;s in buf {
+        sum += u32::from(s);
+    }
+    Some(sum as f32 / buf.len() as f32)
+}</code></pre>
+<pre class="term"><code>[73-2] average = Some(250.25), empty → None</code></pre>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 13-6: Mã lỗi C thành enum</div>
+  <p>Thư viện C trả mã lỗi <code>u8</code>: 0 = OK, 1 = NACK, 2 = bus busy, 3 = timeout, khác là unknown. Viết <code>fn i2c_status_to_result(code: u8) -&gt; Result&lt;(), I2cError&gt;</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>#[derive(Debug, PartialEq)]
+enum I2cError { Nack, BusBusy, Timeout, Unknown(u8) }
+
+fn i2c_status_to_result(code: u8) -&gt; Result&lt;(), I2cError&gt; {
+    match code {
+        0 =&gt; Ok(()),                    // () = thành công, không có dữ liệu
+        1 =&gt; Err(I2cError::Nack),
+        2 =&gt; Err(I2cError::BusBusy),
+        3 =&gt; Err(I2cError::Timeout),
+        other =&gt; Err(I2cError::Unknown(other)),
+    }
+}</code></pre>
+<pre class="term"><code>[88-2] code 0 → Ok(())
+[88-2] code 1 → Err(Nack)
+[88-2] code 3 → Err(Timeout)
+[88-2] code 9 → Err(Unknown(9))</code></pre>
+  <p>Muốn thêm: <code>parse_percent(s: &amp;str) -&gt; Result&lt;u8, String&gt;</code> với guard <code>Ok(p) if p &lt;= 100</code> cho ra <code>[88-1] "150" → Err("150 is greater than 100")</code> và <code>[88-1] "abc" → Err("'abc' is not a number (invalid digit found in string)")</code> (output thật trong note Section 13).</p>
+ </div>
+
+ <h2 id="ch13-12"><small>13.12</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Một giá trị <code>CarStatus</code> có thể đồng thời là <code>MovingUp</code> và <code>NotWorking</code> không? <span class="o">A. Có · B. Không, luôn đúng một variant</span></li>
+  <li><code>CarStatus::MovingUp(100)</code> với <code>MovingUp { speed: u32 }</code> thì sao? <span class="o">A. Tạo được · B. E0533 expected value, found struct variant</span></li>
+  <li>Enum <code>NotMoving(Point)</code> đã <code>derive(PartialEq)</code> nhưng <code>Point</code> thì chưa. <code>==</code> báo gì? <span class="o">A. Không lỗi · B. E0369 … cannot be applied to type <code>&amp;Point</code></span></li>
+  <li><code>fn new_circle(..) -&gt; Shape::Circle</code> thì sao? <span class="o">A. OK · B. E0573 expected type, found variant</span></li>
+  <li>Trong <code>fn area(&amp;self)</code>, arm <code>Shape::Square(_, _, s)</code> cho <code>s</code> kiểu gì? <span class="o">A. <code>f32</code> · B. <code>&amp;f32</code></span></li>
+  <li>Muốn <code>match</code> mà không làm mất <code>String</code> bên trong enum? <span class="o">A. <code>match e</code> · B. <code>match &amp;e</code></span></li>
+  <li><code>let v = None;</code> thì sao? <span class="o">A. OK · B. E0282 type annotations needed</span></li>
+  <li><code>size_of::&lt;Option&lt;&amp;u32&gt;&gt;()</code> so với <code>size_of::&lt;&amp;u32&gt;()</code>? <span class="o">A. Lớn hơn · B. Bằng nhau</span></li>
+  <li>Dùng được <code>Option</code> trong firmware <code>#![no_std]</code> không? <span class="o">A. Không · B. Có, nó nằm trong <code>core</code></span></li>
+  <li>Gọi <code>divide(10, 0);</code> mà bỏ kết quả? <span class="o">A. Không có gì · B. warning: unused <code>Result</code> that must be used</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Enum là "HOẶC", struct là "VÀ"</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Variant có tên phải tạo bằng <code>{ speed: 100 }</code></td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Dữ liệu bên trong cũng phải so sánh được</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Variant không phải kiểu; trả <code>Shape</code> hoặc <code>Self</code></td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Match trên <code>&amp;Shape</code> thì binding là reference</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Binding thành <code>&amp;String</code>, chỉ mượn</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Compiler không biết <code>T</code></td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Niche: giá trị 0 dùng làm <code>None</code></td></tr>
+  <tr><td>9</td><td><b>B</b></td><td><code>std::option</code> chỉ là <code>core::option</code> export lại</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td><code>Result</code> có <code>#[must_use]</code></td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li><code>enum Tên { A, B(u32), C { x: i32 } }</code>: giá trị là <b>đúng một</b> variant. Tên <code>UpperCamelCase</code>. Ruột hàng: tuple, có tên, struct, hoặc rỗng.</li>
+   <li>Bản chất là <b>tagged union an toàn</b>: kích thước = tag + variant lớn nhất + padding. <code>#[repr(u8)] enum Reg { CTRL = 0x20 }</code> + <code>as u8</code> cho enum không dữ liệu.</li>
+   <li><code>==</code> cần <code>#[derive(PartialEq)]</code> (cả kiểu bên trong). Hỏi variant: <code>matches!(v, E::X { .. })</code>. Lấy dữ liệu: <code>match</code> / <code>if let</code>.</li>
+   <li>Method thường là một <code>match self</code>. Kiểu trả về là enum, <b>không phải variant</b> (<code>E0573</code>).</li>
+   <li>Pattern: giá trị cụ thể, <code>_</code>, <code>..</code>, <code>@</code>, range, guard. <code>match &amp;e</code> để không move. Phải đủ mọi trường hợp (<code>E0004</code>).</li>
+   <li><code>Option&lt;T&gt;</code> thay <code>NULL</code>/<code>-1</code>. <code>Option&lt;&amp;T&gt;</code> = <code>&amp;T</code> nhờ niche. Có trong <code>core</code>, dùng được <code>no_std</code>.</li>
+   <li><code>Result&lt;T, E&gt;</code> thay mã lỗi <code>int</code> + <code>errno</code>. <code>#[must_use]</code>. Lỗi nên là enum.</li>
+   <li>Mở hộp: <code>match</code>, <code>if let</code>, let-else, <code>unwrap_or</code>; <code>unwrap</code>/<code>expect</code> thì panic khi rỗng hoặc lỗi.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 13</span><span>Tiếp theo: Vec và HashMap</span></div>
+</div></div>
+</section>

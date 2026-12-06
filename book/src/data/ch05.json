@@ -1,0 +1,21 @@
+{"errors":[
+ {"code":"E0425","msg":"cannot find function `...` in this scope / in module `super`","hint":"Hàm chưa tồn tại (bước RED của TDD) hoặc test gọi sai đường dẫn. Từ tests::time_format phải dùng super::super:: hoặc crate::, hoặc use ... ở đầu module.","where":"ch05-8"},
+ {"code":"E0308","msg":"mismatched types: expected `String`, found `&str`","hint":"Chuỗi \"...\" trong code là &str. Gọi .to_string() để thành String, hoặc sửa hàm nhận &str.","where":"ch05-10"},
+ {"code":"E0600","msg":"cannot apply unary operator `-` to type `u32`","hint":"Kiểu không dấu không nhận số âm. Đây là lỗi kiểu đã bị compiler chặn, không cần viết test cho nó.","where":"ch05-8"}
+],
+"terms":[
+ {"en":"unit test","vi":"kiểm thử đơn vị","note":"test từng hàm riêng lẻ, nằm cùng file trong mod tests","where":"ch05-1"},
+ {"en":"integration test","vi":"kiểm thử tích hợp","note":"test nhiều thành phần ghép lại, nằm trong thư mục tests/","where":"ch05-1"},
+ {"en":"doc test","vi":"test trong tài liệu","note":"code ví dụ trong comment /// được chạy như test","where":"ch05-1"},
+ {"en":"mocking","vi":"giả lập phụ thuộc","note":"không có sẵn trong std, dùng crate ngoài như mockall","where":"ch05-1"},
+ {"en":"TDD (test-driven development)","vi":"phát triển hướng kiểm thử","note":"RED → GREEN → REFACTOR: viết test fail trước, code sau","where":"ch05-2"},
+ {"en":"TLD (test-last development)","vi":"viết test sau","note":"code trước, xong tính năng mới viết test","where":"ch05-3"},
+ {"en":"attribute","vi":"thuộc tính","note":"#[tên(đối_số)] gắn lên item ngay bên dưới, vd #[test], #[cfg(test)]","where":"ch05-5"},
+ {"en":"conditional compilation","vi":"biên dịch có điều kiện","note":"#[cfg(...)]; #[cfg(test)] ≈ #ifdef UNIT_TEST nhưng cargo test tự bật","where":"ch05-5"},
+ {"en":"test harness","vi":"bộ chạy test","note":"cargo test build kèm, tìm mọi hàm #[test], chạy song song và in báo cáo","where":"ch05-5"},
+ {"en":"boundary value","vi":"giá trị biên","note":"0, max, max + 1: nơi bug hay nằm nhất","where":"ch05-5"},
+ {"en":"assertion","vi":"khẳng định / phép kiểm","note":"assert!, assert_eq!, assert_ne! luôn bật; debug_assert! bị bỏ ở bản release","where":"ch05-6"},
+ {"en":"should_panic","vi":"test phải panic","note":"#[should_panic(expected = \"chuỗi con\")] pass khi code panic đúng thông báo","where":"ch05-7"},
+ {"en":"separation of concerns","vi":"tách biệt trách nhiệm","note":"tách I/O khỏi logic để logic test được bằng dữ liệu giả","where":"ch05-9"},
+ {"en":"ignore (test)","vi":"tạm bỏ qua test","note":"#[ignore]; chạy riêng bằng cargo test -- --ignored","where":"ch05-10"}
+]}

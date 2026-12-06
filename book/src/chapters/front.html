@@ -1,0 +1,154 @@
+<section class="chapter" id="front" data-title="Lời nói đầu">
+<div class="band"><div class="page">
+
+<div class="cover">
+ <div class="num">Giáo trình nội bộ · khóa FastBit "Master The Rust Programming Language"</div>
+ <h1>Rust cho dân Embedded</h1>
+ <p class="lead">Học Rust bằng con mắt của người đã quen <code>malloc</code>, <code>volatile</code>, HardFault và FreeRTOS: từng khái niệm được so với C, chạy thật, vẽ ra bộ nhớ, và bấm từng bước để xem chuyện gì xảy ra bên trong.</p>
+ <figure>
+  <svg viewBox="0 0 640 170" role="img" aria-label="Từ C sang Rust: cùng con chip, thêm một trạm kiểm tra lúc biên dịch">
+   <rect x="10" y="40" width="170" height="90" rx="8" fill="var(--tint)" stroke="var(--blue)" stroke-width="3"/>
+   <text x="95" y="80" text-anchor="middle" font-size="22" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--blue)">main.c</text>
+   <text x="95" y="108" text-anchor="middle" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">bạn đã quen</text>
+   <path d="M184 85 L224 85" stroke="var(--ink)" stroke-width="3"/><path d="M222 78 236 85 222 92Z" fill="var(--ink)"/>
+   <rect x="240" y="40" width="170" height="90" rx="8" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="325" y="80" text-anchor="middle" font-size="22" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--acc)">main.rs</text>
+   <text x="325" y="108" text-anchor="middle" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">sách này dẫn bạn đi</text>
+   <path d="M414 85 L454 85" stroke="var(--ink)" stroke-width="3"/><path d="M452 78 466 85 452 92Z" fill="var(--ink)"/>
+   <rect x="490" y="45" width="80" height="80" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>
+   <g stroke="var(--ink)" stroke-width="3"><path d="M505 30v15M525 30v15M545 30v15M505 125v15M525 125v15M545 125v15M475 60h15M475 85h15M475 110h15M570 60h15M570 85h15M570 110h15"/></g>
+   <text x="530" y="91" text-anchor="middle" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">MCU</text>
+   <text x="325" y="160" text-anchor="middle" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">cùng con chip, chỉ thêm một "trạm kiểm tra" khó tính lúc biên dịch</text>
+  </svg>
+ </figure>
+</div>
+
+<section class="body">
+ <h2 id="front-1"><small>Lời nói đầu</small>Sách này dành cho ai</h2>
+ <p class="drop">Bạn viết firmware. Bạn quen <code>printf</code> qua UART, quen đếm từng byte RAM trên con ESP32 hay nRF52, quen ngồi nhìn thanh ghi PC trong cửa sổ HardFault lúc nửa đêm. Rồi một ngày, ai đó bảo: "Thử Rust đi, nó không cho bạn viết lỗi bộ nhớ". Bạn mua khóa học trên Udemy, mở ra, và thấy… cả trăm bài giảng tiếng Anh.</p>
+ <p>Cuốn sách này là người bạn đồng hành cho đúng khóa học đó: <b>"Master The Rust Programming Language: Beginner To Advanced"</b> của FastBit Embedded Brain Academy. Mỗi chương ứng với một section của khóa. Bạn xem video, rồi mở chương tương ứng ra đọc lại bằng tiếng Việt, chạy code, bấm mô phỏng, làm bài tập.</p>
+ <p>Sách hợp với bạn nếu:</p>
+ <ul class="plain">
+  <li>Bạn là kỹ sư embedded C/C++ (ESP-IDF, FreeRTOS, Zephyr, nRF Connect SDK, STM32 HAL… tên gì cũng được).</li>
+  <li>Bạn chưa biết Rust, hoặc mới đọc lướt và thấy "borrow checker" là một con quái vật.</li>
+  <li>Bạn muốn hiểu <i>vì sao</i> Rust làm thế, không chỉ học thuộc cú pháp.</li>
+ </ul>
+ <p>Sách <b>không</b> phải tài liệu Embedded Rust (<code>no_std</code>, HAL, RTIC, Embassy). Phần đó sẽ dễ hơn rất nhiều khi bạn đã vững Rust "thường". Nhưng xuyên suốt các chương, hộp <b>Góc Embedded</b> sẽ chỉ cho bạn thấy mỗi khái niệm sẽ hiện ra thế nào khi bạn quay lại con MCU.</p>
+
+ <h2 id="front-2"><small>Lời nói đầu</small>Những gì tôi giả định về bạn</h2>
+ <ul class="notes">
+  <li><b>Bạn đọc được C.</b> Con trỏ, <code>struct</code>, <code>malloc</code>/<code>free</code>, mảng, <code>#define</code>, <code>#ifdef</code>. Sách dùng C làm điểm tựa để so sánh liên tục.</li>
+  <li><b>Bạn biết stack và heap là gì</b>, ít nhất ở mức "biến cục bộ nằm trên stack, <code>malloc</code> lấy từ heap". Sách sẽ vẽ lại chúng rất nhiều lần.</li>
+  <li><b>Bạn quen dòng lệnh.</b> Gõ lệnh trong terminal, đọc một thông báo lỗi dài mà không hoảng.</li>
+  <li><b>Bạn có một máy tính</b> Windows, Linux hoặc macOS. Không cần board nào cả: mọi ví dụ trong sách chạy trên PC.</li>
+  <li><b>Bạn không cần</b> biết C++ hiện đại, lập trình hàm hay bất kỳ ngôn ngữ nào khác. Có thì tốt, không có cũng chẳng sao.</li>
+ </ul>
+
+ <h2 id="front-3"><small>Lời nói đầu</small>Cách chạy ví dụ trong sách</h2>
+ <p>Toàn bộ code nằm trong một <b>Cargo workspace</b> (một "kho" chứa nhiều crate nhỏ). Mỗi bài giảng là một crate riêng, đặt tên theo số section và số bài:</p>
+ <div class="scroll"><table>
+  <tr><th>Thư mục</th><th>Chứa gì</th><th>Ví dụ tên crate</th></tr>
+  <tr><td><code>projects/</code></td><td>code demo theo bài giảng</td><td><code>s01_04_hello_world</code> = Section 1, bài 4</td></tr>
+  <tr><td><code>exercises/</code></td><td>bài tập tự làm (exercise-diy)</td><td><code>s02_07_diy1_emi</code> = Section 2, bài 7</td></tr>
+  <tr><td><code>notes/</code></td><td>ghi chú gốc, chứa output thật của mọi lần chạy</td><td><code>section02-prints.md</code></td></tr>
+ </table></div>
+ <p>Mỗi listing trong sách đều ghi rõ crate của nó ngay trên đầu. Muốn chạy, bạn đứng ở thư mục gốc của repo rồi gõ:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_04_hello_world
+Hello, World!</code></pre>
+ <ul class="notes">
+  <li><code>-p &lt;crate&gt;</code> chọn crate cần chạy trong workspace. Thiếu nó, Cargo không biết bạn muốn chạy crate nào và sẽ liệt kê cả trăm cái tên cho bạn chọn.</li>
+  <li><code>-q</code> (quiet) tắt mấy dòng <code>Compiling…</code>, <code>Finished…</code> của Cargo, để màn hình chỉ còn output của chương trình, giống hệt khung output trong sách.</li>
+  <li>Với các chương về test (từ Chương 5), lệnh tương ứng là <code>cargo test -q -p &lt;crate&gt;</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Output trong sách là output thật</div>
+  <p>Mọi output và thông báo lỗi compiler trong sách đều được chép từ lần chạy thật (trên Windows, toolchain <code>stable-x86_64-pc-windows-gnu</code>). Chỗ nào là địa chỉ bộ nhớ tự vẽ cho dễ hiểu, sách ghi rõ <b>"minh họa"</b>. Địa chỉ thật trên máy bạn chắc chắn sẽ khác, và đó là chuyện bình thường.</p>
+ </div>
+ <p>Chưa cài Rust? Xem <a href="#app-a">Phụ lục A: Cài đặt môi trường</a> trước, mất khoảng mười phút.</p>
+
+ <h2 id="front-4"><small>Lời nói đầu</small>Các biểu tượng trong sách</h2>
+ <p>Bên lề trái mỗi trang có những biểu tượng nhỏ, báo cho bạn biết đoạn bên cạnh thuộc loại gì:</p>
+ <div class="legend">
+  <div><svg><use href="#i-tip"/></svg><span><b>Mẹo</b>: một cách làm nhanh hơn, gọn hơn.</span></div>
+  <div><svg><use href="#i-pin"/></svg><span><b>Ghi nhớ</b>: điều quan trọng, đọc lướt thì đừng lướt chỗ này.</span></div>
+  <div><svg><use href="#i-warn"/></svg><span><b>Cảnh báo</b>: cái bẫy mà ai cũng sập ít nhất một lần.</span></div>
+  <div><svg><use href="#i-tech"/></svg><span><b>Chuyện kỹ thuật</b>: đào sâu bên dưới, bỏ qua cũng được.</span></div>
+  <div><svg><use href="#i-c"/></svg><span><b>Góc C</b>: cùng việc đó trong C/C++ trông ra sao.</span></div>
+  <div><svg><use href="#i-chip"/></svg><span><b>Góc Embedded</b>: chuyện này có nghĩa gì trên MCU, RTOS, firmware.</span></div>
+  <div><svg><use href="#i-fix"/></svg><span><b>Đính chính bài giảng</b>: chỗ video nói chưa chính xác hoặc đã cũ, và cách hiểu đúng.</span></div>
+ </div>
+ <p>Ngoài biểu tượng, bạn sẽ gặp thêm vài thứ lặp lại ở mọi chương:</p>
+ <ul class="notes">
+  <li><b>Listing</b>: đoạn code có đánh số và tên file nguồn. Ngay dưới thường là khung đen "Chạy thử" với output thật.</li>
+  <li><b>Mô phỏng</b>: khung có nút <b>Bước tiếp ▶</b>. Bấm từng bước (hoặc dùng phím mũi tên trái/phải) để xem dòng code nào đang chạy và bộ nhớ thay đổi ra sao.</li>
+  <li><b>Thử sức</b> ở cuối chương: bài tập có lời giải để mở sẵn, kèm output thật. Tự làm trước rồi hãy nhìn nhé.</li>
+  <li><b>Tự kiểm tra</b>: vài câu trắc nghiệm, đáp án ở bảng ngay bên dưới.</li>
+  <li><b>Nhớ gì sau chương này</b>: hộp tóm tắt màu tối, đọc lại trước khi sang chương mới.</li>
+ </ul>
+
+ <h2 id="front-5"><small>Lời nói đầu</small>Đọc theo thứ tự nào</h2>
+ <p>Ngắn gọn: <b>đọc từ đầu đến cuối</b>. Các chương đi theo đúng thứ tự section của khóa học, và Rust là ngôn ngữ mà khái niệm sau dựng trên khái niệm trước. Ownership (Chương 9) cần reference (Chương 6). Trait (Chương 18) cần generic (Chương 16). Smart pointer (Chương 21) cần gần như mọi thứ.</p>
+ <p>Sách chia làm năm phần:</p>
+ <figure><div class="figwrap">
+  <svg viewBox="0 0 720 200" role="img" aria-label="Năm phần của sách nối tiếp nhau">
+   <g font-family="Be Vietnam Pro,sans-serif">
+    <rect x="6" y="40" width="130" height="110" rx="6" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/>
+    <text x="71" y="66" text-anchor="middle" font-size="15" font-weight="800" fill="var(--acc)">Phần I</text>
+    <text x="71" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">Làm quen</text>
+    <text x="71" y="110" text-anchor="middle" font-size="12" fill="var(--mute)">Chương 1–5</text>
+    <text x="71" y="134" text-anchor="middle" font-size="12" fill="var(--mute)">in, kiểu, test</text>
+    <rect x="150" y="40" width="130" height="110" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="215" y="66" text-anchor="middle" font-size="15" font-weight="800" fill="var(--acc)">Phần II</text>
+    <text x="215" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">Mượn và sở hữu</text>
+    <text x="215" y="110" text-anchor="middle" font-size="12" fill="var(--mute)">Chương 6–10</text>
+    <text x="215" y="134" text-anchor="middle" font-size="12" fill="var(--mute)">&amp;, match, loop</text>
+    <rect x="294" y="40" width="130" height="110" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="359" y="66" text-anchor="middle" font-size="15" font-weight="800" fill="var(--acc)">Phần III</text>
+    <text x="359" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">Tự tạo kiểu</text>
+    <text x="359" y="110" text-anchor="middle" font-size="12" fill="var(--mute)">Chương 11–14</text>
+    <text x="359" y="134" text-anchor="middle" font-size="12" fill="var(--mute)">struct, enum, Vec</text>
+    <rect x="438" y="40" width="130" height="110" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="503" y="66" text-anchor="middle" font-size="15" font-weight="800" fill="var(--acc)">Phần IV</text>
+    <text x="503" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">Code chắc chắn</text>
+    <text x="503" y="110" text-anchor="middle" font-size="12" fill="var(--mute)">Chương 15–19</text>
+    <text x="503" y="134" text-anchor="middle" font-size="12" fill="var(--mute)">lỗi, trait, iterator</text>
+    <rect x="582" y="40" width="130" height="110" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="647" y="66" text-anchor="middle" font-size="15" font-weight="800" fill="var(--acc)">Phần V</text>
+    <text x="647" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">Tổ chức, nâng cao</text>
+    <text x="647" y="110" text-anchor="middle" font-size="12" fill="var(--mute)">Chương 20–22</text>
+    <text x="647" y="134" text-anchor="middle" font-size="12" fill="var(--mute)">module, Box, macro</text>
+    <text x="360" y="24" text-anchor="middle" font-size="13" font-weight="700" fill="var(--mute)">mỗi phần dựng trên phần trước →</text>
+    <text x="360" y="182" text-anchor="middle" font-size="12" fill="var(--mute)">Phụ lục: A cài đặt · B tra mã lỗi compiler · C thuật ngữ Anh–Việt</text>
+   </g>
+  </svg>
+ </div><figcaption><b>Hình 0-1.</b> Bản đồ năm phần. Chương N ứng với Section N của khóa Udemy.</figcaption></figure>
+ <div class="scroll"><table>
+  <tr><th>Phần</th><th>Chương</th><th>Bạn sẽ học</th></tr>
+  <tr><td><b>I · Làm quen với Rust</b></td><td>1–5</td><td>Rust an toàn bộ nhớ nghĩa là gì, Cargo, in ra màn hình, biến và kiểu dữ liệu, buffer overflow và data race, viết unit test ngay từ đầu.</td></tr>
+  <tr><td><b>II · Mượn, sở hữu và điều khiển luồng</b></td><td>6–10</td><td>Reference và slice, <code>if</code>/<code>match</code>, chuỗi UTF-8, ownership (move, copy, clone), vòng lặp. Đây là phần làm nên khác biệt của Rust.</td></tr>
+  <tr><td><b>III · Tự tạo kiểu dữ liệu</b></td><td>11–14</td><td>Tuple, struct, enum, <code>Option</code>, <code>Vec</code>, <code>VecDeque</code>, <code>HashMap</code>.</td></tr>
+  <tr><td><b>IV · Viết code chắc chắn</b></td><td>15–19</td><td>Xử lý lỗi với <code>Result</code> và <code>?</code>, generic, lifetime, trait, closure và iterator.</td></tr>
+  <tr><td><b>V · Tổ chức và nâng cao</b></td><td>20–22</td><td>Package, crate, module; smart pointer (<code>Box</code>, <code>Rc</code>, <code>RefCell</code>); macro.</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Nhịp học gợi ý</div>
+  <p>Xem video một bài → đọc mục tương ứng (tiêu đề mỗi mục ghi "bài x" theo số bài trên Udemy) → bấm mô phỏng → tự gõ lại code và chạy → cuối chương làm Thử sức. Gõ lại bằng tay, đừng copy: compiler Rust nói chuyện nhiều, và bạn học được rất nhiều từ những lần nó "mắng".</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Đừng nhảy cóc qua Phần I</div>
+  <p>Là dân C, bạn sẽ muốn lướt nhanh Chương 2–3 ("in ra màn hình với kiểu dữ liệu thì có gì mà học"). Cứ lướt, nhưng đọc kỹ các hộp Góc C: Rust không tự ép kiểu, <code>char</code> của Rust nặng 4 byte, tràn số trong bản debug là panic. Đó là những chỗ thói quen C sẽ gài bẫy bạn.</p>
+ </div>
+
+ <h2 id="front-6"><small>Lời nói đầu</small>Khóa học vẫn đang tiếp diễn</h2>
+ <p>Khóa học trên Udemy vẫn đang được tác giả cập nhật, nên sách cũng chưa phải bản cuối:</p>
+ <ul class="notes">
+  <li><b>Procedural macro chưa phát hành.</b> Chương 22 mới có phần macro khai báo (<code>macro_rules!</code>). Phần procedural macro (derive, attribute, function-like) sẽ được bổ sung khi khóa ra bài mới.</li>
+  <li><b>Bài 27 và bài 104 chưa có transcript.</b> Hai bài này không có nội dung để soạn, nên ở chỗ tương ứng (cuối Chương 5 và trong Chương 15) sách chỉ để một dòng chú thích nhỏ.</li>
+  <li>Phiên bản Rust dùng khi chạy các ví dụ: <code>rustc 1.100.1</code>, edition 2024. Bản mới hơn có thể đổi chút ít câu chữ trong thông báo lỗi, nhưng mã lỗi (vd <code>E0382</code>) thì giữ nguyên.</li>
+ </ul>
+ <p>Thế là đủ thủ tục. Lật sang Chương 1, nơi ta xem Rust hứa "an toàn bộ nhớ" nghĩa là gì, bằng cách bày ra đủ chín loại lỗi bộ nhớ mà bạn từng gặp trong C.</p>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Lời nói đầu</span><span>Tiếp theo: Chương 1 · Udemy bài 1–4</span></div>
+</div></div>
+</section>

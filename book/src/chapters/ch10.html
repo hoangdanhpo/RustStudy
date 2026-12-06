@@ -1,0 +1,1053 @@
+<section class="chapter" id="ch10" data-title="Vòng lặp">
+<div class="band"><div class="page">
+<div class="head"><span>Phần II · Mượn, sở hữu và điều khiển luồng</span><span>Udemy bài 50–54</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 10</div>
+  <h1>Vòng lặp: Băng chuyền không bao giờ tràn</h1>
+  <p class="orig">Loops · for..in · while · while let</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Bốn loại vòng lặp: <code>loop</code>, <code>while</code>, <code>while let</code>, <code>for .. in</code></li>
+    <li><code>loop</code> là expression: <code>break</code> trả về được một giá trị</li>
+    <li>Gắn nhãn <code>'outer</code> để thoát nhiều vòng lồng nhau, khỏi cần <code>goto</code></li>
+    <li>Ba cách duyệt mảng: lấy luôn, mượn để đọc, mượn để sửa, và chuyện ownership ở mỗi vòng</li>
+    <li><code>while let</code>: rút cạn stack hoặc FIFO cho tới khi rỗng</li>
+    <li>Exercise-diy-8: kiểm tra palindrome</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Băng chuyền chở ba thùng hàng tới công nhân. Mỗi lần gọi next() đưa ra một thùng Some(x); hết thùng thì trả None và băng chuyền dừng">
+   <text x="20" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">ITERATOR = BĂNG CHUYỀN</text>
+   <rect x="20" y="150" width="330" height="22" rx="11" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <circle cx="40" cy="161" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <circle cx="110" cy="161" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <circle cx="180" cy="161" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <circle cx="250" cy="161" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <circle cx="320" cy="161" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <rect x="40" y="98" width="62" height="52" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <text x="71" y="130" text-anchor="middle" font-size="18" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">30</text>
+   <rect x="128" y="98" width="62" height="52" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <text x="159" y="130" text-anchor="middle" font-size="18" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">20</text>
+   <rect x="232" y="88" width="72" height="62" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/>
+   <text x="268" y="126" text-anchor="middle" font-size="20" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--acc)">10</text>
+   <text x="268" y="80" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" style="fill:var(--acc)">next() → Some(10)</text>
+   <circle cx="400" cy="92" r="18" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>
+   <path d="M400 110 V160 M400 124 L372 140 M400 124 L428 112 M400 160 L384 196 M400 160 L416 196" stroke="var(--ink)" stroke-width="3" fill="none" stroke-linecap="round"/>
+   <text x="400" y="222" text-anchor="middle" font-size="13" font-family="Be Vietnam Pro,sans-serif" font-weight="700" style="fill:var(--ink)">thân vòng for</text>
+   <path d="M350 161 L360 161" stroke="var(--ink)" stroke-width="2"/>
+   <rect x="20" y="236" width="420" height="50" rx="6" fill="var(--tint)" stroke="var(--rule)" stroke-width="1"/>
+   <text x="34" y="258" font-size="13" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">for x in v { … }  ≈  while let Some(x) = it.next()</text>
+   <text x="34" y="277" font-size="13" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">hết thùng: next() → None, băng chuyền dừng, for kết thúc</text>
+  </svg>
+  <figcaption><b>Hình 10-1.</b> Vòng <code>for</code> giống công nhân đứng cuối băng chuyền: mỗi vòng nhận một thùng (<code>Some(x)</code>). Băng chuyền hết hàng thì trả <code>None</code> và ca làm kết thúc. Không có chỉ số nào để đếm sai.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Người viết C nào cũng từng gõ <code>for (i = 0; i &lt;= N; i++)</code> và mất nửa ngày mới thấy dấu <code>=</code> thừa kia đang ghi đè lên biến nằm ngay sau mảng. Rust không cấm bạn đếm chỉ số, nhưng nó đưa ra một cách lặp mà ở đó <b>không có chỉ số nào để viết sai</b>.</p>
+ <p>Hình ảnh xuyên suốt chương này là <b>băng chuyền trong xưởng</b>. Một <b>iterator</b> (bộ lặp) là băng chuyền chở hàng tới. Vòng <code>for</code> là người công nhân đứng cuối băng: nhận thùng, xử lý, chờ thùng tiếp theo. Câu hỏi quan trọng nhất của chương là: công nhân <i>mang thùng về nhà</i>, <i>chỉ nhìn</i>, hay <i>mở ra sửa</i>? Đó chính là ba cách duyệt, và cũng là ba kiểu ownership bạn đã học ở chương 9.</p>
+
+ <h2 id="ch10-1"><small>10.1 <i>· bài 50</i></small>Bốn loại vòng lặp</h2>
+ <p>Rust có đúng bốn loại vòng lặp. Ba loại đầu bạn đã quen từ C, loại thứ ba là "hàng mới":</p>
+ <div class="scroll"><table>
+  <tr><th>Vòng lặp</th><th>Dùng khi</th><th>C tương đương</th></tr>
+  <tr><td><code>loop { }</code></td><td>Lặp <b>vô hạn</b> tới khi gặp <code>break</code></td><td><code>while (1) { }</code> / <code>for (;;) { }</code></td></tr>
+  <tr><td><code>while cond { }</code></td><td>Lặp khi điều kiện (<code>bool</code>) còn đúng</td><td><code>while (cond) { }</code></td></tr>
+  <tr><td><code>while let PAT = EXPR { }</code></td><td>Lặp khi pattern còn khớp</td><td>(không có)</td></tr>
+  <tr><td><code>for x in collection { }</code></td><td>Duyệt từng phần tử của thứ <b>implement <code>Iterator</code></b></td><td><code>for (i = 0; i &lt; n; i++)</code></td></tr>
+ </table></div>
+
+ <h2 id="ch10-2"><small>10.2 <i>· bài 50</i></small><code>loop</code> và cú <code>break</code> biết trả lời</h2>
+ <p>Bắt đầu với loại đơn giản nhất. <code>loop</code> chạy mãi, chỉ dừng khi gặp <code>break</code>:</p>
+ <div class="lcap">Listing 10-1 <span>trích từ projects/s10_50_loops/src/main.rs</span></div>
+<pre><code>let mut i = 0;
+loop {
+    // không có break → lặp vô hạn (giống while(1) / for(;;) trong C)
+    if i == 3 {
+        break; // thoát loop, chạy tiếp lệnh SAU loop
+    }
+    print!("[1] i = {i}  ");
+    i += 1;
+}
+println!("→ thoát loop khi i = {i}");</code></pre>
+<pre class="term"><code>[1] i = 0  [1] i = 1  [1] i = 2  → thoát loop khi i = 3</code></pre>
+
+ <p>Đến đây chưa có gì lạ. Cái lạ là: giống <code>if</code> và <code>match</code> (chương 3 và 7), <b><code>loop</code> cũng là một expression</b>. Nghĩa là cả khối <code>loop</code> có <i>giá trị</i>, và giá trị đó do <code>break</code> mang ra:</p>
+ <div class="lcap">Listing 10-2 <span>trích từ projects/s10_50_loops/src/main.rs</span></div>
+<pre><code>let mut i = 0;
+let result = loop {
+    if i == 3 {
+        break i * 2; // giá trị của cả khối loop
+    }
+    i += 1;
+}; // `;` này kết thúc câu lệnh `let`
+println!("[2] result = {result}");</code></pre>
+<pre class="term"><code>[2] result = <span class="hl">6</span></code></pre>
+ <p>Để ý dấu <code>;</code> sau dấu <code>}</code>: nó kết thúc câu lệnh <code>let result = …</code>, chứ không thuộc về vòng lặp.</p>
+
+ <p>Trong hàm, nếu <code>loop</code> là expression cuối cùng thì giá trị của <code>break</code> cũng chính là <b>giá trị trả về của hàm</b>. Hàm dưới tìm vị trí số chẵn đầu tiên, trả về <code>Some(vị_trí)</code> hoặc <code>None</code> (<code>Option</code> sẽ học kỹ ở chương 13, giờ cứ hiểu là "có hoặc không có"):</p>
+ <div class="lcap">Listing 10-3 <span>trích từ projects/s10_50_loops/src/main.rs</span></div>
+<pre><code>/// Trả về Some(index) của số chẵn đầu tiên, None nếu không có
+fn find_index_of_first_even_number(numbers: &amp;[i32]) -&gt; Option&lt;usize&gt; {
+    let mut index = 0;
+    loop {
+        if index &gt;= numbers.len() {
+            break None; // giá trị của loop = giá trị trả về của hàm
+        }
+        if numbers[index] % 2 == 0 {
+            break Some(index);
+        }
+        index += 1;
+    }
+}</code></pre>
+<pre class="term"><code>[2] index của số chẵn đầu tiên trong [1, 3, 5, 8, 9] = <span class="hl">Some(3)</span>
+[2] với [1, 3, 5]: <span class="hl">None</span></code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C không có "break kèm giá trị"</div>
+  <p>Trong C bạn phải khai báo biến tạm bên ngoài, gán nó, rồi mới <code>break</code>; hoặc dùng <code>goto</code>/<code>return</code>. Rust gom cả ba việc vào một chữ: <code>break giá_trị</code>. Biến kết quả cũng không cần <code>mut</code> và không bao giờ ở trạng thái "chưa gán".</p>
+<pre><code>int result = -1;            /* giá trị "chưa có" tự quy ước */
+for (;;) {
+    if (i == 3) { result = i * 2; break; }
+    i++;
+}</code></pre>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Super loop của firmware chính là <code>loop</code></div>
+  <p>Firmware thường <b>không bao giờ return</b> khỏi <code>main</code>. Trong Rust nhúng (crate <code>cortex-m-rt</code>), bạn viết thế này:</p>
+<pre><code>#[entry]                      // cortex-m-rt: điểm vào của firmware
+fn main() -&gt; ! {              // `!` = kiểu "never": hàm KHÔNG BAO GIỜ trả về
+    init_hardware();
+    loop {                    // super loop, giống while(1) trong main() của C
+        read_sensors();
+        update_outputs();
+    }
+}</code></pre>
+  <p>Kiểu trả về <code>!</code> (<b>never type</b>) để compiler <b>kiểm tra</b> hàm thật sự không thoát. Viết <code>while true {}</code> thì Rust còn cảnh báo, khuyên bạn dùng <code>loop</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Chờ phần cứng, nhưng có giới hạn (bổ sung)</div>
+  <p>Chờ một thanh ghi "ready" mà không giới hạn thì phần cứng hỏng là firmware treo. <code>break</code> kèm giá trị cho bạn một vòng chờ có timeout gọn gàng:</p>
+<pre><code>let mut tries = 0;
+let ready = loop {
+    if status_reg_ready() { break true; }   // thiết bị sẵn sàng
+    tries += 1;
+    if tries &gt;= 1000 { break false; }       // timeout → không treo máy
+};</code></pre>
+ </div>
+
+ <h2 id="ch10-3"><small>10.3 <i>· bài 50</i></small>Gắn nhãn để thoát nhiều tầng</h2>
+ <p>Hãy tưởng tượng xưởng có ba băng chuyền lồng nhau, và bạn cần một <b>nút dừng khẩn cấp</b> tắt cả xưởng chứ không chỉ băng chuyền trước mặt. Đó là <b>label</b> (nhãn). Mọi vòng lặp (<code>loop</code>, <code>while</code>, <code>for</code>) đều gắn nhãn được, cú pháp là <code>'tên:</code> (dấu nháy đơn, tên, dấu hai chấm).</p>
+ <div class="lcap">Listing 10-4 <span>trích từ projects/s10_50_loops/src/main.rs (y hệt slide 225)</span></div>
+<pre><code>#[allow(clippy::never_loop, unused_labels)]
+let result = 'outer: loop {
+    println!("[3] Outer loop");
+    'inner: loop {
+        println!("[3]   Inner loop-1");
+        loop {
+            println!("[3]     Inner loop-2");
+            break 'outer 20; // thoát thẳng ra 'outer, kèm giá trị
+        } // inner-2 loop ends
+    } // inner-1 loop ends
+}; // outer loop ends
+println!("[3] Exited outer loop with result = {result}");</code></pre>
+ <p>Bấm <b>Bước tiếp</b> để xem chương trình chui vào ba tầng rồi "nhảy dù" ra ngoài một phát.</p>
+</section>
+
+<div class="sim" id="ch10-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const box=(x,y,w,h,lab,on,gone)=>rect(x,y,w,h,{stroke:gone?'var(--rule)':on?'var(--acc)':'var(--ink)',sw:on?3:2,fill:on?hlfill('var(--acc)'):'var(--bg)',dash:gone,rx:6})+txt(x+10,y+20,lab,{fs:13,w:700,c:gone?'var(--mute)':on?'var(--acc)':'var(--ink)'});
+const nest=(k,gone)=>box(30,40,400,220,"'outer: loop",k===1,gone)+box(56,80,350,160,"'inner: loop",k===2,gone)+box(82,120,300,90,'loop (không nhãn)',k===3,gone);
+const res=(v,hl)=>cell(456,140,130,56,'result',v,{hl:hl});
+SIM.mount('ch10-sim1',{
+ title:'Mô phỏng 10-1 · break \'outer 20',sub:'ba tầng vòng lặp, một cú thoát',
+ W:600,H:280,
+ code:["let result = 'outer: loop {",'    println!("[3] Outer loop");',"    'inner: loop {",'        println!("[3]   Inner loop-1");','        loop {','            println!("[3]     Inner loop-2");',"            break 'outer 20;",'        }','    }','};','println!("[3] Exited ... {result}");'],
+ steps:[
+  {l:1,t:"Vào vòng 'outer",x:"Vòng ngoài cùng có nhãn 'outer. Cả khối là một expression, giá trị của nó sẽ được gán cho result.",d:()=>nest(1)+res('(chưa có)')},
+  {l:2,t:'In dòng đầu',x:'Thân vòng ngoài chạy lệnh đầu tiên.',out:'[3] Outer loop',d:()=>nest(1)+res('(chưa có)')},
+  {l:[3,4],t:"Vào vòng 'inner",x:"Gặp vòng lặp thứ hai, có nhãn 'inner. Chương trình chui vào trong và in dòng thứ hai.",out:'[3] Outer loop\n[3]   Inner loop-1',d:()=>nest(2)+res('(chưa có)')},
+  {l:[5,6],t:'Vào vòng trong cùng',x:'Vòng thứ ba không có nhãn. Nếu ở đây chỉ viết break; thì chỉ thoát vòng này và quay về \'inner, rồi \'inner lại chạy vòng mới: in lại mãi mãi.',out:'[3] Outer loop\n[3]   Inner loop-1\n[3]     Inner loop-2',d:()=>nest(3)+res('(chưa có)')},
+  {l:7,t:"break 'outer 20",x:"Nhãn chỉ đích danh vòng cần thoát. Một lệnh nhảy thẳng qua cả ba tầng và mang theo giá trị 20 ra ngoài.",out:'[3] Outer loop\n[3]   Inner loop-1\n[3]     Inner loop-2',d:()=>nest(3)+line(382,165,452,168,'var(--acc)')+txt(392,152,'20',{fs:16,w:700,c:'var(--acc)'})+res('20',1)},
+  {l:10,t:'Ba vòng đã đóng',x:"Cả ba vòng kết thúc cùng lúc. Không cần cờ found, không cần goto. result nhận 20.",out:'[3] Outer loop\n[3]   Inner loop-1\n[3]     Inner loop-2',d:()=>nest(0,1)+res('20',1)},
+  {l:11,t:'In kết quả',x:'Output thật của crate s10_50_loops.',out:'[3] Outer loop\n[3]   Inner loop-1\n[3]     Inner loop-2\n[3] Exited outer loop with result = 20',d:()=>nest(0,1)+res('20')}
+ ]});
+}</script>
+
+<section class="body">
+ <p>Ba quy tắc cần nhớ, minh họa luôn trong hình dưới:</p>
+ <ul class="notes">
+  <li><code>break</code> <b>không có nhãn</b>: chỉ thoát vòng <b>trong cùng</b>.</li>
+  <li><code>break 'nhãn</code>: thoát vòng mang nhãn đó (và mọi vòng nằm bên trong nó).</li>
+  <li><code>break 'nhãn giá_trị</code>: thoát <b>và</b> trả giá trị. Chỉ dùng được khi vòng mang nhãn là <code>loop</code>.</li>
+ </ul>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 230" role="img" aria-label="Ba hộp lồng nhau. break thoát vòng trong cùng, break 'inner thoát vòng giữa, break 'outer 20 thoát ra ngoài cùng">
+  <rect x="20" y="14" width="400" height="200" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="32" y="34" font-size="13" font-weight="700" style="fill:var(--ink)">'outer: loop</text>
+  <rect x="44" y="46" width="352" height="148" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="56" y="66" font-size="13" font-weight="700" style="fill:var(--ink)">'inner: loop</text>
+  <rect x="68" y="80" width="250" height="96" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="80" y="100" font-size="13" font-weight="700" style="fill:var(--ink)">loop</text>
+  <text x="84" y="124" font-size="13" style="fill:var(--blue)">break;</text>
+  <text x="84" y="146" font-size="13" style="fill:var(--ok)">break 'inner;</text>
+  <text x="84" y="168" font-size="13" style="fill:var(--acc)">break 'outer 20;</text>
+  <path d="M140 120 H330" stroke="var(--blue)" stroke-width="2.5" fill="none"/><path d="M330 114 342 120 330 126Z" fill="var(--blue)"/>
+  <path d="M190 142 H408" stroke="var(--ok)" stroke-width="2.5" fill="none"/><path d="M408 136 420 142 408 148Z" fill="var(--ok)"/>
+  <path d="M220 164 H448" stroke="var(--acc)" stroke-width="3" fill="none"/><path d="M446 157 460 164 446 171Z" fill="var(--acc)"/>
+  <text x="466" y="124" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--blue)">về lại 'inner</text>
+  <text x="466" y="146" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--ok)">về lại 'outer</text>
+  <text x="466" y="168" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--acc)">ra ngoài, result = 20</text>
+ </svg></div><figcaption><b>Hình 10-2.</b> Nhãn chọn vòng cần thoát. Không nhãn thì chỉ thoát vòng gần nhất.</figcaption></figure>
+
+ <p><code>continue</code> cũng nhận nhãn: <code>continue 'nhãn</code> bỏ phần còn lại và nhảy sang <b>vòng tiếp theo</b> của vòng mang nhãn. Ví dụ in "tam giác dưới" của lưới 3×3:</p>
+ <div class="lcap">Listing 10-5 <span>trích từ projects/s10_50_loops/src/main.rs</span></div>
+<pre><code>'rows: for row in 0..3 {
+    for col in 0..3 {
+        if col &gt; row {
+            continue 'rows; // sang hàng tiếp theo
+        }
+        print!("({row},{col}) ");
+    }
+}
+println!("← tam giác dưới (continue 'rows)");</code></pre>
+<pre class="term"><code>(0,0) (1,0) (1,1) (2,0) (2,1) (2,2) ← tam giác dưới (continue 'rows)</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 200" role="img" aria-label="Lưới 3 nhân 3: các ô có col nhỏ hơn hoặc bằng row được in, ô đầu tiên có col lớn hơn row kích hoạt continue 'rows, các ô sau đó bị bỏ qua">
+  <text x="40" y="22" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">col →</text>
+  <text x="120" y="22" font-size="13" text-anchor="middle" style="fill:var(--mute)">0</text><text x="200" y="22" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><text x="280" y="22" font-size="13" text-anchor="middle" style="fill:var(--mute)">2</text>
+  <text x="40" y="60" font-size="13" style="fill:var(--mute)">row 0</text><text x="40" y="112" font-size="13" style="fill:var(--mute)">row 1</text><text x="40" y="164" font-size="13" style="fill:var(--mute)">row 2</text>
+  <rect x="84" y="32" width="72" height="44" fill="color-mix(in srgb,var(--ok) 18%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="120" y="60" text-anchor="middle" font-size="13" style="fill:var(--ink)">(0,0)</text>
+  <rect x="164" y="32" width="72" height="44" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="2"/><text x="200" y="60" text-anchor="middle" font-size="12" style="fill:var(--acc)">continue</text>
+  <rect x="244" y="32" width="72" height="44" fill="var(--bg)" stroke="var(--rule)" stroke-width="2" stroke-dasharray="6 5"/><text x="280" y="60" text-anchor="middle" font-size="12" style="fill:var(--mute)">bỏ qua</text>
+  <rect x="84" y="84" width="72" height="44" fill="color-mix(in srgb,var(--ok) 18%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="120" y="112" text-anchor="middle" font-size="13" style="fill:var(--ink)">(1,0)</text>
+  <rect x="164" y="84" width="72" height="44" fill="color-mix(in srgb,var(--ok) 18%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="200" y="112" text-anchor="middle" font-size="13" style="fill:var(--ink)">(1,1)</text>
+  <rect x="244" y="84" width="72" height="44" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="2"/><text x="280" y="112" text-anchor="middle" font-size="12" style="fill:var(--acc)">continue</text>
+  <rect x="84" y="136" width="72" height="44" fill="color-mix(in srgb,var(--ok) 18%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="120" y="164" text-anchor="middle" font-size="13" style="fill:var(--ink)">(2,0)</text>
+  <rect x="164" y="136" width="72" height="44" fill="color-mix(in srgb,var(--ok) 18%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="200" y="164" text-anchor="middle" font-size="13" style="fill:var(--ink)">(2,1)</text>
+  <rect x="244" y="136" width="72" height="44" fill="color-mix(in srgb,var(--ok) 18%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="280" y="164" text-anchor="middle" font-size="13" style="fill:var(--ink)">(2,2)</text>
+  <text x="350" y="60" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--acc)">col 1 &gt; row 0 → continue 'rows</text>
+  <text x="350" y="112" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--acc)">col 2 &gt; row 1 → continue 'rows</text>
+  <text x="350" y="164" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--ok)">hàng cuối chạy đủ 3 cột</text>
+ </svg></div><figcaption><b>Hình 10-3.</b> <code>continue 'rows</code> bỏ dở hàng hiện tại và nhảy sang hàng kế. Ô xanh được in, ô cam là chỗ kích hoạt <code>continue</code>, ô xám bị bỏ qua.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Tạm biệt <code>goto found;</code></div>
+  <p>C không có nhãn cho vòng lặp. Thoát nhiều tầng phải dùng <b>biến cờ</b> kiểm tra ở mỗi tầng, hoặc <code>goto</code>:</p>
+<pre><code>for (r = 0; r &lt; ROWS; r++)
+    for (c = 0; c &lt; COLS; c++)
+        if (key_pressed(r, c)) goto found;   /* C: goto */
+found: ...</code></pre>
+  <p>Nhãn của Rust làm đúng việc của <code>goto</code> ở đây, nhưng chỉ nhảy <b>ra ngoài</b> một vòng lặp, không nhảy lung tung được.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Quét bàn phím ma trận (bổ sung)</div>
+  <p>Mẫu "tìm thấy thì thoát hết, kèm kết quả" rất hợp để quét keypad 4×4:</p>
+<pre><code>let key = 'scan: loop {
+    for row in 0..4 {
+        for col in 0..4 {
+            if is_pressed(row, col) { break 'scan Some((row, col)); }
+        }
+    }
+    break None;   // không phím nào được nhấn
+};</code></pre>
+ </div>
+
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Vì sao Listing 10-4 phải có <code>#[allow(...)]</code>?</div>
+  <p>Code của slide 225 bị <b>Clippy</b> (công cụ "bắt lỗi vặt" của Rust) báo <b>lỗi</b> ở mức <code>deny</code> tên <code>never_loop</code>: "this loop never actually loops", vì mỗi vòng chỉ chạy đúng một lần. Rustc còn cảnh báo <code>unused_labels</code> vì nhãn <code>'inner</code> không được dùng. Ví dụ chỉ để minh họa nên crate giữ nguyên và tắt hai lint đó bằng <code>#[allow(clippy::never_loop, unused_labels)]</code>.</p>
+ </div>
+
+ <h2 id="ch10-4"><small>10.4 <i>· bài 50</i></small><code>for .. in</code> và range</h2>
+ <p>Giờ tới người công nhân đứng cuối băng chuyền:</p>
+<pre><code>for element in collection {
+    // chạy 1 lần cho MỖI phần tử
+}</code></pre>
+ <ul class="notes">
+  <li><code>element</code>: biến lặp, nhận từng phần tử. Nó chỉ sống trong thân <code>for</code>.</li>
+  <li><code>collection</code>: mảng, vector, <b>range</b>, hay <b>bất cứ thứ gì implement trait <code>Iterator</code></b> (nói chính xác: <code>IntoIterator</code>).</li>
+ </ul>
+ <p><b>Range</b> (dãy số, đã gặp ở slice) là băng chuyền chở số:</p>
+ <div class="scroll"><table>
+  <tr><th>Range</th><th>Cho ra</th><th>Ghi chú</th></tr>
+  <tr><td><code>2..5</code></td><td>2, 3, 4</td><td>không gồm 5</td></tr>
+  <tr><td><code>2..=5</code></td><td>2, 3, 4, 5</td><td>có dấu <code>=</code> thì gồm cả 5</td></tr>
+  <tr><td><code>-5..=5</code></td><td>-5 … 5</td><td>số âm cũng được</td></tr>
+  <tr><td><code>0..</code></td><td>0, 1, 2, … không điểm dừng</td><td>phải tự <code>break</code></td></tr>
+  <tr><td><code>(0..=20).step_by(4)</code></td><td>0, 4, 8, 12, 16, 20</td><td><b>bắt buộc có ngoặc</b></td></tr>
+ </table></div>
+ <div class="lcap">Listing 10-6 <span>trích từ projects/s10_50_loops/src/main.rs</span></div>
+<pre><code>print!("[4] 2..=5   :");
+for i in 2..=5 {
+    print!(" {i}"); // i: i32, chỉ sống trong thân for
+}
+println!();
+
+print!("[4] 0..   (break 'outer ở 10):");
+'outer: for i in 0.. {
+    print!(" {i}");
+    if i == 10 {
+        break 'outer; // for KHÔNG được break kèm giá trị
+    }
+}
+println!();
+
+print!("[4] (0..=20).step_by(4):");
+for i in (0..=20).step_by(4) {
+    print!(" {i}");
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s10_50_loops
+…
+[4] 2..=5   : 2 3 4 5
+[4] -5..=5  : -5 -4 -3 -2 -1 0 1 2 3 4 5
+[4] 0..   (break 'outer ở 10): 0 1 2 3 4 5 6 7 8 9 10
+[4] (0..=20).step_by(4): 0 4 8 12 16 20</code></pre>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Quên ngoặc quanh range</div>
+  <p>Không có ngoặc, Rust hiểu <code>0..=100.step_by(2)</code> thành <code>0..=(100.step_by(2))</code>, tức gọi <code>step_by</code> trên con số 100. Compiler chỉ đúng chỗ phải thêm ngoặc:</p>
+<pre class="err"><code><span class="e">error[E0689]</span>: can't call method `step_by` on type `{integer}`
+ --&gt; e4.rs:2:22
+  |
+2 |     for i in 0..=100.step_by(2) { print!("{i}"); }
+  |                      ^^^^^^^ can't call method `step_by` on type `{integer}`
+  |
+help: you must surround the range in parentheses to call its `step_by` function
+  |
+2 |     for i in (0..=100).step_by(2) { print!("{i}"); }
+  |              +       +</code></pre>
+ </div>
+
+ <p><code>for</code> cũng gắn nhãn được, nhưng <b>không</b> <code>break</code> kèm giá trị được:</p>
+<pre class="err"><code><span class="e">error[E0571]</span>: `break` with value from a `for` loop
+ --&gt; e1.rs:2:41
+  |
+2 |     let r = for i in 0..5 { if i == 3 { break i; } };
+  |             -------------               ^^^^^^^ can only break with a value inside `loop` or breakable block
+  |             |
+  |             you can't `break` with a value in a `for` loop
+  |
+help: use `break` on its own without a value inside this `for` loop</code></pre>
+ <p>Lý do rất đời: băng chuyền có thể <b>rỗng ngay từ đầu</b>, <code>for</code> chạy 0 lần, nên không có gì đảm bảo sẽ có giá trị để trả. <code>loop</code> thì chỉ thoát được qua <code>break</code>, nên luôn có giá trị.</p>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Range mở chạy tới giới hạn của kiểu</div>
+  <p><code>0..</code> không thật sự "vô hạn": nó dừng ở giá trị lớn nhất của kiểu số. Chạy thử bản debug:</p>
+<pre><code>for i in (i32::MAX - 5).. { println!("{i}"); }</code></pre>
+<pre class="term"><code>2147483642
+...
+2147483646
+<span class="hl">thread 'main' panicked at ...\core\src\iter\range.rs:548:1:
+attempt to add with overflow</span></code></pre>
+  <p>In tới <code>i32::MAX - 1</code> rồi <b>panic</b> khi tăng tiếp, chứ không quay vòng về số âm. Theo tài liệu <code>RangeFrom</code>, hành vi theo cấu hình kiểm tra tràn số: panic ở debug, quay vòng ở release (bản release không chạy thử vì sẽ lặp mãi).</p>
+ </div>
+
+ <h2 id="ch10-5"><small>10.5 <i>· bài 50</i></small>Mảng, chuỗi và bí mật của <code>next()</code></h2>
+ <p><b>Mảng duyệt trực tiếp được</b>, vì mảng implement <code>IntoIterator</code>:</p>
+<pre><code>let array = [1, 2, 3];
+for i in array { print!(" {i}"); }</code></pre>
+<pre class="term"><code>[5] for i in array: 1 2 3</code></pre>
+ <p>Còn <code>&amp;str</code> thì <b>không</b>. Compiler từ chối và gợi ý luôn hai lựa chọn:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: `&amp;str` is not an iterator
+ --&gt; e2.rs:3:14
+  |
+3 |     for c in message { }
+  |              ^^^^^^^ `&amp;str` is not an iterator; try calling `.chars()` or `.bytes()`
+  |
+  = help: the trait `Iterator` is not implemented for `&amp;str`
+  = note: required for `&amp;str` to implement `IntoIterator`</code></pre>
+ <p>Vì sao? Duyệt theo <b>byte</b> (<code>.bytes()</code>) hay theo <b>ký tự</b> (<code>.chars()</code>)? Với UTF-8 (chương 8), "ệ" là 3 byte nhưng chỉ 1 ký tự, hai cách cho kết quả khác nhau. Rust bắt bạn <b>chọn rõ</b> thay vì đoán hộ.</p>
+ <div class="lcap">Listing 10-7 <span>trích từ projects/s10_50_loops/src/main.rs</span></div>
+<pre><code>let message = "Hello World";
+let target_char = 'l';
+let mut count = 0;
+for c in message.chars() {
+    if c == target_char {
+        count += 1;
+    }
+}
+println!("[6] '{target_char}' xuất hiện {count} lần trong \"{message}\"");</code></pre>
+<pre class="term"><code>[6] 'l' xuất hiện 3 lần trong "Hello World"</code></pre>
+
+ <p>Giờ mở nắp băng chuyền ra xem. Trait <code>Iterator</code> bắt buộc có method <code>next()</code>, trả về <code>Option</code>: <code>Some(phần_tử)</code> khi còn hàng, <code>None</code> khi hết. Vòng <code>for</code> chỉ đơn giản là gọi <code>next()</code> liên tục cho tới khi gặp <code>None</code>:</p>
+ <div class="lcap">Listing 10-8 <span>trích từ projects/s10_50_loops và s10_51_for_iteration</span></div>
+<pre><code>let words = ["hello", "world", "how", "are", "you"];
+let mut iterator = words.iter();
+println!("[7] {iterator:?}");
+let first = iterator.next();
+println!("[7] next() = {first:?}");
+println!("[7] {iterator:?}");
+
+let nums = [10, 20];
+let mut it = nums.iter();
+println!("[1] next() = {:?}", it.next()); // Some(10)
+println!("[1] next() = {:?}", it.next()); // Some(20)
+println!("[1] next() = {:?}  ← for loop dừng ở đây", it.next()); // None</code></pre>
+<pre class="term"><code>[7] Iter(["hello", "world", "how", "are", "you"])
+[7] next() = Some("hello")
+[7] Iter(["world", "how", "are", "you"])
+[1] next() = Some(10)
+[1] next() = Some(20)
+[1] next() = <span class="hl">None</span>  ← for loop dừng ở đây</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 150" role="img" aria-label="Ba lần gọi next trên [10, 20]: Some(10), Some(20), rồi None và for dừng">
+  <text x="20" y="28" font-size="14" style="fill:var(--ink)">[10, 20].iter()</text>
+  <rect x="150" y="50" width="120" height="50" rx="6" fill="color-mix(in srgb,var(--ok) 16%,var(--bg))" stroke="var(--ok)" stroke-width="2"/>
+  <text x="210" y="81" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--ink)">Some(10)</text>
+  <rect x="300" y="50" width="120" height="50" rx="6" fill="color-mix(in srgb,var(--ok) 16%,var(--bg))" stroke="var(--ok)" stroke-width="2"/>
+  <text x="360" y="81" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--ink)">Some(20)</text>
+  <rect x="450" y="50" width="120" height="50" rx="6" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/>
+  <text x="510" y="81" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--acc)">None</text>
+  <text x="210" y="122" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">next() lần 1 → chạy thân</text>
+  <text x="360" y="122" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">next() lần 2 → chạy thân</text>
+  <text x="510" y="122" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--acc)">next() lần 3 → for dừng</text>
+  <path d="M30 75 H140" stroke="var(--ink)" stroke-width="2"/><path d="M134 69 146 75 134 81Z" fill="var(--ink)"/>
+ </svg></div><figcaption><b>Hình 10-4.</b> Mọi vòng <code>for</code> đều chạy theo nhịp này: <code>Some</code>, <code>Some</code>, …, <code>None</code> là dừng.</figcaption></figure>
+
+ <h2 id="ch10-6"><small>10.6 <i>· bài 51</i></small>Ba cách duyệt: mang về, nhìn, hay sửa?</h2>
+ <p>Quay lại người công nhân. Với một mảng <code>String</code>, có ba cách nhận thùng hàng, và mỗi cách là một kiểu ownership:</p>
+ <div class="scroll"><table>
+  <tr><th>Cách</th><th>Cú pháp</th><th>Kiểu biến lặp</th><th>Mảng sau vòng lặp</th><th>≈ method</th></tr>
+  <tr><td>① By value (mang về)</td><td><code>for s in words</code></td><td><code>String</code></td><td>bị <b>tiêu thụ</b> (moved)</td><td><code>words.into_iter()</code></td></tr>
+  <tr><td>② By reference (nhìn)</td><td><code>for s in &amp;words</code></td><td><code>&amp;String</code></td><td>còn nguyên</td><td><code>words.iter()</code></td></tr>
+  <tr><td>③ By mutable reference (sửa)</td><td><code>for s in &amp;mut words</code></td><td><code>&amp;mut String</code></td><td>còn, <b>đã bị sửa</b></td><td><code>words.iter_mut()</code></td></tr>
+ </table></div>
+ <p>Mô phỏng dưới chạy cả ba cách trên cùng một mảng, theo thứ tự an toàn: nhìn, sửa, rồi cuối cùng mới mang về (vì mang về xong là hết mảng). Theo dõi xem ai trỏ vào đâu ở <b>mỗi vòng</b>.</p>
+</section>
+
+<div class="sim" id="ch10-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const ex=i=>40+i*130;
+const arr=(st,lab)=>txt(40,56,lab||'words: [String; 3]',{fs:13,c:'var(--mute)'})+[0,1,2].map(i=>cell(ex(i),64,120,50,'words['+i+']','ptr·len·cap',{hl:st[i]==='hl',dead:st[i]==='dead',deadText:'(đã move ra)',vfs:12})).join('');
+const hp=(t,st)=>[0,1,2].map(i=>{const x=ex(i);if(st[i]==='free')return rect(x,236,120,50,{stroke:'var(--mute)',dash:1})+txt(x+60,266,'đã drop',{a:'middle',fs:12,c:'var(--mute)'});const on=st[i]==='hl';return rect(x,236,120,50,{stroke:'var(--blue)',sw:on?4:2,fill:on?hlfill('var(--blue)'):'var(--bg)'})+(t[i].length>10?txt(x+60,256,t[i].slice(0,10),{a:'middle',fs:12,w:600})+txt(x+60,276,t[i].slice(10),{a:'middle',fs:12,w:600}):txt(x+60,266,t[i],{a:'middle',fs:14,w:600}))}).join('');
+const links=(st)=>[0,1,2].map(i=>st[i]==='dead'?'':line(ex(i)+60,114,ex(i)+60,234,'var(--blue)',{sw:2})).join('');
+const sRef=(i,ty)=>cell(440,64,170,50,'s: '+ty,'→ words['+i+']',{hl:1})+`<path d="M525 64 V48 H${ex(i)+60} V60" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M${ex(i)+53} 54 ${ex(i)+60} 64 ${ex(i)+67} 54Z" fill="var(--acc)"/>`;
+const sOwn=(i)=>cell(440,64,170,50,'s: String','chủ của chuỗi',{hl:1,vfs:13})+line(500,114,ex(i)+100,234,'var(--acc)');
+const bg=()=>region(20,40,600,140,'STACK')+region(20,226,600,72,'HEAP');
+const H0=['hello','world','how'],H1=['hello good morning','world','how'];
+const N=['ok','ok','ok'];
+SIM.mount('ch10-sim2',{
+ title:'Mô phỏng 10-2 · Ba cách duyệt một mảng String',sub:'ai trỏ vào đâu ở mỗi vòng',
+ W:640,H:310,bg:bg,
+ code:['let mut words = ["hello".to_string(),','                 "world".to_string(), "how".to_string()];','for s in &words {                // ① s: &String','    print!(" {}", s.to_uppercase());','}','for s in &mut words {            // ② s: &mut String','    if s == "hello" { s.push_str(" good morning"); }','}','for s in words {                 // ③ s: String','    print!(" [{s}]");','}                                // s bị drop cuối mỗi vòng','// println!("{words:?}");  ⛔ E0382'],
+ steps:[
+  {l:[1,2],t:'Tạo mảng',x:'Ba String nằm liền nhau trong mảng trên stack (mỗi cái 24 byte: ptr, len, cap). Ký tự thật nằm trên heap. Mảng là chủ của cả ba.',d:()=>arr(N)+links(N)+hp(H0,N)},
+  {l:[3,4],t:'① Vòng 1: chỉ nhìn',x:'for s in &words: next() trả về &words[0]. s chỉ là tham chiếu, không ai mất gì.',out:' HELLO',d:()=>arr(['hl','ok','ok'])+links(N)+hp(H0,['hl','ok','ok'])+sRef(0,'&String')},
+  {l:[3,4],t:'① Vòng 2 và 3',x:'s lần lượt mượn words[1], words[2]. Mỗi vòng mượn xong là trả, rồi mượn phần tử kế.',out:' HELLO WORLD HOW',d:()=>arr(['ok','ok','hl'])+links(N)+hp(H0,['ok','ok','hl'])+sRef(2,'&String')},
+  {l:5,t:'① Hết vòng: mảng còn nguyên',x:'next() trả None, for dừng. s biến mất, mảng vẫn đầy đủ, dùng tiếp thoải mái.',out:' HELLO WORLD HOW',d:()=>arr(N)+links(N)+hp(H0,N)},
+  {l:[6,7],t:'② Vòng 1: mượn để sửa',x:'for s in &mut words: s là &mut words[0]. s == "hello" khớp nên push_str sửa thẳng chuỗi trong mảng (chuỗi dài hơn nên có thể được cấp phát lại chỗ mới trên heap).',out:' HELLO WORLD HOW',d:()=>arr(['hl','ok','ok'])+links(N)+hp(H1,['hl','ok','ok'])+sRef(0,'&mut String')},
+  {l:[6,8],t:'② Vòng 2, 3 rồi kết thúc',x:'"world" và "how" không khớp nên giữ nguyên. Hết vòng, mảng vẫn là chủ, nhưng phần tử đầu đã đổi.',out:' HELLO WORLD HOW',d:()=>arr(N)+links(N)+hp(H1,N)},
+  {l:[9,10],t:'③ Vòng 1: mang về',x:'for s in words: cả mảng bị move vào vòng lặp. next() MOVE words[0] ra khỏi mảng, s thành chủ mới của chuỗi.',out:' HELLO WORLD HOW [hello good morning]',d:()=>arr(['dead','ok','ok'],'words (đã move vào vòng lặp)')+links(['dead','ok','ok'])+hp(H1,['hl','ok','ok'])+sOwn(0)},
+  {l:11,t:'③ Cuối vòng 1: s bị drop',x:'s hết phạm vi ở dấu } của thân vòng lặp, chuỗi của nó được free ngay. Không có dòng free nào trong code.',out:' HELLO WORLD HOW [hello good morning]',d:()=>arr(['dead','ok','ok'],'words (đã move vào vòng lặp)')+links(['dead','ok','ok'])+hp(H1,['free','ok','ok'])},
+  {l:[9,11],t:'③ Vòng 2 và 3',x:'Cứ thế: move ra, in, drop. Hết vòng lặp, cả ba chuỗi đã được trả lại heap.',out:' HELLO WORLD HOW [hello good morning] [world] [how]',d:()=>arr(['dead','dead','dead'],'words (đã move vào vòng lặp)')+hp(H1,['free','free','free'])},
+  {l:12,t:'Dùng lại words? Không được',x:'Bỏ comment dòng 12 thì compiler báo E0382: words đã bị move vào vòng lặp qua lời gọi ngầm .into_iter().',out:' HELLO WORLD HOW [hello good morning] [world] [how]',d:()=>arr(['dead','dead','dead'],'words (đã move vào vòng lặp)')+txt(320,200,'✕ E0382: borrow of moved value: `words`',{a:'middle',fs:14,w:700,c:'var(--red)'})+hp(H1,['free','free','free'])}
+ ]});
+}</script>
+
+<section class="body">
+ <p class="cap">Output thật khi chạy chương trình 12 dòng bên trên (để nguyên dòng 12 là comment): <code>HELLO WORLD HOW [hello good morning] [world] [how]</code>.</p>
+ <p>Trong crate của bài, ba cách được viết riêng từng đoạn:</p>
+ <div class="lcap">Listing 10-9 <span>trích từ projects/s10_51_for_iteration/src/main.rs</span></div>
+<pre><code>// Cách 1: BY VALUE
+let words = [
+    "hello".to_string(),
+    "world".to_string(),
+    "how".to_string(),
+    "are".to_string(),
+    "you".to_string(),
+];
+print!("[2] by value      :");
+for s in words {
+    // s: String — mỗi phần tử bị MOVE ra khỏi mảng
+    print!(" {}", s.to_uppercase());
+}
+println!();
+
+// Cách 2: BY REFERENCE
+let words = ["hello".to_string(), "world".to_string(), "how".to_string()];
+print!("[3] by &amp;reference :");
+for s in &amp;words {
+    // s: &amp;String — chỉ MƯỢN, mảng vẫn còn
+    print!(" {}", s.to_uppercase());
+}
+println!();
+println!("[3] words vẫn dùng được: {words:?}");
+
+// Cách 3: BY MUTABLE REFERENCE
+let mut words = ["hello".to_string(), "world".to_string(), "how".to_string()];
+for s in &amp;mut words {
+    // s: &amp;mut String — sửa TẠI CHỖ phần tử trong mảng
+    if s == "hello" {
+        // so sánh tham chiếu → so sánh GIÁ TRỊ
+        s.push_str(" good morning"); // tự deref khi gọi method
+        // (*s).push_str(" good morning");  ← cũng đúng, nhưng không cần
+    }
+}
+println!("[4] sau &amp;mut      : {words:?}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s10_51_for_iteration
+…
+[2] by value      : HELLO WORLD HOW ARE YOU
+[3] by &amp;reference : HELLO WORLD HOW
+[3] words vẫn dùng được: ["hello", "world", "how"]
+[4] sau &amp;mut      : ["hello good morning", "world", "how"]</code></pre>
+ <ul class="notes">
+  <li><code>s == "hello"</code> với <code>s: &amp;mut String</code>: so sánh tham chiếu là so sánh <b>giá trị</b> bên trong (chương 9).</li>
+  <li><code>s.push_str(..)</code>: gọi method qua tham chiếu thì Rust <b>tự deref</b>, không cần viết <code>(*s)</code>.</li>
+  <li>Cách ③ cần mảng khai báo <code>let mut</code>, nếu không thì không mượn <code>&amp;mut</code> được.</li>
+ </ul>
+ <p>Còn đây là lỗi khi dùng lại mảng sau cách ①. Đọc kỹ dòng <code>note</code>: compiler kể luôn bí mật của <code>for</code>:</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `words`
+   --&gt; e3.rs:4:22
+    |
+  2 |     let words = ["hello".to_string(), "world".to_string()];
+    |         ----- move occurs because `words` has type `[String; 2]`, which does not implement the `Copy` trait
+  3 |     for s in words { println!("{s}"); }
+    |              ----- `words` moved due to this implicit call to `.into_iter()`
+  4 |     println!("{:?}", words);
+    |                      ^^^^^ value borrowed here after move
+    |
+note: the `for` loop is desugared into a call to `std::iter::IntoIterator::into_iter`, which takes ownership of the receiver `self`, which moves `words`
+help: consider iterating over a slice of the `[String; 2]`'s content to avoid moving into the `for` loop
+    |
+  3 |     for s in &amp;words { println!("{s}"); }
+    |              +</code></pre>
+ <p class="cap">Lỗi chạy lại với mảng 2 phần tử; bỏ bớt đường dẫn tới file thư viện chuẩn trong phần <code>note</code>.</p>
+
+ <h3>Viết bằng method cũng được (bổ sung)</h3>
+ <p>Ba cách trên tương ứng ba method. Gọi <code>into_iter()</code> trực tiếp cũng lấy luôn quyền sở hữu mảng (slide 232):</p>
+ <div class="lcap">Listing 10-10 <span>trích từ projects/s10_51_for_iteration/src/main.rs</span></div>
+<pre><code>let mut v = [1, 2, 3];
+let by_ref: Vec&lt;&amp;i32&gt; = v.iter().collect(); //      ≈ for x in &amp;v
+println!("[5] iter()      → {by_ref:?}");
+for x in v.iter_mut() {
+    //                                                 ≈ for x in &amp;mut v
+    *x *= 10;
+}
+println!("[5] iter_mut()  → {v:?}");
+let owned: Vec&lt;i32&gt; = v.into_iter().collect(); //     ≈ for x in v
+println!("[5] into_iter() → {owned:?}");
+
+// into_iter() trên mảng String: lấy QUYỀN SỞ HỮU (slide 232)
+let words = ["hello".to_string(), "world".to_string()];
+let mut iterator = words.into_iter();
+let first = iterator.next();
+println!("[5] into_iter().next() = {first:?}");
+// println!("{:?}", words);
+//     ⛔ error[E0382]: borrow of moved value: `words`</code></pre>
+<pre class="term"><code>[5] iter()      → [1, 2, 3]
+[5] iter_mut()  → [10, 20, 30]
+[5] into_iter() → [10, 20, 30]
+[5] into_iter().next() = Some("hello")</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C chỉ có "nhìn" và "sửa"</div>
+  <div class="scroll"><table>
+   <tr><th>Rust</th><th>C</th></tr>
+   <tr><td><code>for s in &amp;words</code></td><td><code>for (i…) { const char *s = words[i]; }</code></td></tr>
+   <tr><td><code>for s in &amp;mut words</code></td><td><code>for (i…) { char *s = words[i]; /* sửa *s */ }</code></td></tr>
+   <tr><td><code>for s in words</code></td><td>Không có khái niệm tương ứng: C không có ownership. "Lấy đi" phần tử thì bạn phải tự nhớ đừng dùng lại, đừng <code>free</code> hai lần.</td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Mảng số nguyên thì yên tâm</div>
+  <p><b>Sửa buffer tại chỗ, không copy</b>: <code>for s in &amp;mut adc_samples { *s = s.saturating_sub(offset); }</code> trừ offset cho cả buffer DMA ngay trong RAM (xem Thử sức 10-6).</p>
+  <p>Mảng số nguyên như <code>[u16; N]</code> là <code>Copy</code>, nên <code>for x in buf</code> chỉ <b>copy</b> từng giá trị, mảng vẫn dùng được sau vòng lặp. Chuyện "mảng bị ăn mất" chỉ xảy ra khi phần tử <b>không <code>Copy</code></b>, như <code>String</code>.</p>
+ </div>
+
+ <h2 id="ch10-7"><small>10.7 <i>· bài 52</i></small>Lời giải: thay số nhỏ hơn 10 bằng 0</h2>
+ <p>Cuối bài 51, giảng viên giao bài: cho <code>numbers = [23, 34, 5, 6, 7, 88]</code>, thay mọi số <code>&lt; 10</code> bằng <code>0</code>. Phải sửa phần tử, nên phải dùng cách ③:</p>
+ <div class="lcap">Listing 10-11 <span>trích từ projects/s10_52_solution/src/main.rs</span></div>
+<pre><code>let mut numbers = [23, 34, 5, 6, 7, 88];
+for n in &amp;mut numbers {
+    // n: &amp;mut i32
+    if *n &lt; 10 {
+        // phải *n: so sánh i32 với i32
+        *n = 0; //          phải *n: ghi vào phần tử mà n trỏ tới
+    }
+}
+println!("[1] &amp;mut      : {numbers:?}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s10_52_solution
+[1] &amp;mut      : [23, 34, 0, 0, 0, 88]</code></pre>
+ <p>Khoan đã. Ở bài trước <code>s.push_str(..)</code> không cần dấu <code>*</code>, sao giờ lại cần <code>*n</code>? Quy tắc như sau:</p>
+ <div class="scroll"><table>
+  <tr><th>Thao tác</th><th>Tự deref?</th><th>Ví dụ</th></tr>
+  <tr><td><b>Gọi method</b> (dấu chấm)</td><td>Có</td><td><code>s.push_str("x")</code></td></tr>
+  <tr><td><code>println!("{}", n)</code></td><td>Có (Display của <code>&amp;T</code>)</td><td></td></tr>
+  <tr><td><b>So sánh</b> với một giá trị</td><td>Không: <code>&amp;mut i32</code> khác <code>i32</code></td><td>phải <code>*n &lt; 10</code></td></tr>
+  <tr><td><b>Gán</b></td><td>Không: <code>n = 0</code> là gán lại <i>chính biến tham chiếu</i></td><td>phải <code>*n = 0</code></td></tr>
+ </table></div>
+ <p>Quên dấu <code>*</code> thì compiler báo hai lỗi, mỗi lỗi kèm đúng chỗ cần thêm:</p>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+ --&gt; e5.rs:4:16
+  |
+4 |         if n &lt; 10 { n = 0; }
+  |                ^^ expected `&amp;mut _`, found integer
+  |
+  = note: expected mutable reference `&amp;mut _`
+                          found type `{integer}`
+help: consider dereferencing the borrow
+  |
+4 |         if *n &lt; 10 { n = 0; }
+  |            +
+
+<span class="e">error[E0308]</span>: mismatched types
+ --&gt; e5.rs:4:25
+  |
+3 |     for n in &amp;mut numbers {
+  |         - expected due to the type of this binding
+4 |         if n &lt; 10 { n = 0; }
+  |                         ^ expected `&amp;mut {integer}`, found integer
+  |
+help: consider dereferencing here to assign to the mutably borrowed value
+  |
+4 |         if n &lt; 10 { *n = 0; }
+  |                     +</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Giống hệt con trỏ C, trừ một cái bẫy</div>
+  <p><code>int *n = &amp;arr[i]; if (*n &lt; 10) *n = 0;</code> là bản C y chang. Khác ở chỗ C cho phép bạn lỡ tay viết <code>n = 0</code>: gán con trỏ thành <code>NULL</code>, compile êm ru, rồi crash sau. Rust báo lỗi kiểu ngay.</p>
+ </div>
+
+ <h3>Cách 2: duyệt bằng chỉ số kiểu C</h3>
+<pre><code>let mut numbers = [23, 34, 5, 6, 7, 88];
+#[allow(clippy::needless_range_loop)] // giữ để so sánh; clippy khuyên dùng cách 1
+for i in 0..numbers.len() {
+    if numbers[i] &lt; 10 {
+        numbers[i] = 0; // mỗi lần [i] là một lần kiểm tra biên
+    }
+}
+println!("[2] chỉ số    : {numbers:?}");</code></pre>
+ <p>Kết quả giống hệt, nhưng Clippy cảnh báo <code>needless_range_loop</code>. So sánh hai cách:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>for n in &amp;mut numbers</code></th><th><code>for i in 0..numbers.len()</code></th></tr>
+  <tr><td>Kiểm tra biên</td><td>Không cần (iterator tự biết điểm dừng)</td><td>Mỗi <code>numbers[i]</code> là một lần kiểm tra (compiler thường tối ưu bỏ được)</td></tr>
+  <tr><td>Lỗi off-by-one (<code>&lt;=</code>)</td><td><b>Không thể</b></td><td>Có thể, nếu viết range sai</td></tr>
+  <tr><td>Đọc code</td><td>Ý định rõ: "với mỗi phần tử"</td><td>Phải đọc chỉ số</td></tr>
+  <tr><td>Dùng khi</td><td>Hầu hết trường hợp</td><td>Cần <b>chỉ số</b>, hoặc truy cập phần tử <b>khác</b> (vd <code>numbers[i + 1]</code>)</td></tr>
+ </table></div>
+
+ <h3>Cách 3 (bổ sung, xem trước closure)</h3>
+<pre><code>let mut numbers = [23, 34, 5, 6, 7, 88];
+numbers.iter_mut().for_each(|n| {
+    if *n &lt; 10 {
+        *n = 0;
+    }
+});
+println!("[3] for_each  : {numbers:?}");</code></pre>
+<pre class="term"><code>[1] &amp;mut      : [23, 34, 0, 0, 0, 88]
+[2] chỉ số    : [23, 34, 0, 0, 0, 88]
+[3] for_each  : [23, 34, 0, 0, 0, 88]</code></pre>
+ <p><code>|n| { ... }</code> là <b>closure</b> (hàm ẩn danh), học ở chương 19.</p>
+
+ <h2 id="ch10-8"><small>10.8 <i>· bài 53</i></small><code>while</code>: lặp khi chưa biết lặp bao lâu</h2>
+ <p><code>while</code> của Rust giống C, chỉ khác một điều: điều kiện <b>phải là <code>bool</code></b>. Viết <code>while n { }</code> với <code>n</code> là số thì compiler từ chối, không có chuyện "khác 0 là đúng". Làm lại bài "&lt; 10 → 0" bằng <code>while</code>:</p>
+ <div class="lcap">Listing 10-12 <span>trích từ projects/s10_53_while/src/main.rs</span></div>
+<pre><code>let mut numbers = [23, 34, 5, 6, 7, 88];
+let mut i = 0;
+#[allow(clippy::needless_range_loop)] // giữ như bài giảng để so sánh với for
+while i &lt; numbers.len() {
+    if numbers[i] &lt; 10 {
+        numbers[i] = 0;
+    }
+    i += 1; // QUÊN dòng này → lặp vô hạn
+}
+println!("[1] while (&lt;10 → 0): {numbers:?}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s10_53_while
+[1] while (&lt;10 → 0): [23, 34, 0, 0, 0, 88]</code></pre>
+ <p><code>while</code> <b>không dùng iterator</b>: bạn tự quản biến đếm, tự tăng. Quên <code>i += 1</code> là lặp vô hạn, và compiler <b>không</b> phát hiện được, y như C.</p>
+ <p>Vậy khi nào dùng <code>while</code>? Khi bạn lặp theo <b>điều kiện</b> và <b>không biết trước</b> số vòng. Ví dụ trong bài giảng: bơm nước <b>trong khi bồn chưa đầy</b>:</p>
+ <div class="lcap">Listing 10-13 <span>trích từ projects/s10_53_while/src/main.rs</span></div>
+<pre><code>let mut water_level = 0; // giả lập cảm biến mực nước
+let mut seconds = 0;
+while water_level &lt; 100 {
+    // "water_level_not_full"
+    water_level += 30; // bơm thêm (thực tế: giá trị đọc từ cảm biến / ISR)
+    seconds += 1;
+}
+println!("[2] Bồn đầy sau {seconds} lần kiểm tra (mức = {water_level})");</code></pre>
+<pre class="term"><code>[2] Bồn đầy sau 4 lần kiểm tra (mức = 120)</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Dùng <code>for</code> khi</th><th>Dùng <code>while</code> khi</th></tr>
+  <tr><td>Duyệt <b>collection</b> (mảng, vector, <code>.chars()</code>)</td><td>Lặp theo <b>điều kiện</b>, không biết trước số vòng</td></tr>
+  <tr><td>Duyệt <b>range</b> số</td><td>Chờ một trạng thái thay đổi (cờ, cảm biến, ngắt)</td></tr>
+  <tr><td>Sửa phần tử tại chỗ (<code>&amp;mut</code>)</td><td></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t"><code>while</code> là vòng polling quen thuộc</div>
+<pre><code>while !uart_tx_ready() {}          // busy-wait: chờ thanh ghi TX trống
+uart_write(byte);</code></pre>
+  <p>Giống <code>while (!(USART1-&gt;SR &amp; USART_SR_TXE));</code> trong C. Busy-wait đốt CPU; trong RTOS nên chờ bằng semaphore hoặc task notification. Và nhớ thêm <b>bộ đếm timeout</b> (mẫu <code>loop</code> + <code>break</code> giá trị ở mục 10.2) để không treo khi phần cứng hỏng.</p>
+ </div>
+
+ <h3>Rust không có <code>do-while</code> (bổ sung)</h3>
+ <p>C có <code>do { ... } while (cond);</code> để thân chạy <b>ít nhất một lần</b>. Rust không có. Thay bằng <code>loop</code> và đặt <code>break</code> ở cuối thân:</p>
+<pre><code>let mut attempts = 0;
+loop {
+    attempts += 1; // thân lặp chạy ÍT NHẤT 1 lần
+    if attempts &gt;= 3 {
+        break;
+    }
+}
+println!("[3] do-while giả lập: chạy {attempts} lần");</code></pre>
+<pre class="term"><code>[3] do-while giả lập: chạy 3 lần</code></pre>
+
+ <h2 id="ch10-9"><small>10.9 <i>· bài 53</i></small><code>while let</code>: rút cạn cho tới khi rỗng</h2>
+ <p><code>while let</code> là <code>if let</code> (chương 7) được lặp lại: còn khớp pattern thì chạy thân, hết khớp thì dừng. Bài giảng dùng nó với iterator:</p>
+ <div class="lcap">Listing 10-14 <span>trích từ projects/s10_53_while/src/main.rs</span></div>
+<pre><code>let arr = [1, 2, 3, 4, 5, 6];
+let mut it = arr.iter();
+let (mut even, mut odd) = (0, 0);
+#[allow(clippy::while_let_on_iterator)] // giữ như bài giảng; clippy khuyên `for n in it`
+while let Some(n) = it.next() {
+    // next() trả Some(&amp;n) → khớp, chạy thân · trả None → dừng
+    if n % 2 == 0 {
+        even += 1;
+    } else {
+        odd += 1;
+    }
+}
+println!("[4] {arr:?}: {even} số chẵn, {odd} số lẻ");</code></pre>
+<pre class="term"><code>[4] [1, 2, 3, 4, 5, 6]: 3 số chẵn, 3 số lẻ</code></pre>
+ <p>Clippy gợi ý <code>while_let_on_iterator</code>: "this loop could be written as a <code>for</code> loop". Với iterator, <code>for</code> gọn hơn. <code>while let</code> thật sự tỏa sáng khi nguồn dữ liệu <b>không phải iterator</b>, ví dụ một stack mà bạn <code>pop()</code> cho tới khi rỗng. Đây là cái khay đĩa trong căng tin: lấy đĩa trên cùng, cho tới khi khay trống.</p>
+</section>
+
+<div class="sim" id="ch10-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const stk=(n,hl)=>{let s='';const v=[10,20,30];for(let k=0;k<n;k++){const y=230-k*52;s+=cell(60,y,140,46,null,String(v[k]),{hl:hl&&k===n-1,vfs:18})}if(n===0)s+=txt(130,262,'(rỗng)',{a:'middle',fs:14,c:'var(--mute)'});return s+txt(60,292,'stack: Vec<i32>',{fs:13,c:'var(--mute)'})};
+const ret=(v,ok)=>cell(260,110,150,52,'pop() trả về',v,{hl:1,c:ok?'var(--ok)':'var(--acc)'})+txt(260,200,'pattern: Some(top)',{fs:13})+txt(260,222,ok?'✓ khớp → chạy thân':'✗ không khớp → thoát vòng',{fs:14,w:700,c:ok?'var(--ok)':'var(--acc)'});
+const top=v=>cell(440,110,140,52,'top: i32',v,{});
+SIM.mount('ch10-sim3',{
+ title:'Mô phỏng 10-3 · while let rút cạn stack',sub:'pop() cho tới khi gặp None',
+ W:600,H:300,
+ code:['let mut stack = vec![10, 20, 30];','while let Some(top) = stack.pop() {','    println!("pop -> {top}, còn lại {stack:?}");','}','println!("stack rỗng: {}", stack.is_empty());'],
+ bg:()=>region(40,40,180,260,'KHAY ĐĨA (STACK)'),
+ steps:[
+  {l:1,t:'Xếp ba đĩa',x:'vec![10, 20, 30]: 30 nằm trên cùng, vì nó được đẩy vào sau cùng.',d:()=>stk(3,1)},
+  {l:[2,3],t:'Lấy đĩa 30',x:'pop() lấy phần tử cuối và trả Some(30). Pattern Some(top) khớp, top = 30, thân vòng lặp chạy.',out:'pop -> 30, còn lại [10, 20]',d:()=>stk(2)+ret('Some(30)',1)+top('30')+arrow(410,136,440,136,'var(--ok)')},
+  {l:[2,3],t:'Lấy đĩa 20',x:'Vòng mới: lại gọi pop(), lại kiểm pattern.',out:'pop -> 30, còn lại [10, 20]\npop -> 20, còn lại [10]',d:()=>stk(1)+ret('Some(20)',1)+top('20')+arrow(410,136,440,136,'var(--ok)')},
+  {l:[2,3],t:'Lấy đĩa 10',x:'Đĩa cuối cùng. Sau lần này khay trống.',out:'pop -> 30, còn lại [10, 20]\npop -> 20, còn lại [10]\npop -> 10, còn lại []',d:()=>stk(0)+ret('Some(10)',1)+top('10')+arrow(410,136,440,136,'var(--ok)')},
+  {l:2,t:'Khay trống: None',x:'pop() trên Vec rỗng trả None. None không khớp Some(top), nên while let dừng. Không cần kiểm tra len() == 0 riêng.',out:'pop -> 30, còn lại [10, 20]\npop -> 20, còn lại [10]\npop -> 10, còn lại []',d:()=>stk(0)+ret('None',0)},
+  {l:5,t:'Sau vòng lặp',x:'Output thật của chương trình 5 dòng này.',out:'pop -> 30, còn lại [10, 20]\npop -> 20, còn lại [10]\npop -> 10, còn lại []\nstack rỗng: true',d:()=>stk(0)}
+ ]});
+}</script>
+
+<section class="body">
+ <p>Mẫu y hệt dùng để <b>rút hết dữ liệu trong FIFO</b>, chỉ đổi <code>pop()</code> thành <code>pop_front()</code>:</p>
+ <div class="lcap">Listing 10-15 <span>trích từ projects/s10_53_while/src/main.rs</span></div>
+<pre><code>use std::collections::VecDeque;
+
+let mut rx_fifo: VecDeque&lt;u8&gt; = VecDeque::from(*b"AT\r\n");
+print!("[4] FIFO:");
+while let Some(byte) = rx_fifo.pop_front() {
+    // hết byte → pop_front() trả None → dừng
+    print!(" {byte:#04X}");
+}
+println!("  (FIFO rỗng: {})", rx_fifo.is_empty());</code></pre>
+<pre class="term"><code>[4] FIFO: 0x41 0x54 0x0D 0x0A  (FIFO rỗng: true)</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Ring buffer UART trong main loop</div>
+  <p>Đây đúng là mẫu xử lý ring buffer UART: ISR đẩy byte vào, main loop <code>while let Some(b) = rb.pop()</code> lấy ra cho tới khi hết. Trong C bạn viết <code>while (rb_pop(&amp;rb, &amp;b)) { ... }</code>: hàm trả <code>bool</code> kèm một con trỏ out. Rust gộp hai thứ đó vào <b>một</b> giá trị <code>Option</code>, nên không thể lỡ đọc <code>b</code> khi hàm báo thất bại.</p>
+ </div>
+
+ <h3>Loop làm expression, nhãn làm lối thoát</h3>
+ <p>Ví dụ cuối của bài 53 kết hợp mọi thứ: kiểm tra mảng có số âm không và trả về một câu thông báo. <code>for</code> không trả giá trị được, nên giảng viên bọc nó trong <code>loop</code> để dùng <code>break 'outer giá_trị</code>:</p>
+ <div class="lcap">Listing 10-16 <span>trích từ projects/s10_53_while/src/main.rs</span></div>
+<pre><code>for numbers in [[1, 2, 3, 4], [1, -2, 3, 4]] {
+    // Clippy báo LỖI `never_loop`: loop này luôn break ngay vòng đầu → chỉ dùng loop
+    // để có `break 'outer GIÁ_TRỊ` (bài giảng nói rõ: cách này chưa idiomatic)
+    #[allow(clippy::never_loop)]
+    let message = 'outer: loop {
+        for n in numbers {
+            if n &lt; 0 {
+                break 'outer "Invalid array";
+            }
+        }
+        break 'outer "Valid array";
+    };
+    println!("[5] {numbers:?} → {message}");
+}</code></pre>
+<pre class="term"><code>[5] [1, 2, 3, 4] → Valid array
+[5] [1, -2, 3, 4] → Invalid array</code></pre>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Chạy được, nhưng chưa phải kiểu Rust</div>
+  <p>Chính giảng viên nói cách này <b>chưa idiomatic</b>, và Clippy cũng báo lỗi <code>never_loop</code>. Sau khi học closure, bạn sẽ viết gọn trong một dòng: <code>let invalid = numbers.iter().any(|&amp;n| n &lt; 0);</code></p>
+ </div>
+
+ <h2 id="ch10-10"><small>10.10 <i>· bài 54</i></small>Exercise-diy-8: Palindrome</h2>
+ <p><b>Đề bài.</b> Kiểm tra một <b>mảng ký tự</b> có phải <b>palindrome</b> (đọc xuôi hay ngược đều giống nhau) không. Viết hàm <code>fn is_palindrome(TODO) -&gt; bool</code>.</p>
+<pre><code>let char_array_1 = ['r', 'a', 'd', 'a', 'r'];   // → given array is a palindrome.
+let char_array_2 = ['b', 'a', 'd', 'a', 'r'];   // → given array is not a palindrome
+is_palindrome(&amp;char_array_1)</code></pre>
+ <p><b>Gợi ý của đề:</b> chỉ cần đi <b>nửa mảng</b>, so <code>arr[i]</code> với <code>arr[len - 1 - i]</code>. Mọi cặp đều bằng nhau thì là palindrome.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 170" role="img" aria-label="radar: cặp chỉ số 0 và 4 so với nhau, cặp 1 và 3 so với nhau, phần tử giữa chỉ số 2 không cần so">
+  <text x="60" y="30" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">index</text>
+  <text x="155" y="30" text-anchor="middle" font-size="13" style="fill:var(--mute)">0</text><text x="235" y="30" text-anchor="middle" font-size="13" style="fill:var(--mute)">1</text><text x="315" y="30" text-anchor="middle" font-size="13" style="fill:var(--mute)">2</text><text x="395" y="30" text-anchor="middle" font-size="13" style="fill:var(--mute)">3</text><text x="475" y="30" text-anchor="middle" font-size="13" style="fill:var(--mute)">4</text>
+  <rect x="120" y="40" width="70" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="155" y="72" text-anchor="middle" font-size="18" font-weight="700" style="fill:var(--ink)">'r'</text>
+  <rect x="200" y="40" width="70" height="50" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="235" y="72" text-anchor="middle" font-size="18" font-weight="700" style="fill:var(--ink)">'a'</text>
+  <rect x="280" y="40" width="70" height="50" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/><text x="315" y="72" text-anchor="middle" font-size="18" font-weight="700" style="fill:var(--mute)">'d'</text>
+  <rect x="360" y="40" width="70" height="50" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="395" y="72" text-anchor="middle" font-size="18" font-weight="700" style="fill:var(--ink)">'a'</text>
+  <rect x="440" y="40" width="70" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="475" y="72" text-anchor="middle" font-size="18" font-weight="700" style="fill:var(--ink)">'r'</text>
+  <path d="M155 92 V140 H475 V92" fill="none" stroke="var(--acc)" stroke-width="2.5"/>
+  <path d="M235 92 V118 H395 V92" fill="none" stroke="var(--blue)" stroke-width="2.5"/>
+  <text x="560" y="140" text-anchor="end" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--acc)">i = 0 ↔ 4</text>
+  <text x="315" y="114" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--blue)">i = 1 ↔ 3</text>
+  <text x="315" y="164" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">len = 5 → len / 2 = 2 → i chạy 0, 1 · phần tử giữa không cần so</text>
+ </svg></div><figcaption><b>Hình 10-5.</b> Hai đầu tiến dần vào giữa. Phần tử giữa (nếu độ dài lẻ) tự so với chính nó nên bỏ qua.</figcaption></figure>
+ <p><b>Kiến thức dùng:</b> tham số <b>slice</b> <code>&amp;[char]</code> (chương 6), <code>for i in 0..len / 2</code> với phép chia nguyên (chương 3 và mục 10.4), <code>return false</code> sớm và <code>true</code> ở cuối là expression (chương 3), kiểu <code>char</code>.</p>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Vì sao <code>&amp;[char]</code> mà không phải <code>&amp;[char; 5]</code>?</div>
+  <p><code>&amp;[char; 5]</code> chỉ nhận mảng <b>đúng 5 phần tử</b>, vì độ dài là một phần của kiểu mảng. <code>&amp;[char]</code> (slice) nhận <b>mọi độ dài</b>. Khi gọi <code>is_palindrome(&amp;char_array_1)</code>, compiler tự chuyển <code>&amp;[char; 5]</code> thành <code>&amp;[char]</code> (<b>unsized coercion</b>).</p>
+ </div>
+ <p><b>Lời giải</b> (giống lời giải của khóa), kèm cách gọn hơn và unit test:</p>
+ <div class="lcap">Listing 10-17 <span>exercises/s10_54_diy8_palindrome/src/main.rs</span></div>
+<pre><code>/// &amp;[char]: nhận slice → dùng được cho mảng MỌI độ dài
+fn is_palindrome(chars: &amp;[char]) -&gt; bool {
+    let len = chars.len();
+    for i in 0..len / 2 {
+        // chỉ cần đi nửa mảng
+        if chars[i] != chars[len - 1 - i] {
+            return false; // một cặp khác nhau là đủ kết luận
+        }
+    }
+    true
+}
+
+/// Cách gọn (bổ sung): so dãy xuôi với dãy ngược
+fn is_palindrome_idiomatic(chars: &amp;[char]) -&gt; bool {
+    chars.iter().eq(chars.iter().rev())
+}
+
+fn main() {
+    let char_array_1 = ['r', 'a', 'd', 'a', 'r'];
+    if is_palindrome(&amp;char_array_1) {
+        // &amp;[char; 5] tự chuyển (coerce) thành &amp;[char]
+        println!("given array is a palindrome.");
+    } else {
+        println!("given array is not a palindrome");
+    }
+
+    let char_array_2 = ['b', 'a', 'd', 'a', 'r'];
+    if is_palindrome(&amp;char_array_2) {
+        println!("given array is a palindrome.");
+    } else {
+        println!("given array is not a palindrome");
+    }
+
+    println!(
+        "(idiomatic) radar: {}, badar: {}",
+        is_palindrome_idiomatic(&amp;char_array_1),
+        is_palindrome_idiomatic(&amp;char_array_2)
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn odd_length_palindrome() {
+        assert!(is_palindrome(&amp;['r', 'a', 'd', 'a', 'r']));
+    }
+
+    #[test]
+    fn even_length_palindrome() {
+        assert!(is_palindrome(&amp;['a', 'b', 'b', 'a']));
+    }
+
+    #[test]
+    fn not_palindrome() {
+        assert!(!is_palindrome(&amp;['b', 'a', 'd', 'a', 'r']));
+        assert!(!is_palindrome(&amp;['a', 'b']));
+    }
+
+    #[test]
+    fn empty_and_single_are_palindromes() {
+        assert!(is_palindrome(&amp;[]));
+        assert!(is_palindrome(&amp;['x']));
+    }
+
+    #[test]
+    fn idiomatic_matches_loop_version() {
+        let cases: [&amp;[char]; 5] = [
+            &amp;['r', 'a', 'd', 'a', 'r'],
+            &amp;['a', 'b', 'b', 'a'],
+            &amp;['b', 'a', 'd', 'a', 'r'],
+            &amp;[],
+            &amp;['x'],
+        ];
+        for c in cases {
+            assert_eq!(
+                is_palindrome(c),
+                is_palindrome_idiomatic(c),
+                "input = {c:?}"
+            );
+        }
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s10_54_diy8_palindrome
+given array is a palindrome.
+given array is not a palindrome
+(idiomatic) radar: true, badar: false
+<span class="pr">$</span> cargo test -p s10_54_diy8_palindrome
+running 5 tests
+test tests::odd_length_palindrome ... ok
+test tests::not_palindrome ... ok
+test tests::idiomatic_matches_loop_version ... ok
+test tests::even_length_palindrome ... ok
+test tests::empty_and_single_are_palindromes ... ok
+<span class="hl">test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</span></code></pre>
+ <ul class="notes">
+  <li><b>Mảng rỗng:</b> <code>len / 2 = 0</code> nên không lặp lần nào, trả <code>true</code> (theo định nghĩa, chuỗi rỗng là palindrome).</li>
+  <li><code>len - 1 - i</code> không bao giờ âm (và <code>usize</code> không bị tràn dưới), vì vòng lặp chỉ chạy khi <code>len ≥ 2</code>.</li>
+  <li>Cách gọn so dãy xuôi <code>iter()</code> với dãy ngược <code>iter().rev()</code>; test <code>idiomatic_matches_loop_version</code> chứng minh hai cách cho cùng kết quả.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Thuật toán giống hệt, chữ ký thì không</div>
+<pre><code>bool is_palindrome(const char *arr, size_t len) {    /* phải truyền thêm len */
+    for (size_t i = 0; i &lt; len / 2; i++)
+        if (arr[i] != arr[len - 1 - i]) return false;
+    return true;
+}</code></pre>
+  <p>C phải truyền <b>hai tham số</b> (con trỏ và độ dài) và tự đảm bảo <code>len</code> đúng. <code>&amp;[char]</code> của Rust là <b>fat pointer</b> (con trỏ béo, chương 6) mang sẵn độ dài bên trong.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">"Hai đầu tiến vào giữa"</div>
+  <p>Mẫu này dùng để kiểm tra frame đối xứng, hoặc đảo buffer tại chỗ (<code>buf.reverse()</code>) khi đổi thứ tự byte (endianness).</p>
+ </div>
+
+ <h2 id="ch10-11"><small>10.11</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 10-1: Số đầu tiên vượt ngưỡng</div>
+  <p style="margin:6px 0 0">Dùng <code>loop</code> và <code>break</code> có giá trị: tìm số nhỏ nhất <code>n</code> sao cho <code>n * n &gt; 200</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut n = 0;
+let first = loop {
+    if n * n &gt; 200 { break n; }
+    n += 1;
+};
+println!("first = {first}");</code></pre>
+<pre class="term"><code>first = 15</code></pre>
+  <p style="margin:6px 0 0">14² = 196 chưa đủ, 15² = 225 thì vượt.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 10-2: Bảng nhân có nút dừng khẩn cấp</div>
+  <p style="margin:6px 0 0">In bảng nhân 1..=9 nhưng dừng <b>toàn bộ</b> ngay khi tích vượt 40. Dùng nhãn.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>'table: for a in 1..=9 {
+    for b in 1..=9 {
+        if a * b &gt; 40 { break 'table; }
+        print!("{a}x{b}={} ", a * b);
+    }
+    println!();
+}
+println!();
+println!("xong");</code></pre>
+<pre class="term"><code>1x1=1 1x2=2 1x3=3 1x4=4 1x5=5 1x6=6 1x7=7 1x8=8 1x9=9
+2x1=2 2x2=4 2x3=6 2x4=8 2x5=10 2x6=12 2x7=14 2x8=16 2x9=18
+3x1=3 3x2=6 3x3=9 3x4=12 3x5=15 3x6=18 3x7=21 3x8=24 3x9=27
+4x1=4 4x2=8 4x3=12 4x4=16 4x5=20 4x6=24 4x7=28 4x8=32 4x9=36
+5x1=5 5x2=10 5x3=15 5x4=20 5x5=25 5x6=30 5x7=35 5x8=40
+xong</code></pre>
+  <p style="margin:6px 0 0">Gặp <code>5x9=45</code> thì <code>break 'table</code> thoát <b>cả vòng ngoài</b>: hàng 6 trở đi không được in, và <code>println!()</code> cuối hàng 5 cũng bị bỏ qua (nên dòng trống in ra là của lệnh sau vòng lặp).</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 10-3: Đếm nguyên âm</div>
+  <p style="margin:6px 0 0">Đếm số nguyên âm (<code>a e i o u</code>) trong <code>"embedded rust"</code> bằng <code>for</code> và <code>.chars()</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut vowels = 0;
+for c in "embedded rust".chars() {
+    if "aeiou".contains(c) { vowels += 1; }
+}
+println!("vowels = {vowels}");</code></pre>
+<pre class="term"><code>vowels = 4</code></pre>
+  <p style="margin:6px 0 0">Ba chữ <code>e</code> và một chữ <code>u</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 10-4: Tổng các chữ số</div>
+  <p style="margin:6px 0 0">Dùng <code>while</code> tính tổng các chữ số của <code>9071</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut n = 9071;
+let mut sum = 0;
+while n &gt; 0 {
+    sum += n % 10;   // lấy chữ số cuối
+    n /= 10;         // bỏ chữ số cuối
+}
+println!("sum = {sum}");</code></pre>
+<pre class="term"><code>sum = 17</code></pre>
+  <p style="margin:6px 0 0">Bài toán <code>while</code> điển hình: không biết trước số vòng (số chữ số).</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 10-5: Chờ cờ ready có timeout</div>
+  <p style="margin:6px 0 0">Chờ cờ <code>ready</code> với <b>tối đa 5 lần kiểm tra</b>. Giả lập phần cứng sẵn sàng ở lần thứ 3.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut checks = 0;
+let mut ready = false;
+while !ready &amp;&amp; checks &lt; 5 {
+    checks += 1;
+    ready = checks == 3;      // giả lập phần cứng sẵn sàng ở lần 3
+}
+println!("ready = {ready} sau {checks} lần");</code></pre>
+<pre class="term"><code>ready = true sau 3 lần</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 10-6: Trừ offset cho buffer ADC</div>
+  <p style="margin:6px 0 0">Cho <code>let mut adc = [512u16, 100, 2048, 30, 4095];</code>. Trừ <code>offset = 50</code> cho mọi mẫu <b>tại chỗ</b>, không để số bị tràn dưới 0.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut adc = [512u16, 100, 2048, 30, 4095];
+let offset = 50;
+for s in &amp;mut adc {
+    *s = s.saturating_sub(offset);
+}
+println!("{adc:?}");</code></pre>
+<pre class="term"><code>[462, 50, 1998, 0, 4045]</code></pre>
+  <p style="margin:6px 0 0"><code>30 - 50</code> với <code>saturating_sub</code> dừng ở <code>0</code> thay vì panic hay quay vòng. Gọi method thì tự deref (<code>s.saturating_sub</code>), còn gán thì phải <code>*s</code>.</p>
+ </div>
+
+ <h2 id="ch10-12"><small>10.12</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>let r = loop { break 5; };</code> thì <code>r</code> bằng? <span class="o">A. <code>()</code> · B. <code>5</code> · C. Lỗi compile</span></li>
+  <li><code>let r = for i in 0..3 { break i; };</code> thì sao? <span class="o">A. <code>r = 0</code> · B. Lỗi E0571: <code>for</code> không được break kèm giá trị</span></li>
+  <li><code>break 'outer;</code> nằm trong vòng thứ 3 lồng nhau làm gì? <span class="o">A. Thoát vòng trong cùng · B. Thoát thẳng vòng có nhãn <code>'outer</code></span></li>
+  <li><code>for i in 0..=100.step_by(2)</code>? <span class="o">A. Chạy bình thường · B. Lỗi E0689: phải viết <code>(0..=100).step_by(2)</code></span></li>
+  <li><code>for c in "abc" { }</code>? <span class="o">A. Duyệt từng ký tự · B. Lỗi E0277: <code>&amp;str</code> is not an iterator</span></li>
+  <li>Sau <code>for s in words { }</code> với <code>words: [String; 3]</code>, còn dùng <code>words</code> được không? <span class="o">A. Được · B. Không: E0382 borrow of moved value</span></li>
+  <li>Trong <code>for n in &amp;mut numbers</code>, viết <code>if n &lt; 10 { n = 0; }</code> thì sao? <span class="o">A. Chạy bình thường · B. Lỗi E0308: phải <code>*n &lt; 10</code> và <code>*n = 0</code></span></li>
+  <li><code>while let Some(x) = stack.pop() { }</code> dừng khi nào? <span class="o">A. Không bao giờ · B. Khi <code>pop()</code> trả <code>None</code></span></li>
+  <li><code>for i in (i32::MAX - 2).. { }</code> ở bản debug? <span class="o">A. Quay vòng về số âm · B. Panic <code>attempt to add with overflow</code></span></li>
+  <li>Với mảng 5 phần tử, <code>for i in 0..len / 2</code> chạy mấy lần? <span class="o">A. 2 · B. 3 · C. 5</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td><code>loop</code> là expression, giá trị là giá trị của <code>break</code></td></tr>
+  <tr><td>2</td><td><b>B</b></td><td><code>for</code> có thể chạy 0 lần nên không bảo đảm có giá trị</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Nhãn chọn vòng cần thoát</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Không ngoặc thì gọi method trên số <code>100</code></td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Phải chọn <code>.chars()</code> hoặc <code>.bytes()</code></td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>By value move từng <code>String</code> ra; mảng bị move vào <code>into_iter()</code></td></tr>
+  <tr><td>7</td><td><b>B</b></td><td><code>&amp;mut i32</code> không so sánh hay gán trực tiếp với <code>i32</code></td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Pattern <code>Some(x)</code> không còn khớp với <code>None</code></td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Đã chạy thử ở mục 10.4</td></tr>
+  <tr><td>10</td><td><b>A</b></td><td><code>5 / 2 = 2</code> (chia nguyên), phần tử giữa không cần so</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li><code>loop</code> lặp tới khi <code>break</code>, ≈ <code>while(1)</code>; firmware: <code>fn main() -&gt; ! { loop {} }</code>.</li>
+   <li><code>loop</code> là <b>expression</b>: <code>let r = loop { break v; };</code>. Chỉ <code>loop</code> mới <code>break</code> kèm giá trị (<code>for</code>/<code>while</code> → E0571).</li>
+   <li>Nhãn <code>'outer:</code> + <code>break 'outer</code> / <code>continue 'outer</code> thoát vòng lồng nhau, không cần cờ hay <code>goto</code>.</li>
+   <li><code>for x in c</code> chạy trên mọi thứ implement <code>IntoIterator</code>: range <code>a..b</code>, <code>a..=b</code>, <code>(a..b).step_by(n)</code>, mảng, <code>s.chars()</code>. <code>&amp;str</code> không lặp trực tiếp (E0277). Iterator dừng khi <code>next()</code> trả <code>None</code>.</li>
+   <li>Ba cách duyệt = ba kiểu ownership: <code>for x in arr</code> (lấy luôn) · <code>for x in &amp;arr</code> (mượn đọc) · <code>for x in &amp;mut arr</code> (sửa tại chỗ, cần <code>*x = …</code>).</li>
+   <li><code>while</code>: điều kiện <code>bool</code>, tự tăng biến đếm, dùng khi không biết trước số vòng. Không có <code>do-while</code> → <code>loop</code> + <code>break</code>.</li>
+   <li><code>while let Some(x) = q.pop()</code>: rút cạn stack/FIFO. Với iterator thì dùng <code>for</code>.</li>
+   <li>Range mở <code>(MAX-5)..</code> ở debug: panic <code>attempt to add with overflow</code>.</li>
+   <li>Chọn gì: duyệt tập hợp/range → <code>for</code>; chờ điều kiện → <code>while</code>; vô hạn hoặc cần trả giá trị → <code>loop</code>.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 10</span><span>Tiếp theo: Tuple · Udemy bài 55</span></div>
+</div></div>
+</section>

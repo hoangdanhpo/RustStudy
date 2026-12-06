@@ -1,0 +1,1246 @@
+<section class="chapter" id="ch15" data-title="Xử lý lỗi">
+<div class="band"><div class="page">
+<div class="head"><span>Phần IV · Viết code chắc chắn</span><span>Udemy bài 89–104</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 15</div>
+  <h1>Xử lý lỗi: Phiếu sự cố trên dây chuyền</h1>
+  <p class="orig">Error handling</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Hai loại lỗi: phục hồi được (<code>Result</code>) và hết cứu (<code>panic!</code>)</li>
+    <li>Toán tử <code>?</code>: chuyển phiếu sự cố về trạm gọi chỉ bằng một ký tự</li>
+    <li><code>ok_or</code>, <code>unwrap</code>, <code>expect</code>, <code>unwrap_or</code>… và khi nào được dùng</li>
+    <li><code>io::Error</code>, <code>ParseIntError</code> và các kiểu lỗi chuẩn khác</li>
+    <li><code>map_err</code>, <code>From</code>, orphan rule: đổi phiếu lỗi sang mẫu của mình</li>
+    <li>Bài tập lớn: kho hàng bỏ <code>panic!</code>, chuyển sang <code>Result</code></li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Ba trạm main, init, write_reg xếp chồng; lệnh gọi đi lên, phiếu sự cố Err đi xuống qua dấu hỏi; nút dừng khẩn cấp panic">
+   <text x="20" y="24" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">DÂY CHUYỀN (CALL STACK)</text>
+   <g font-family="JetBrains Mono,monospace" font-size="15">
+    <rect x="40" y="44" width="210" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="56" y="70" fill="var(--ink)">write_reg()</text><text x="56" y="90" font-size="12" fill="var(--mute)">trạm 3 · cảm biến không trả lời</text>
+    <rect x="40" y="122" width="210" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="56" y="148" fill="var(--ink)">init()</text><text x="56" y="168" font-size="12" fill="var(--mute)">trạm 2</text>
+    <rect x="40" y="200" width="210" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="56" y="226" fill="var(--ink)">main()</text><text x="56" y="246" font-size="12" fill="var(--mute)">trạm 1 · quyết định làm gì</text>
+   </g>
+   <path d="M20 240 V70" stroke="var(--mute)" stroke-width="2" stroke-dasharray="5 4"/><path d="M14 78 20 64 26 78Z" fill="var(--mute)"/>
+   <text x="26" y="284" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">gọi đi lên</text>
+   <g transform="translate(262 70) rotate(4)"><rect width="96" height="44" rx="4" fill="var(--bg)" stroke="var(--red)" stroke-width="3"/><text x="10" y="18" font-size="11" font-family="Be Vietnam Pro,sans-serif" fill="var(--red)">PHIẾU SỰ CỐ</text><text x="10" y="36" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--ink)">Err(Nack)</text></g>
+   <path d="M310 120 C318 160 300 200 262 222" fill="none" stroke="var(--red)" stroke-width="3"/><path d="M272 212 258 226 276 226Z" fill="var(--red)"/>
+   <circle cx="322" cy="170" r="16" fill="var(--bg)" stroke="var(--red)" stroke-width="3"/><text x="322" y="177" text-anchor="middle" font-size="20" font-weight="800" font-family="JetBrains Mono,monospace" fill="var(--red)">?</text>
+   <circle cx="404" cy="190" r="34" fill="var(--red)"/><circle cx="404" cy="190" r="24" fill="none" stroke="#fff" stroke-width="3"/>
+   <text x="404" y="196" text-anchor="middle" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="#fff">STOP</text>
+   <text x="404" y="244" text-anchor="middle" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--ink)">panic!</text>
+   <text x="404" y="262" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">dừng khẩn cả xưởng</text>
+  </svg>
+  <figcaption><b>Hình 15-1.</b> Mỗi hàm là một trạm. <code>Result</code> là thùng có hai ngăn: hàng tốt (<code>Ok</code>) hoặc phiếu sự cố (<code>Err</code>). <code>?</code> đẩy phiếu về trạm đã gọi mình. <code>panic!</code> là nút dừng khẩn cấp.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Firmware C của bạn chắc có những dòng thế này: <code>if (i2c_write(...) != 0) return -1;</code>, lặp lại cả trăm lần, và đâu đó có một chỗ quên kiểm tra. Giá trị trả về bị lờ đi, <code>errno</code> bị ghi đè, con trỏ out chứa rác. Rust không tin vào trí nhớ của bạn: lỗi là một <b>giá trị có kiểu</b>, và compiler bắt bạn xử lý nó.</p>
+ <p>Hình ảnh xuyên suốt chương: <b>dây chuyền nhà máy</b>. Mỗi hàm là một trạm. Trạm nào gặp sự cố thì ghi <b>phiếu sự cố</b> (<code>Err</code>) gửi về trạm đã giao việc; trạm trên quyết định sửa, làm lại hay chuyển tiếp. Chỉ khi máy hỏng thật sự (bug, dữ liệu nội bộ hỏng) mới bấm <b>nút dừng khẩn</b> <code>panic!</code>.</p>
+ <p class="cap">Định nghĩa <code>enum Result&lt;T, E&gt; { Ok(T), Err(E) }</code> đã gặp ở Chương 13 (Udemy bài 88). Chương này đi sâu vào <b>cách xử lý</b>.</p>
+
+ <h2 id="ch15-1"><small>15.1 <i>· bài 89</i></small>Hai loại lỗi: <code>Result</code> và <code>panic!</code></h2>
+ <p>Slide 87 liệt kê năm cơ chế, cũng là bản đồ của cả chương:</p>
+ <div class="scroll"><table>
+  <tr><th>Cơ chế</th><th>Dùng khi</th><th>Mục</th></tr>
+  <tr><td><code>Result&lt;T, E&gt;</code></td><td>thao tác <b>có thể thất bại</b>, người gọi xử lý được</td><td>15.1–15.2</td></tr>
+  <tr><td><code>Option&lt;T&gt;</code></td><td>có thể <b>không có giá trị</b> (không cần lý do)</td><td>15.4</td></tr>
+  <tr><td><code>panic!</code></td><td>lỗi <b>không phục hồi được</b></td><td>15.1, 15.6</td></tr>
+  <tr><td><code>unwrap()</code> / <code>expect()</code></td><td>"chắc chắn thành công, không thì panic"</td><td>15.5</td></tr>
+  <tr><td>toán tử <code>?</code></td><td><b>đẩy lỗi lên</b> hàm gọi</td><td>15.3</td></tr>
+ </table></div>
+ <p>Ví dụ trên slide 93: nối hai chuỗi, chuỗi rỗng là lỗi.</p>
+ <div class="lcap">Listing 15-1 <span>trích từ projects/s15_89_result_error_handling/src/main.rs</span></div>
+<pre><code>fn add_strings(s1: &amp;str, s2: &amp;str) -&gt; Result&lt;String, String&gt; {
+    if s1.is_empty() || s2.is_empty() {
+        return Err(String::from("Empty string detected!"));
+    }
+    let result = format!("{} {}", s1, s2);
+    Ok(result)
+}
+
+for (s1, s2) in [("hello", "world"), ("", "")] {
+    match add_strings(s1, s2) {
+        Ok(concatenated) =&gt; println!("[1] Ok  → {concatenated}"),
+        Err(error) =&gt; println!("[1] Err → {error}"),   // slide dùng eprintln! (stderr)
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_89_result_error_handling
+[1] Ok  → hello world
+[1] Err → Empty string detected!
+[1] {:?} của Result: Ok("a b")
+[2] I2C 0x68: đọc được 0x5F
+[2] I2C 0x50: NACK — không có thiết bị, thử địa chỉ khác
+[2] I2C 0x00: TIMEOUT — reset bus rồi thử lại
+[3] Hiệu chuẩn OK, không panic</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Result không cho bạn lờ nó đi</div>
+  <ul class="plain">
+   <li><code>println!("{}", add_strings("a", "b"))</code> → <code>error[E0277]: `Result&lt;String, String&gt;` doesn't implement `std::fmt::Display`</code>. Dùng <code>{:?}</code> hoặc <code>match</code>.</li>
+   <li>Gọi <code>add_strings("a", "b");</code> rồi bỏ qua kết quả → <code>warning: unused `Result` that must be used</code>. <code>Result</code> được đánh dấu <b><code>#[must_use]</code></b>.</li>
+  </ul>
+ </div>
+ <p><code>panic!</code> là nút dừng khẩn: chương trình <b>phải dừng</b>. Dùng tiết kiệm, cho: thiếu tài nguyên <b>thiết yếu</b>, vi phạm điều kiện tiên quyết / trạng thái không hợp lệ, hết bộ nhớ, lỗi ngoài dự kiến, và trong test (<code>assert!</code> xây trên <code>panic!</code>).</p>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 200" role="img" aria-label="Cây quyết định: lỗi do dữ liệu ngoài hoặc người gọi xử lý được thì Result; lỗi do bug hoặc chạy tiếp nguy hiểm thì panic">
+   <rect x="230" y="14" width="180" height="44" rx="22" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="320" y="42" font-size="15" text-anchor="middle" font-weight="600">Gặp lỗi. Do đâu?</text>
+   <path d="M280 58 L150 96" stroke="var(--blue)" stroke-width="3"/><path d="M360 58 L490 96" stroke="var(--red)" stroke-width="3"/>
+   <rect x="20" y="98" width="270" height="88" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <text x="34" y="122" font-size="13">dữ liệu ngoài: file, mạng, input,</text><text x="34" y="140" font-size="13">cảm biến, bus I2C · người gọi có thể</text><text x="34" y="158" font-size="13">thử lại / dùng mặc định / báo lỗi</text>
+   <text x="155" y="180" font-size="16" text-anchor="middle" font-weight="700" style="fill:var(--blue)">→ Result&lt;T, E&gt;</text>
+   <rect x="350" y="98" width="270" height="88" fill="var(--bg)" stroke="var(--red)" stroke-width="3"/>
+   <text x="364" y="122" font-size="13">code sai (bug), "không thể xảy ra",</text><text x="364" y="140" font-size="13">bất biến bị vi phạm, chạy tiếp sẽ</text><text x="364" y="158" font-size="13">nguy hiểm hoặc làm hỏng dữ liệu</text>
+   <text x="485" y="180" font-size="16" text-anchor="middle" font-weight="700" style="fill:var(--red)">→ panic!</text>
+  </svg></div>
+  <figcaption><b>Hình 15-2.</b> Chọn <code>Result</code> hay <code>panic!</code>. Đọc file cấu hình <b>tùy chọn</b>? Không có thì dùng mặc định: <code>Result</code>.</figcaption>
+ </figure>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Mã trả về và out param</div>
+<pre><code>int add_strings(const char *s1, const char *s2, char *out, size_t n) {
+    if (!*s1 || !*s2) return -1;          /* mã lỗi */
+    snprintf(out, n, "%s %s", s1, s2);     /* kết quả qua tham số ra */
+    return 0;
+}
+if (add_strings(a, b, buf, sizeof buf) != 0) { ... }   /* QUÊN kiểm tra → vẫn compile */</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>Rust</th></tr>
+   <tr><td>Báo lỗi</td><td>mã trả về (<code>-1</code>, <code>NULL</code>) + <code>errno</code></td><td><code>Err(E)</code></td></tr>
+   <tr><td>Giá trị thành công</td><td>qua con trỏ out</td><td>trong <code>Ok(T)</code></td></tr>
+   <tr><td>Quên kiểm tra</td><td>im lặng, bug</td><td>cảnh báo <code>#[must_use]</code>, và <b>không lấy được</b> <code>T</code> nếu chưa xử lý <code>Err</code></td></tr>
+   <tr><td>Kiểu lỗi</td><td><code>int</code> chung chung</td><td>bất kỳ: <code>String</code>, enum, struct</td></tr>
+  </table></div>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Lỗi driver là một enum</div>
+<pre><code>#[derive(Debug, PartialEq)]
+enum I2cError { Nack, Timeout }
+
+fn i2c_read_reg(addr: u8, reg: u8) -&gt; Result&lt;u8, I2cError&gt; {
+    match addr {
+        0x68 =&gt; Ok(reg.wrapping_mul(3)),   // dữ liệu giả
+        0x00 =&gt; Err(I2cError::Timeout),
+        _ =&gt; Err(I2cError::Nack),
+    }
+}</code></pre>
+  <p>NACK thì thử địa chỉ khác, TIMEOUT thì reset bus (dòng <code>[2]</code> ở trên). Còn <code>panic!</code> trên MCU nhảy vào <code>#[panic_handler]</code>, thường là log rồi reset chip: chỉ dành cho tình huống thật sự hết cứu.</p>
+ </div>
+
+ <h2 id="ch15-2"><small>15.2 <i>· bài 90</i></small>Bài tập: enum lỗi của riêng bạn</h2>
+ <p><b>Đề</b> (giao ở bài 89): refactor <code>add_strings</code> để trả <code>Result&lt;String, AddStringError&gt;</code> với <code>enum AddStringError { EmptyString, LengthMismatch }</code> (<code>LengthMismatch</code> khi hai chuỗi khác độ dài), và viết method <code>description()</code> trả mô tả lỗi. Thử gọi <code>e.description()</code> <b>trước khi</b> viết <code>impl</code> để xem compiler nói gì.</p>
+ <p><b>Kiến thức dùng:</b> enum làm kiểu lỗi · <code>impl</code> + method <code>&amp;self</code> · <code>match self</code> + <code>Self::Variant</code> · <code>&amp;'static str</code>.</p>
+<pre class="err"><code><span class="e">error[E0599]</span>: no method named `description` found for enum `AddStringError` in the current scope</code></pre>
+ <div class="lcap">Listing 15-2 <span>exercises/s15_90_result_exercise/src/main.rs (bỏ module test)</span></div>
+<pre><code>use std::fmt;
+
+#[derive(Debug, PartialEq)] // Debug + PartialEq để test dùng assert_eq! trên Result
+enum AddStringError {
+    EmptyString,
+    LengthMismatch,
+}
+
+impl AddStringError {
+    /// &amp;self: chỉ đọc · trả &amp;'static str: chuỗi literal sống suốt chương trình
+    fn description(&amp;self) -&gt; &amp;'static str {
+        match self {
+            Self::EmptyString =&gt; "Empty string detected",
+            Self::LengthMismatch =&gt; "Length did not match",
+        }
+    }
+}
+
+/// Bổ sung (cách idiomatic): cài Display → in bằng {} / .to_string()
+impl fmt::Display for AddStringError {
+    fn fmt(&amp;self, f: &amp;mut fmt::Formatter&lt;'_&gt;) -&gt; fmt::Result {
+        write!(f, "{}", self.description())
+    }
+}
+
+fn add_strings(s1: &amp;str, s2: &amp;str) -&gt; Result&lt;String, AddStringError&gt; {
+    if s1.is_empty() || s2.is_empty() {
+        return Err(AddStringError::EmptyString);
+    }
+    if s1.len() != s2.len() {
+        return Err(AddStringError::LengthMismatch);
+    }
+    Ok(format!("{s1}{s2}"))
+}
+
+fn main() {
+    for (s1, s2) in [("", "x"), ("hello", "World"), ("hi", "World")] {
+        match add_strings(s1, s2) {
+            Ok(s) =&gt; println!("({s1:?}, {s2:?}) → {s}"),
+            Err(e) =&gt; println!("({s1:?}, {s2:?}) → Error reason: {}", e.description()),
+        }
+    }
+    if let Err(e) = add_strings("ab", "c") {
+        println!("Display: {e} · Debug: {e:?}");
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_90_result_exercise
+("", "x") → Error reason: Empty string detected
+("hello", "World") → helloWorld
+("hi", "World") → Error reason: Length did not match
+Display: Length did not match · Debug: LengthMismatch
+<span class="pr">$</span> cargo test -p s15_90_result_exercise
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <ul class="notes">
+  <li>Kiểu trả về viết <code>-&gt; &amp;str</code> cũng được (lifetime elision hiểu là mượn từ <code>self</code>), nhưng <code>&amp;'static str</code> chính xác hơn: chuỗi literal sống suốt chương trình (trên MCU nằm trong <b>flash</b>).</li>
+  <li>Test nhờ <code>#[derive(Debug, PartialEq)]</code>: <code>assert_eq!(Err(AddStringError::LengthMismatch), add_strings("hi", "World"));</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Cách chuẩn là <code>impl Display</code>, không phải <code>description()</code></div>
+  <p>Trait <code>std::error::Error</code> cũng có method <code>description()</code> nhưng đã <b>deprecated</b>; gọi nó sẽ bị nhắc: <code>use of deprecated method `std::error::Error::description`: use the Display impl or to_string()</code>. Method tự viết trong bài vẫn chạy, nhưng bổ sung <code>impl Display</code> để in bằng <code>{e}</code> và dùng được <code>.to_string()</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bảng strerror tự chế</div>
+<pre><code>typedef enum { ERR_OK, ERR_EMPTY, ERR_LEN } err_t;
+static const char *const ERR_STR[] = { "OK", "Empty string detected", "Length did not match" };
+const char *err_str(err_t e) { return ERR_STR[e]; }   /* e sai → đọc ngoài mảng */</code></pre>
+  <p>Rust: <code>match</code> buộc phủ hết biến thể. Thêm biến thể mới mà quên mô tả → <b>lỗi compile</b>. Bảng mô tả là <code>&amp;'static str</code>, nằm sẵn trong flash, không tốn RAM.</p>
+ </div>
+
+ <h2 id="ch15-3"><small>15.3 <i>· bài 91</i></small>Toán tử <code>?</code>: chuyển phiếu về trạm gọi</h2>
+ <p>Đặt <code>?</code> sau một biểu thức <code>Result</code> (hoặc <code>Option</code>):</p>
+ <div class="scroll"><table>
+  <tr><th>Giá trị</th><th><code>?</code> làm gì</th></tr>
+  <tr><td><code>Ok(v)</code> / <code>Some(v)</code></td><td><b>lấy <code>v</code> ra</b>, chạy tiếp</td></tr>
+  <tr><td><code>Err(e)</code> / <code>None</code></td><td><b>return sớm</b> khỏi hàm đang chứa nó, trả <code>Err(e)</code> / <code>None</code></td></tr>
+ </table></div>
+<pre><code>let s = add_strings(s1, s2)?;
+// ≈
+let s = match add_strings(s1, s2) {
+    Ok(v) =&gt; v,
+    Err(e) =&gt; return Err(From::from(e)),   // From::from: tự đổi kiểu lỗi (mục 15.12)
+};</code></pre>
+ <p>Code mẫu có <code>double_concat_with_match</code> (viết dài) và <code>double_concat</code> (dùng <code>?</code>) cho cùng kết quả; clippy cũng tự nhận ra bản <code>match</code> nên viết bằng <code>?</code> (lint <code>question_mark</code>). Xem <code>?</code> chạy qua ba tầng hàm của một driver cảm biến:</p>
+</section>
+
+<div class="sim" id="ch15-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const fr=(y,name,note,st)=>{const c=st==='err'?'var(--red)':st==='ok'?'var(--ok)':st==='on'?'var(--acc)':'var(--ink)';return rect(30,y,230,58,{stroke:c,sw:st?3:2,fill:st?hlfill(c):'var(--bg)'})+txt(44,y+24,name,{fs:15,w:600})+txt(44,y+46,note,{fs:12,c:'var(--mute)'});};
+const slip=(x,y,s,c)=>rect(x,y,220,48,{stroke:c,sw:3,rx:4})+txt(x+12,y+30,s,{fs:15,w:600,c:c});
+SIM.mount('ch15-sim1',{
+ title:'Mô phỏng 15-1 · ? trả lỗi sớm qua nhiều tầng',sub:'Sensor { present: false }.init()',
+ W:620,H:300,
+ code:['fn init(&mut self) -> Result<(), SensorError> {','    self.write_reg(0x6B, 0x01)?;   // CTRL','    self.write_reg(0x1A, 0x80)?;   // CFG','    let id = self.read_reg(0x75)?; // WHO_AM_I','    if id != 0x71 { return Err(SensorError::WrongId(id)); }','    Ok(())','}','// trong main:','println!("[3] → {:?}", Sensor { present: false }.init());'],
+ bg:()=>region(20,40,250,250,'CALL STACK'),
+ steps:[
+  {l:9,t:'main giao việc',x:'main gọi init() trên cảm biến không có mặt (present: false). Một trạm mới (stack frame) cho init được dựng lên trên main.',d:()=>fr(222,'main()','chờ kết quả init',0)+fr(156,'init()','đang chạy','on')},
+  {l:2,t:'init gọi write_reg(0x6B)',x:'Bước đầu tiên: ghi thanh ghi CTRL. write_reg thấy !self.present nên trả Err(SensorError::Nack(reg)) với reg = 0x6B.',d:()=>fr(222,'main()','chờ',0)+fr(156,'init()','dừng ở dòng 2',0)+fr(90,'write_reg(0x6B, 0x01)','!present → Err',  'err')+slip(340,100,'Err(Nack(0x6B))','var(--red)')+arrow(260,119,336,124,'var(--red)')},
+  {l:2,t:'Phiếu sự cố về tới init',x:'write_reg kết thúc, trạm của nó được dỡ. Giá trị Err(Nack(107)) nằm trong tay init, ngay tại dấu ?. (107 là 0x6B viết thập phân.)',d:()=>fr(222,'main()','chờ',0)+fr(156,'init()','dòng 2: …)?',  'on')+slip(340,166,'Err(Nack(107))','var(--red)')+arrow(336,190,264,185,'var(--red)')},
+  {l:2,t:'? = return Err(From::from(e))',x:'? thấy Err nên return NGAY khỏi init. From::from ở đây đổi SensorError thành chính nó. Dòng 3–6 không chạy: không ghi tiếp thanh ghi 0x1A, không đọc WHO_AM_I.',d:()=>fr(222,'main()','chờ',0)+fr(156,'init()','return sớm ở dòng 2','err')+txt(300,120,'dòng 3–6: bỏ qua',{fs:14,c:'var(--mute)'})+slip(340,230,'Err(Nack(107))','var(--red)')+arrow(260,185,336,252,'var(--red)')},
+  {l:9,t:'main nhận phiếu',x:'init đã dỡ. main nhận Err(Nack(107)) và in ra bằng {:?}. Không có panic, không có reset: main tự quyết định làm gì tiếp.',out:'[3] init() khi không có cảm biến:\n[3] → Err(Nack(107))',d:()=>fr(222,'main()','nhận Err, in ra','on')+slip(340,232,'Err(Nack(107))','var(--red)')+arrow(336,256,264,251,'var(--red)')},
+  {l:[2,3,4,6],t:'So sánh: khi có cảm biến',x:'present: true thì mọi ? đều nhận Ok, lấy giá trị ra và chạy tiếp tới Ok(()). Cùng một đoạn code, không có if nào kiểm tra lỗi.',out:'[3] init() khi có cảm biến:\n      write_reg(0x6B, 0x01) OK\n      write_reg(0x1A, 0x80) OK\n[3] → Ok(())',d:()=>fr(222,'main()','nhận Ok(())','ok')+slip(340,232,'Ok(())','var(--ok)')+arrow(336,256,264,251,'var(--ok)')+txt(300,120,'write_reg ×2, read_reg: đều Ok',{fs:14,c:'var(--ok)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>?</code> chính là macro CHECK() của bạn</div>
+<pre><code>#define CHECK(x) do { int _r = (x); if (_r != 0) return _r; } while (0)
+CHECK(write_reg(0x6B, 0x01));
+CHECK(write_reg(0x1A, 0x80));</code></pre>
+  <p>Khác ở chỗ <code>?</code> <b>có kiểm tra kiểu</b>, mang theo cả dữ liệu lỗi, và tự đổi kiểu lỗi (mục 15.12).</p>
+ </div>
+ <h3>Dùng <code>?</code> trong <code>main</code>: ba bước như bài giảng</h3>
+ <p><b>Bước 1:</b> <code>main()</code> không trả gì mà dùng <code>?</code>:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: the `?` operator can only be used in a function that returns `Result` or `Option`
+              (or another type that implements `FromResidual`)
+help: consider adding return type</code></pre>
+ <p><b>Bước 2:</b> <code>fn main() -&gt; Result&lt;(), AddStringError&gt;</code>, nhưng enum lỗi chưa có <code>Debug</code>:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: `AddStringError` doesn't implement `Debug`
+help: consider annotating `AddStringError` with `#[derive(Debug)]`</code></pre>
+ <p>Vì khi <code>main</code> trả <code>Err(e)</code>, runtime in <code>e</code> bằng <b>Debug</b>. <b>Bước 3:</b> thêm <code>#[derive(Debug)]</code>, cuối <code>main</code> trả <code>Ok(())</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_91_question_mark
+[1] match: Ok("abcdabcd")
+[1] ?    : Ok("abcdabcd")
+[1] ?    : Err(LengthMismatch)
+[2] first_char_upper("rust") = Some('R')
+[2] first_char_upper("")     = None
+   ...
+[5] helloworld
+(exit code = 0)
+<span class="pr">$</span> cargo run -q -p s15_91_question_mark -- fail
+   ...
+<span class="hl">Error: EmptyString</span>
+(exit code = 1)</code></pre>
+ <p>Lỗi từ <code>main</code> in ra <b>stderr</b> dạng Debug, exit code 1. Quy tắc: <code>?</code> trên <code>Result</code> trong hàm trả <code>Result</code>; <code>?</code> trên <code>Option</code> trong hàm trả <code>Option</code>:</p>
+<pre><code>fn first_char_upper(s: &amp;str) -&gt; Option&lt;char&gt; {
+    let c = s.chars().next()?;     // None → return None ngay
+    Some(c.to_ascii_uppercase())
+}</code></pre>
+<pre class="err"><code>// ? trên Option bên trong hàm trả Result:
+<span class="e">error[E0277]</span>: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`</code></pre>
+ <p>Cách sửa: đổi Option thành Result bằng <code>.ok_or(lỗi)?</code>, mục kế tiếp. Còn một bí mật nữa của <code>?</code>: nó tự đổi kiểu lỗi qua <code>From</code>. Code mẫu đã cho thấy trước (<code>parse_baud("abc") = Err(BadNumber(ParseIntError { kind: InvalidDigit }))</code>); chi tiết ở mục 15.12.</p>
+
+ <h2 id="ch15-4"><small>15.4 <i>· bài 92</i></small>Đổi <code>Option</code> thành <code>Result</code>: <code>ok_or</code></h2>
+ <p><code>None</code> không mang lý do. <code>ok_or(err)</code> gắn lý do vào: <code>Some(v)</code> → <code>Ok(v)</code>, <code>None</code> → <code>Err(err)</code>. <code>ok_or</code> lấy quyền sở hữu Option (<code>self</code>).</p>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 200" role="img" aria-label="Option T sang Result T E bằng ok_or, ngược lại bằng ok, Result sang Option E bằng err">
+   <rect x="20" y="40" width="170" height="110" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="105" y="30" font-size="14" text-anchor="middle" font-weight="700" style="fill:var(--blue)">Option&lt;T&gt;</text>
+   <text x="40" y="82" font-size="16">Some(v)</text><text x="40" y="126" font-size="16">None</text>
+   <rect x="450" y="40" width="170" height="110" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="535" y="30" font-size="14" text-anchor="middle" font-weight="700" style="fill:var(--acc)">Result&lt;T, E&gt;</text>
+   <text x="470" y="82" font-size="16">Ok(v)</text><text x="470" y="126" font-size="16">Err(e)</text>
+   <path d="M120 76 H460" stroke="var(--acc)" stroke-width="2"/><path d="M452 70 464 76 452 82Z" fill="var(--acc)"/>
+   <path d="M100 120 H460" stroke="var(--acc)" stroke-width="2"/><path d="M452 114 464 120 452 126Z" fill="var(--acc)"/>
+   <text x="320" y="68" font-size="13" text-anchor="middle">.ok_or(e) / .ok_or_else(|| e)</text>
+   <text x="300" y="112" font-size="13" text-anchor="middle">None → BẠN đưa e vào</text>
+   <path d="M450 168 H190" stroke="var(--blue)" stroke-width="2" stroke-dasharray="6 5"/><path d="M198 162 186 168 198 174Z" fill="var(--blue)"/>
+   <text x="320" y="190" font-size="13" text-anchor="middle" style="fill:var(--blue)">.ok() bỏ lỗi · .err() lấy lỗi → Option&lt;E&gt;</text>
+  </svg></div>
+  <figcaption><b>Hình 15-3.</b> Bản đồ chuyển đổi. Thêm một món để biết: <code>.transpose()</code> đổi <code>Option&lt;Result&lt;T, E&gt;&gt;</code> ↔ <code>Result&lt;Option&lt;T&gt;, E&gt;</code>.</figcaption>
+ </figure>
+ <p>Ví dụ bài giảng: <code>add_strings</code> trả <code>Option&lt;String&gt;</code>, còn <code>main</code> trả <code>Result&lt;(), String&gt;</code>:</p>
+<pre><code>let result = add_strings(&amp;s1, &amp;s2)?;            // E0277: ? trên Option trong hàm trả Result
+let result = add_strings(&amp;s1, &amp;s2).ok_or("Strings cannot be empty".to_string())?;   // OK</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_92_option_to_result
+[1] Some(5).ok_or("x") = Ok(5)
+[1] None.ok_or("x")    = Err("x")
+[2] Some + ok_or(make_error()):
+<span class="hl">      (make_error() được gọi)</span>
+[2] Some + ok_or_else(make_error):
+[2] None + ok_or_else(make_error):
+      (make_error() được gọi)
+[3] Ok(7).ok() = Some(7), Err.ok() = None
+[3] Ok(7).err() = None, Err.err() = Some("boom")
+[4] checksum_byte(frame, 2) = Ok(168)
+[4] checksum_byte(frame, 9) = Err(OutOfRange(9))
+[4] checksum_byte([], 0)    = Err(Empty)
+Error: "Strings cannot be empty"
+(exit code = 1)</code></pre>
+ <ul class="notes">
+  <li><code>Error: "Strings cannot be empty"</code> có dấu ngoặc kép vì đó là Debug của <code>String</code>. Chạy với <code>-- ok</code> thì in <code>[5] Good Morning</code>, exit code 0.</li>
+  <li><b>Eager và lazy</b> (dòng <code>[2]</code>): <code>ok_or(make_error())</code> tính đối số <b>trước</b>, nên <code>make_error()</code> chạy kể cả khi là <code>Some</code>. <code>ok_or_else(make_error)</code> chỉ chạy khi <code>None</code>. Y như <code>or_insert</code>/<code>or_insert_with</code> của HashMap (Chương 14). Lỗi tốn công tạo (<code>String</code>, <code>format!</code>) thì dùng bản <code>_else</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Parser frame: get(i).ok_or(...)?</div>
+<pre><code>#[derive(Debug)]
+enum FrameError { Empty, OutOfRange(usize) }
+
+fn checksum_byte(frame: &amp;[u8], i: usize) -&gt; Result&lt;u8, FrameError&gt; {
+    let first = frame.first().ok_or(FrameError::Empty)?;     // Option&lt;&amp;u8&gt; → Result
+    let b = frame.get(i).ok_or(FrameError::OutOfRange(i))?;
+    Ok(first ^ b)
+}</code></pre>
+  <p><code>get(i)</code> không panic như <code>frame[i]</code>; <code>ok_or</code> gắn <b>lý do cụ thể</b>; <code>?</code> đẩy lên trên. Cùng mẫu: <code>fifo.pop().ok_or(Error::Empty)?</code>.</p>
+ </div>
+
+ <h2 id="ch15-5"><small>15.5 <i>· bài 93–94</i></small><code>unwrap</code>, <code>expect</code> và họ <code>unwrap_or</code></h2>
+ <div class="scroll"><table>
+  <tr><th></th><th>Some / Ok</th><th>None / Err</th></tr>
+  <tr><td><code>unwrap()</code></td><td>trả giá trị bên trong</td><td><b>panic</b> với thông báo chuẩn</td></tr>
+  <tr><td><code>expect("msg")</code></td><td>trả giá trị bên trong</td><td><b>panic</b> với <b>thông báo của bạn</b></td></tr>
+ </table></div>
+ <p>Bốn case panic thật (exit code 101):</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_93_unwrap_expect -- opt-unwrap
+thread 'main' (18372) panicked at projects\s15_93_unwrap_expect\src\main.rs:25:38:
+called `Option::unwrap()` on a `None` value
+<span class="pr">$</span> cargo run -q -p s15_93_unwrap_expect -- opt-expect
+thread 'main' (26136) panicked at projects\s15_93_unwrap_expect\src\main.rs:28:38:
+Strings cannot be empty
+<span class="pr">$</span> cargo run -q -p s15_93_unwrap_expect -- res-unwrap
+thread 'main' (22552) panicked at projects\s15_93_unwrap_expect\src\main.rs:31:38:
+<span class="hl">called `Result::unwrap()` on an `Err` value: "Strings cannot be empty"</span>
+<span class="pr">$</span> cargo run -q -p s15_93_unwrap_expect -- res-expect
+thread 'main' (7880) panicked at projects\s15_93_unwrap_expect\src\main.rs:34:38:
+<span class="hl">add_strings should get two non-empty strings: "Strings cannot be empty"</span></code></pre>
+ <p>Với <code>Result</code>, thông báo panic kèm thêm <b>Debug của lỗi</b> sau dấu <code>:</code>. <code>Option</code> thì không có gì để kèm.</p>
+ <div class="scroll"><table>
+  <tr><th>Chấp nhận được</th><th>Không nên</th></tr>
+  <tr><td>test, prototype, ví dụ</td><td>dữ liệu từ người dùng, file, mạng, cảm biến</td></tr>
+  <tr><td>điều kiện <b>đã chứng minh</b>: vừa kiểm tra <code>is_some()</code>, parse một hằng số trong code</td><td>thư viện (để người gọi tự quyết)</td></tr>
+  <tr><td>khởi tạo lúc boot với <code>expect</code> rõ ràng</td><td>vòng lặp chính của firmware</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Viết thông báo expect cho người đọc log lúc 2 giờ sáng</div>
+  <p>Mô tả <b>điều bạn kỳ vọng</b> (<code>expect("config file should exist")</code>) hoặc <b>vì sao không thể lỗi</b> (<code>expect("both strings are non-empty literals")</code>). Đừng chỉ viết "error". Clippy có lint <code>unnecessary_unwrap</code> (kiểm tra <code>is_some()</code> rồi <code>unwrap()</code> → nên <code>if let Some(x)</code>), và lint tùy chọn <code>clippy::unwrap_used</code>/<code>expect_used</code> (mặc định tắt) để <b>cấm hẳn</b> unwrap trong code production.</p>
+ </div>
+ <h3><code>unwrap_err</code>: ngược với <code>unwrap</code></h3>
+<pre><code>let error = add_strings("", "b").unwrap_err();     // "Strings cannot be empty"
+add_strings("a", "b").unwrap_err();                 // Ok → panic</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_94_unwrap_err_or -- panic
+thread 'main' (17840) panicked at projects\s15_94_unwrap_err_or\src\main.rs:54:39:
+called `Result::unwrap_err()` on an `Ok` value: "ab"</code></pre>
+ <p>Chỉ có trên <code>Result</code>: <code>None::&lt;u8&gt;.unwrap_err()</code> → <code>error[E0599]: no method named `unwrap_err` found for enum `Option&lt;T&gt;`</code>. Chỗ dùng nhiều nhất là <b>test</b>, để kiểm đúng lỗi:</p>
+ <div class="scroll"><table>
+  <tr><th>Cách test đường lỗi</th><th>Kiểm tra được</th></tr>
+  <tr><td><code>assert_eq!(expected, f().unwrap_err())</code></td><td><b>giá trị lỗi cụ thể</b></td></tr>
+  <tr><td><code>assert!(f().is_err())</code> / <code>matches!(f(), Err(_))</code></td><td>chỉ biết là có lỗi (clippy khuyên <code>is_err()</code>)</td></tr>
+  <tr><td><code>#[should_panic(expected = "...")]</code></td><td>hàm <b>panic</b> (không phải trả <code>Err</code>)</td></tr>
+  <tr><td><code>f().expect_err("msg")</code></td><td>như <code>unwrap_err</code>, thông báo riêng khi lại là <code>Ok</code></td></tr>
+ </table></div>
+ <h3>Không panic: <code>unwrap_or</code>, <code>unwrap_or_else</code>, <code>unwrap_or_default</code></h3>
+<pre class="err"><code>let s = add_strings("", "b").unwrap_or("Something went wrong".to_string());   // OK
+add_strings("a", "b").unwrap_or(10);
+<span class="e">error[E0308]</span>: mismatched types    (T là String, không phải số)</code></pre>
+ <p>Giá trị dự phòng phải <b>cùng kiểu <code>T</code></b>; kiểu lỗi <code>E</code> không liên quan (giảng viên đổi <code>Err</code> thành <code>i32</code> mà <code>unwrap_or(String)</code> vẫn chạy).</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_94_unwrap_err_or
+[1] unwrap_err() = Strings cannot be empty
+[2] unwrap_or = Something went wrong
+[2] unwrap_or (Err: i32) = Err là i32 cũng được
+[3] Ok + unwrap_or(expensive_default()):
+<span class="hl">      (expensive_default() được gọi)</span>
+[3] Ok + unwrap_or_else(|_| expensive_default()):
+      log lỗi: Strings cannot be empty
+[3] unwrap_or_else dùng lỗi → ""
+[3] unwrap_or_default = ""
+[4] EEPROM ok=true → offset=-12, gain=1023
+[4] EEPROM ok=false → offset=0, gain=1000</code></pre>
+ <p class="cap">Dòng "log lỗi" thuộc lệnh kế tiếp: <code>unwrap_or_else(|e| { println!("log lỗi: {e}"); String::new() })</code>. Closure <b>nhận được</b> giá trị lỗi.</p>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Cả họ unwrap trong một bảng</div>
+  <div class="scroll"><table>
+   <tr><th>Method</th><th>Option</th><th>Result</th><th>Panic khi</th><th>Ghi chú</th></tr>
+   <tr><td><code>unwrap()</code></td><td>có</td><td>có</td><td>None/Err</td><td></td></tr>
+   <tr><td><code>expect(msg)</code></td><td>có</td><td>có</td><td>None/Err</td><td>thông báo riêng</td></tr>
+   <tr><td><code>unwrap_err()</code></td><td>không</td><td>có</td><td><b>Ok</b></td><td>lấy lỗi</td></tr>
+   <tr><td><code>expect_err(msg)</code></td><td>không</td><td>có</td><td><b>Ok</b></td><td></td></tr>
+   <tr><td><code>unwrap_or(v)</code></td><td>có</td><td>có</td><td>không</td><td><b>eager</b></td></tr>
+   <tr><td><code>unwrap_or_else(f)</code></td><td><code>|| ..</code></td><td><code>|e| ..</code></td><td>không</td><td><b>lazy</b>, Result nhận được lỗi</td></tr>
+   <tr><td><code>unwrap_or_default()</code></td><td>có</td><td>có</td><td>không</td><td>cần <code>T: Default</code></td></tr>
+  </table></div>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Một unwrap trong vòng lặp chính = reset liên tục</div>
+  <p>Panic trên MCU vào <code>panic_handler</code>, thường là <b>reset</b>. Một <code>unwrap()</code> trên kết quả I2C trong vòng lặp chính có thể khiến thiết bị reset liên hồi khi cảm biến lỏng dây. Lúc boot thì <code>expect("IMU must respond at boot")</code> chấp nhận được vì báo lỗi rõ ràng. Còn hiệu chuẩn hỏng CRC? <code>read_calib().unwrap_or(DEFAULT_CALIB)</code>: thiết bị vẫn chạy với giá trị an toàn (dòng <code>[4]</code>).</p>
+ </div>
+
+ <h2 id="ch15-6"><small>15.6 <i>· bổ sung</i></small>Khi nút dừng khẩn bị bấm: unwind hay abort</h2>
+ <p>Panic xong thì chuyện gì xảy ra với các biến đang sống? Mặc định trên PC, Rust <b>unwind</b> (tháo dỡ): đi ngược call stack, gọi <code>drop</code> cho từng biến, rồi mới kết thúc thread. Cấu hình <code>panic = "abort"</code> thì dừng ngay, không dọn gì. Chương trình thử nghiệm dưới đây (tự chạy, không có trong khóa học) gắn một <code>Guard</code> biết "kêu" khi bị drop vào mỗi tầng:</p>
+ <div class="lcap">Listing 15-3 <span>panic_demo.rs (chương trình thử, biên dịch bằng rustc 1.100)</span></div>
+<pre><code>struct Guard(&amp;'static str);
+
+impl Drop for Guard {
+    fn drop(&amp;mut self) {
+        println!("  drop {} (dọn dẹp)", self.0);
+    }
+}
+
+fn level2() {
+    let _g = Guard("level2");
+    panic!("calibration data corrupted");
+}
+
+fn level1() {
+    let _g = Guard("level1");
+    level2();
+    println!("(dòng này không bao giờ in)");
+}
+
+fn main() {
+    let _g = Guard("main");
+    println!("bắt đầu");
+    level1();
+}</code></pre>
+</section>
+
+<div class="sim" id="ch15-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const F=(y,name,st)=>{const c=st==='dead'?'var(--rule)':st==='boom'?'var(--red)':st==='on'?'var(--acc)':'var(--ink)';return rect(30,y,220,50,{stroke:c,sw:st&&st!=='dead'?3:2,fill:st==='boom'?hlfill('var(--red)'):(st==='on'?hlfill('var(--acc)'):'var(--bg)'),dash:st==='dead'})+txt(44,y+22,name,{fs:15,w:600,op:st==='dead'?.4:1})+txt(44,y+42,st==='dead'?'(đã dỡ)':'_g: Guard',{fs:12,c:'var(--mute)'});};
+const P='thread \'main\' panicked at panic_demo.rs:11:5:\ncalibration data corrupted\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace';
+const ub='bắt đầu\n\n'+P;
+SIM.mount('ch15-sim2',{
+ title:'Mô phỏng 15-2 · Panic: unwind rồi abort',sub:'output lấy từ lần chạy thật (đã bỏ số thread id)',
+ W:620,H:290,
+ code:['fn level2() {','    let _g = Guard("level2");','    panic!("calibration data corrupted");','}','fn level1() {','    let _g = Guard("level1");','    level2();','    println!("(dòng này không bao giờ in)");','}','fn main() {','    let _g = Guard("main");','    println!("bắt đầu");','    level1();','}'],
+ bg:()=>region(20,40,240,240,'CALL STACK'),
+ steps:[
+  {l:[11,12],t:'main dựng trạm',x:'main tạo Guard("main") rồi in "bắt đầu".',out:'bắt đầu',d:()=>F(220,'main()','on')},
+  {l:13,t:'Gọi level1',x:'level1 có Guard riêng của nó.',out:'bắt đầu',d:()=>F(220,'main()')+F(160,'level1()','on')},
+  {l:[7,2],t:'Gọi level2',x:'level2 cũng có Guard. Ba trạm đang chồng lên nhau, mỗi trạm giữ một món cần dọn.',out:'bắt đầu',d:()=>F(220,'main()')+F(160,'level1()')+F(100,'level2()','on')},
+  {l:3,t:'panic! — bấm nút dừng khẩn',x:'Thông báo panic in ra stderr. Từ giờ không dòng code bình thường nào chạy tiếp.',out:ub,d:()=>F(220,'main()')+F(160,'level1()')+F(100,'level2()','boom')+txt(290,126,'PANIC',{fs:22,w:800,c:'var(--red)'})},
+  {l:4,t:'Unwind: dỡ trạm level2',x:'Mặc định (panic = "unwind"): Rust đi ngược call stack, drop từng biến. Guard của level2 được dọn trước.',out:ub+'\n  drop level2 (dọn dẹp)',d:()=>F(220,'main()')+F(160,'level1()')+F(100,'level2()','dead')+line(300,110,300,170,'var(--red)')+txt(310,145,'unwind ↓',{fs:14,c:'var(--red)'})},
+  {l:[8,9],t:'Dỡ trạm level1',x:'Dòng println sau level2() KHÔNG chạy: unwind không phải "return bình thường". Chỉ có drop.',out:ub+'\n  drop level2 (dọn dẹp)\n  drop level1 (dọn dẹp)',d:()=>F(220,'main()')+F(160,'level1()','dead')+F(100,'level2()','dead')+line(300,170,300,230,'var(--red)')},
+  {l:14,t:'Dỡ main, thoát với mã 101',x:'Guard của main được dọn cuối cùng. Thread main chết, tiến trình thoát với exit code 101.',out:ub+'\n  drop level2 (dọn dẹp)\n  drop level1 (dọn dẹp)\n  drop main (dọn dẹp)\n(exit code = 101)',d:()=>F(220,'main()','dead')+F(160,'level1()','dead')+F(100,'level2()','dead')+txt(290,250,'exit 101',{fs:18,w:700,c:'var(--mute)'})},
+  {l:3,t:'Nếu panic = "abort"',x:'Biên dịch với -C panic=abort (hay panic = "abort" trong Cargo.toml): in thông báo rồi dừng NGAY. Không drop nào chạy. Trên Windows mã thoát là 0xC0000409.',out:ub+'\n(exit code = 0xC0000409)',d:()=>F(220,'main()','boom')+F(160,'level1()','boom')+F(100,'level2()','boom')+txt(290,126,'ABORT',{fs:22,w:800,c:'var(--red)'})+txt(290,156,'không dọn gì cả',{fs:14,c:'var(--mute)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+<pre class="term"><code><span class="pr">$</span> rustc -O panic_demo.rs -o unwind.exe &amp;&amp; ./unwind.exe
+bắt đầu
+
+thread 'main' (5512) panicked at panic_demo.rs:11:5:
+calibration data corrupted
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+  drop level2 (dọn dẹp)
+  drop level1 (dọn dẹp)
+  drop main (dọn dẹp)
+(exit code = 101)
+<span class="pr">$</span> rustc -O -C panic=abort panic_demo.rs -o abort.exe &amp;&amp; ./abort.exe
+bắt đầu
+
+thread 'main' (2808) panicked at panic_demo.rs:11:5:
+calibration data corrupted
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+<span class="hl">(exit code = 0xC0000409, đo bằng PowerShell trên Windows)</span></code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th>unwind (mặc định trên PC)</th><th>abort</th></tr>
+  <tr><td>Drop các biến đang sống</td><td>có, từ trong ra ngoài</td><td>không</td></tr>
+  <tr><td>Kích thước binary</td><td>lớn hơn (bảng unwind)</td><td>nhỏ hơn</td></tr>
+  <tr><td>Bật bằng</td><td>mặc định</td><td><code>[profile.release] panic = "abort"</code> trong Cargo.toml</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Trên MCU, gần như luôn là "abort"</div>
+  <p>Firmware <code>no_std</code> không có bộ máy unwind: bạn phải tự viết (hoặc kéo crate) một <code>#[panic_handler]</code>, ví dụ <code>panic-halt</code> (treo trong vòng lặp), <code>panic-probe</code> (báo qua debugger), hay log rồi reset. ESP-IDF mặc định in thanh ghi rồi khởi động lại. Nghĩa là: panic trên thiết bị = <b>mất trạng thái</b>. Lý do mạnh nhất để chọn <code>Result</code> cho mọi lỗi đến từ bên ngoài.</p>
+ </div>
+
+ <h2 id="ch15-7"><small>15.7 <i>· bài 95</i></small>Các kiểu lỗi có sẵn trong thư viện chuẩn</h2>
+ <div class="scroll"><table>
+  <tr><th>Thao tác</th><th>Kiểu lỗi</th><th>Module</th><th>Ví dụ thật</th></tr>
+  <tr><td>chuỗi → số nguyên</td><td><code>ParseIntError</code></td><td><code>std::num</code></td><td><code>"abc"</code> → <code>InvalidDigit</code> · <code>"300"</code> (u8) → <code>PosOverflow</code> · <code>""</code> → <code>Empty</code></td></tr>
+  <tr><td>chuỗi → số thực</td><td><code>ParseFloatError</code></td><td><code>std::num</code></td><td><code>"3.x"</code> → "invalid float literal"</td></tr>
+  <tr><td>số → số (thu hẹp)</td><td><code>TryFromIntError</code></td><td><code>std::num</code></td><td><code>u8::try_from(300)</code> → <code>TryFromIntError(PosOverflow)</code></td></tr>
+  <tr><td>chuỗi → địa chỉ IP</td><td><code>AddrParseError</code></td><td><code>std::net</code></td><td><code>"192.168.1.300"</code> → "invalid IPv4 address syntax"</td></tr>
+  <tr><td>mở / đọc / ghi file</td><td><code>io::Error</code> + <code>ErrorKind</code></td><td><code>std::io</code></td><td><code>File::open("no_such_file.txt")</code> → <code>NotFound</code></td></tr>
+  <tr><td>định dạng</td><td><code>fmt::Error</code></td><td><code>std::fmt</code></td><td>trả từ <code>write!</code> trong <code>impl Display</code></td></tr>
+ </table></div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_95_std_error_types
+[1] "abc".parse::&lt;u8&gt;() → kind = InvalidDigit, Display = "invalid digit found in string"
+[1] "300".parse::&lt;u8&gt;() → kind = PosOverflow, Display = "number too large to fit in target type"
+[1] "".parse::&lt;u8&gt;() → kind = Empty, Display = "cannot parse integer from empty string"
+<span class="hl">[1] "-1".parse::&lt;u8&gt;() → kind = InvalidDigit, Display = "invalid digit found in string"</span>
+[1] "3.x".parse::&lt;f64&gt;() → Debug = ParseFloatError { kind: Invalid }, Display = "invalid float literal"
+[2] u8::try_from(300) → TryFromIntError(PosOverflow) / "number too large to fit in target type"
+[2] u8::try_from(200) = Ok(200)
+<span class="hl">[2] so với `as`: 300 as u8 = 44 (cắt bit, KHÔNG báo lỗi), 1e10 as i32 = 2147483647 (kẹp)</span>
+[3] 192.168.1.30 → Ok(192.168.1.30), is_private = true
+[3] 192.168.1.300 → AddrParseError(Ipv4) / "invalid IPv4 address syntax"
+[4] File::open → kind = NotFound
+[4]   Display = "The system cannot find the file specified. (os error 2)"
+[4]   Debug   = Os { code: 2, kind: NotFound, message: "The system cannot find the file specified." }
+[5] char::from_u32(0xD800) = None (Option, không có lý do lỗi)
+[6] dyn Error: invalid digit found in string
+[6] dyn Error: number too small to fit in target type
+[6] dyn Error: invalid IPv4 address syntax</code></pre>
+ <ul class="notes">
+  <li><code>"-1"</code> với <code>u8</code> là <code>InvalidDigit</code>, không phải <code>NegOverflow</code>: <code>u8</code> không nhận dấu <code>-</code>.</li>
+  <li>Câu Display của <code>io::Error</code> phụ thuộc hệ điều hành (Linux: "No such file or directory (os error 2)"). <b><code>kind()</code> là phần không đổi</b>: luôn dựa vào nó.</li>
+  <li><code>as</code> không bao giờ báo lỗi; muốn <b>biết</b> khi giá trị không vừa kiểu thì dùng <code>try_from</code>.</li>
+  <li><code>char::from_u32</code> trả <code>Option</code>: thư viện chuẩn chọn <code>Option</code> khi chỉ có một nguyên nhân thất bại hiển nhiên.</li>
+  <li>Mọi kiểu lỗi chuẩn đều implement <code>std::error::Error + Display + Debug</code>, nên gom chung được vào <code>Box&lt;dyn Error&gt;</code> (dòng <code>[6]</code>, mục 15.12).</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">no_std còn giữ được gì?</div>
+  <p><code>#![no_std]</code> không có <code>std::io</code>, <code>std::net</code>, <code>std::fs</code>. Nhưng <code>core</code> vẫn có <code>ParseIntError</code>, <code>TryFromIntError</code>, <code>fmt::Error</code>: parse số và <code>try_from</code> dùng như cũ. Lỗi bus thì <code>embedded-hal</code> có trait <code>Error</code> riêng với <code>ErrorKind</code> (NoAcknowledge, ArbitrationLoss…), cùng ý tưởng với <code>io::ErrorKind</code>.</p>
+ </div>
+
+ <h2 id="ch15-8"><small>15.8 <i>· bài 96</i></small><code>std::io::Error</code> từ A tới Z</h2>
+ <p>Các hàm cấp module của <code>std::fs</code> như <code>fs::rename(from, to)</code> trả <code>io::Result&lt;()&gt;</code>. Đó là một <b>type alias</b>: <code>type Result&lt;T&gt; = std::result::Result&lt;T, io::Error&gt;;</code>, nên <code>io::Result&lt;()&gt;</code> y hệt <code>Result&lt;(), io::Error&gt;</code>, chỉ ngắn hơn.</p>
+ <div class="lcap">Listing 15-4 <span>trích từ projects/s15_96_io_error/src/main.rs</span></div>
+<pre><code>use std::fs;     // thiếu dòng này: error[E0433]: cannot find module or crate `fs` in this scope
+use std::io;
+use std::io::ErrorKind;
+
+fn rename_file_verbose(from: &amp;str, to: &amp;str) -&gt; Result&lt;(), io::Error&gt; {   // bản dài
+    match fs::rename(from, to) {
+        Ok(_) =&gt; Ok(()),
+        Err(e) =&gt; Err(e),
+    }
+}
+
+fn rename_file(from: &amp;str, to: &amp;str) -&gt; io::Result&lt;()&gt; {                   // bản gọn
+    fs::rename(from, to)?;
+    Ok(())
+}
+
+/// Phục hồi theo ErrorKind: thiếu file nguồn thì tạo file rỗng rồi thử lại
+fn rename_or_create(from: &amp;str, to: &amp;str) -&gt; io::Result&lt;&amp;'static str&gt; {
+    match fs::rename(from, to) {
+        Ok(()) =&gt; Ok("đổi tên ngay"),
+        Err(e) if e.kind() == ErrorKind::NotFound =&gt; {
+            fs::write(from, b"")?;
+            fs::rename(from, to)?;
+            Ok("tạo file mới rồi đổi tên")
+        }
+        Err(e) =&gt; Err(e),        // lỗi khác (PermissionDenied...) → đẩy lên
+    }
+}
+
+// main của bài giảng:
+let res = rename_file(&amp;log, &amp;output);
+if res.is_err() {
+    println!("[1] Rename failed");
+    let error = res.unwrap_err();
+    println!("[1] Error Kind: {:?}", error.kind());
+    println!("[1] Error details: {error}");
+} else {
+    println!("[1] Rename successful");
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_96_io_error
+[1] Rename failed
+[1] Error Kind: NotFound
+[1] Error details: The system cannot find the file specified. (os error 2)
+[1] Debug: Os { code: 2, kind: NotFound, message: "The system cannot find the file specified." }
+[1] raw_os_error() = Some(2)
+[2] Rename successful → output.txt tồn tại: true
+[3] rename_or_create: tạo file mới rồi đổi tên
+[4] new(InvalidData): kind = InvalidData, "checksum mismatch"
+[4] other(..):        kind = Other, "custom failure"
+[5] Đã xóa thư mục tạm: true
+(exit code = 0)</code></pre>
+ <p class="cap">Code mẫu làm việc trong thư mục temp của hệ điều hành rồi dọn sạch, không để lại file trong repo. Clippy <code>unnecessary_unwrap</code> sẽ khuyên viết <code>if let Err(error) = res</code> thay cho <code>is_err()</code> + <code>unwrap_err()</code>.</p>
+ <div class="scroll"><table>
+  <tr><th>Thông tin</th><th>Cách lấy</th><th>Ví dụ</th></tr>
+  <tr><td>loại lỗi (portable)</td><td><code>e.kind()</code></td><td><code>NotFound</code></td></tr>
+  <tr><td>thông báo cho người dùng</td><td><code>{e}</code></td><td>"The system cannot find the file specified. (os error 2)"</td></tr>
+  <tr><td>Debug</td><td><code>{e:?}</code></td><td><code>Os { code: 2, kind: NotFound, … }</code></td></tr>
+  <tr><td>mã lỗi hệ điều hành</td><td><code>e.raw_os_error()</code></td><td><code>Some(2)</code></td></tr>
+  <tr><td>tự tạo</td><td><code>io::Error::new(ErrorKind::InvalidData, "…")</code> · <code>io::Error::other("…")</code> (Rust 1.74+)</td><td>dòng <code>[4]</code></td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">errno, nhưng đi kèm giá trị trả về</div>
+<pre><code>if (rename("log.txt", "output.txt") != 0) {   /* trả -1, nguyên nhân nằm trong errno */
+    if (errno == ENOENT) { ... }               /* ≈ ErrorKind::NotFound */
+    else if (errno == EACCES) { ... }          /* ≈ ErrorKind::PermissionDenied */
+    perror("rename");                          /* ≈ println!("{e}") */
+}</code></pre>
+  <p><code>ErrorKind</code> ≈ các nhóm <code>errno</code>, nhưng <b>portable</b> (Windows và Linux dùng mã OS khác nhau), và lỗi đi <b>kèm theo</b> giá trị trả về chứ không nằm trong biến toàn cục.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">File trên ESP32</div>
+  <p>Bare-metal không có <code>std::fs</code>. Trên ESP32 với <code>esp-idf</code> (<code>std</code>), <code>fs</code> gắn với SPIFFS/FAT/LittleFS và <code>io::Error</code> dùng <b>y hệt</b>. Trên <code>no_std</code>, crate <code>embedded-io</code> có trait <code>Read</code>/<code>Write</code> với kiểu lỗi tương tự.</p>
+ </div>
+
+ <h2 id="ch15-9"><small>15.9 <i>· bài 97–98</i></small>Bài tập: <code>ParseIntError</code> và <code>IntErrorKind</code></h2>
+ <p><b>Đề.</b> Viết <code>fn parse_integer_from_string(s: &amp;str) -&gt; Result&lt;i32, String&gt;</code>: parse bằng <code>i32::from_str(s)</code> (trait <code>FromStr</code>). Thành công → <code>Ok(n)</code>. Thất bại: lấy <code>e.kind()</code> (trả <code>&amp;IntErrorKind</code>) rồi <code>match</code> từng loại (<code>Empty</code>, <code>InvalidDigit</code>, <code>PosOverflow</code>, <code>NegOverflow</code>, <code>Zero</code>) thành thông báo <code>String</code>.</p>
+ <p><b>Câu hỏi bẫy</b> (bài 97 để bạn tự thử): bỏ <code>use std::str::FromStr;</code> thì sao? Đã match đủ 5 biến thể, có cần <code>_</code> không? <code>" 42"</code> ra gì? <code>Zero</code> có bao giờ xảy ra với <code>i32</code>?</p>
+ <p><b>Kiến thức dùng:</b> <code>use</code> trait để gọi method của nó · match ergonomics trên <code>&amp;IntErrorKind</code> (Chương 12) · <code>#[non_exhaustive]</code>.</p>
+ <div class="lcap">Listing 15-5 <span>trích từ exercises/s15_97_parse_int_error/src/main.rs (lời giải bài 98)</span></div>
+<pre><code>use std::num::{IntErrorKind, NonZeroI32}; // IntErrorKind KHÔNG có trong prelude
+use std::str::FromStr; // thiếu dòng này → i32::from_str error[E0599] (trait chưa vào scope)
+
+fn parse_integer_from_string(s: &amp;str) -&gt; Result&lt;i32, String&gt; {
+    match i32::from_str(s) {
+        Ok(num) =&gt; Ok(num),
+        Err(e) =&gt; match e.kind() {
+            IntErrorKind::Empty =&gt; Err("String was empty".to_string()),
+            IntErrorKind::InvalidDigit =&gt; Err("Invalid digit found".to_string()),
+            IntErrorKind::PosOverflow =&gt; Err("Positive overflow".to_string()),
+            IntErrorKind::NegOverflow =&gt; Err("Negative overflow".to_string()),
+            // IntErrorKind::Zero: chỉ xảy ra với kiểu NonZero* — i32 không bao giờ cho ra
+            _ =&gt; Err("Unknown error".to_string()), // BẮT BUỘC: IntErrorKind là #[non_exhaustive]
+        },
+    }
+}
+
+/// Bản gọn (bổ sung): parse + map_err, giữ thông báo Display chuẩn của std
+fn parse_integer_short(s: &amp;str) -&gt; Result&lt;i32, String&gt; {
+    s.parse::&lt;i32&gt;().map_err(|e| format!("{e}"))
+}</code></pre>
+<pre class="err"><code>// bỏ use std::str::FromStr:
+<span class="e">error[E0599]</span>: no associated function or constant named `from_str` found for type `i32` in the current scope
+  = help: items from traits can only be used if the trait is in scope
+help: trait `FromStr` which provides `from_str` is implemented but not in scope; perhaps you want to import it
+// match đủ 5 biến thể nhưng bỏ `_`:
+<span class="e">error[E0004]</span>: non-exhaustive patterns: `&amp;_` not covered
+   = note: the matched value is of type `&amp;IntErrorKind`
+   = note: `IntErrorKind` is marked as non-exhaustive, so a wildcard `_` is necessary to match exhaustively</code></pre>
+ <ul class="notes">
+  <li><b>Vì sao phải <code>use</code> trait?</b> Nhiều trait có thể cùng có method tên <code>from_str</code>; <code>use</code> trait nào thì compiler biết bạn gọi cái nào. (<code>s.parse::&lt;i32&gt;()</code> không cần <code>use</code>, vì <code>parse</code> là method của <code>str</code>.)</li>
+  <li><b><code>#[non_exhaustive]</code></b>: std <b>được quyền thêm biến thể mới</b> sau này mà không làm hỏng code người dùng, nên code ngoài crate <b>luôn</b> phải có <code>_</code>. Attribute này dùng được cả cho struct.</li>
+ </ul>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_97_parse_int_error
+[1] "999"          → Ok(999)
+[1] "0"            → Ok(0)
+[1] "-17"          → Ok(-17)
+[1] "+5"           → Ok(5)
+[1] ""             → Err("String was empty")
+[1] "12a"          → Err("Invalid digit found")
+<span class="hl">[1] " 42"          → Err("Invalid digit found")</span>
+[1] "2147483648"   → Err("Positive overflow")
+[1] "-2147483649"  → Err("Negative overflow")
+[2] bản gọn (Display của std):
+[2] ""             → Err("cannot parse integer from empty string")
+[2] "12a"          → Err("invalid digit found in string")
+[2] "2147483648"   → Err("number too large to fit in target type")
+[3] "0".parse::&lt;NonZeroI32&gt;() → kind = Zero, "number would be zero for non-zero type"
+[4] "LED ON".parse::&lt;LedCommand&gt;() = Ok(On)
+[4] "LED BLINK 250".parse::&lt;LedCommand&gt;() = Ok(Blink(250))
+[4] "LED BLINK fast".parse::&lt;LedCommand&gt;() = Err("bad period 'fast': invalid digit found in string")
+[4] "MOTOR ON".parse::&lt;LedCommand&gt;() = Err("unknown command: \"MOTOR ON\"")
+<span class="pr">$</span> cargo test -p s15_97_parse_int_error
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <ul class="notes">
+  <li><code>" 42"</code> → <code>InvalidDigit</code>: <b><code>parse</code> không tự trim</b>. Dữ liệu từ stdin/UART phải <code>.trim()</code> trước. <code>"+5"</code> thì được chấp nhận.</li>
+  <li><code>"0"</code> với <code>i32</code> là <code>Ok(0)</code>; <code>Zero</code> chỉ dành cho các kiểu <code>NonZero*</code> (dòng <code>[3]</code>), nên giảng viên bỏ arm đó.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Xem trước: tự cài <code>FromStr</code> cho lệnh UART</div>
+<pre><code>#[derive(Debug, PartialEq)]
+enum LedCommand { On, Off, Blink(u16) }   // Blink: chu kỳ ms
+
+impl FromStr for LedCommand {
+    type Err = String;
+    fn from_str(s: &amp;str) -&gt; Result&lt;Self, Self::Err&gt; {
+        let parts: Vec&lt;&amp;str&gt; = s.split_whitespace().collect();
+        match parts.as_slice() {
+            ["LED", "ON"] =&gt; Ok(LedCommand::On),
+            ["LED", "OFF"] =&gt; Ok(LedCommand::Off),
+            ["LED", "BLINK", ms] =&gt; ms
+                .parse::&lt;u16&gt;()
+                .map(LedCommand::Blink)
+                .map_err(|e| format!("bad period '{ms}': {e}")),
+            _ =&gt; Err(format!("unknown command: {s:?}")),
+        }
+    }
+}</code></pre>
+  <p>Đối số lệnh AT (<code>AT+BAUD=115200</code>) hay chuỗi cấu hình qua UART: chọn đúng kiểu đích <code>u8</code>/<code>u16</code> để <b>tự kiểm tra phạm vi</b> (<code>"300".parse::&lt;u8&gt;()</code> → <code>PosOverflow</code>).</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">atoi và strtol</div>
+  <p><code>atoi("12a")</code> trả <b>12</b>, không báo gì; <code>atoi("abc")</code> = 0, không phân biệt được với <code>"0"</code>. <code>strtol(s, &amp;end, 10)</code> thì phải tự kiểm <code>end</code>, <code>errno == ERANGE</code>, chuỗi rỗng. Rust: <code>e.kind()</code> nói chính xác lỗi gì.</p>
+ </div>
+
+ <h2 id="ch15-10"><small>15.10 <i>· bài 99–100</i></small>Bài tập: đổi lỗi parse thành <code>io::Error</code></h2>
+ <p><b>Đề.</b> Đọc một số từ bàn phím (dạng chuỗi) rồi parse. Thành công → <code>Ok(số)</code>. Parse lỗi → <code>Err</code> kiểu <b><code>std::io::Error</code></b> với <code>ErrorKind::InvalidData</code>. Gợi ý: <code>io::stdin()</code> tạo handle (<code>Stdin</code>), <code>read_line(&amp;mut buffer)</code> <b>nối</b> dòng đọc được vào buffer. Ý chính: lỗi của <code>parse</code> là <code>ParseIntError</code>, nhưng hàm phải trả <code>io::Error</code>.</p>
+ <p class="cap">Transcript bài 100 chỉ có phần đầu (giảng viên thêm <code>use std::io;</code>, bỏ input viết cứng, tạo <code>let mut user_input = String::new();</code>). Phần sau viết theo yêu cầu của đề, giữ tên biến <code>user_input</code>.</p>
+ <p><b>Kiến thức dùng:</b> <code>io::stdin().read_line</code> · <code>trim</code> · <code>io::Error::new</code> (mục 15.8) · tách I/O khỏi logic để test (Chương 5).</p>
+ <div class="lcap">Listing 15-6 <span>exercises/s15_99_error_conversion/src/main.rs (bỏ module test)</span></div>
+<pre><code>use std::io;
+
+/// Logic thuần (test được): chuỗi → i32, lỗi parse được CHUYỂN thành io::Error
+fn parse_number(user_input: &amp;str) -&gt; io::Result&lt;i32&gt; {
+    user_input
+        .trim()                                   // bỏ "\r\n" của read_line
+        .parse::&lt;i32&gt;()
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+/// I/O: đọc 1 dòng từ stdin
+fn read_number() -&gt; io::Result&lt;i32&gt; {
+    let mut user_input = String::new();
+    io::stdin().read_line(&amp;mut user_input)?; // lỗi của read_line đã là io::Error → ? thẳng
+    parse_number(&amp;user_input)
+}
+
+fn main() {
+    println!("Enter a number:");
+    match read_number() {
+        Ok(n) =&gt; println!("Ok({n})"),
+        Err(e) =&gt; {
+            println!("Err: kind = {:?}", e.kind());
+            println!("     Display = \"{e}\"");
+            if let Some(inner) = e.get_ref() {
+                println!("     get_ref() → lỗi gốc: {inner:?}");
+            }
+        }
+    }
+}</code></pre>
+ <p>Vì sao không viết gọn <code>Ok(user_input.trim().parse::&lt;i32&gt;()?)</code>?</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: `?` couldn't convert the error to `std::io::Error`
+   the trait `From&lt;ParseIntError&gt;` is not implemented for `std::io::Error`
+  = note: the question mark operation (`?`) implicitly performs a conversion on the error value using the `From` trait</code></pre>
+ <p><code>?</code> chỉ tự đổi được khi có <code>impl From&lt;ParseIntError&gt; for io::Error</code>, mà std không có. Nên phải đổi <b>thủ công</b> bằng <code>map_err</code>. (Và vì sao ta cũng không tự viết impl đó được? Orphan rule, mục 15.12.)</p>
+<pre class="term"><code><span class="pr">$</span> echo "42" | cargo run -q -p s15_99_error_conversion
+Enter a number:
+Ok(42)
+<span class="pr">$</span> echo "abc" | cargo run -q -p s15_99_error_conversion
+Enter a number:
+Err: kind = InvalidData
+     Display = "invalid digit found in string"
+<span class="hl">     get_ref() → lỗi gốc: ParseIntError { kind: InvalidDigit }</span>
+<span class="pr">$</span> echo "" | cargo run -q -p s15_99_error_conversion
+Enter a number:
+Err: kind = InvalidData
+     Display = "cannot parse integer from empty string"
+     get_ref() → lỗi gốc: ParseIntError { kind: Empty }
+<span class="pr">$</span> cargo test -p s15_99_error_conversion
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <ul class="notes">
+  <li>Lỗi gốc <b>được giữ bên trong</b> <code>io::Error</code>: Display hiện đúng câu của <code>ParseIntError</code>, <code>get_ref()</code> lấy lại được (<code>into_inner()</code> để lấy hẳn ra).</li>
+  <li><code>io::Error::other(e)</code> cũng tạo được lỗi, nhưng kind là <code>Other</code>. Đề yêu cầu <code>InvalidData</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Đổi lỗi tại ranh giới module</div>
+  <p>Tầng parser trả lỗi parse, nhưng API của driver chỉ nên trả <b>một</b> kiểu lỗi của driver. Đi qua ranh giới thì <code>map_err</code> sang kiểu đó.</p>
+ </div>
+
+ <h2 id="ch15-11"><small>15.11 <i>· bài 101</i></small><code>map_err</code>: viết lại phiếu sự cố</h2>
+ <p><code>map_err(f)</code> chỉ đụng tới phần <code>Err</code>: <code>Ok(v)</code> đi thẳng qua (<code>f</code> không được gọi), <code>Err(e)</code> thành <code>Err(f(e))</code>. Ba cách, từ dài tới gọn:</p>
+ <div class="lcap">Listing 15-7 <span>trích từ projects/s15_101_map_err/src/main.rs</span></div>
+<pre><code>// Cách 0: match dài dòng
+match user_input.trim().parse::&lt;i32&gt;() {
+    Ok(n) =&gt; Ok(n),
+    Err(e) =&gt; Err(io::Error::new(io::ErrorKind::InvalidData, e)),
+}
+
+// Cách 1: map_err với HÀM có tên (giống truyền con trỏ hàm trong C)
+fn convert_err(e: ParseIntError) -&gt; io::Error {
+    println!("      (convert_err được gọi)");
+    io::Error::new(io::ErrorKind::InvalidData, e)
+}
+user_input.trim().parse::&lt;i32&gt;().map_err(convert_err)       // TÊN hàm, không có ()
+
+// Cách 2: closure, còn "bắt" được biến từ ngữ cảnh
+.map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("'{}': {e}", user_input.trim())))
+
+// map / map_err / and_then nối nhau
+fn parse_then_double(s: &amp;str) -&gt; Result&lt;i32, String&gt; {
+    s.parse::&lt;i32&gt;()
+        .map_err(|e| e.to_string())                                     // đổi lỗi
+        .and_then(|n| n.checked_mul(2).ok_or("overflow".to_string()))   // bước có thể lỗi
+        .map(|n| n + 1)                                                 // đổi giá trị Ok
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_101_map_err
+[0] match    "42" → Ok(42)
+[1] fn       "42":
+[1]   → Ok(42)
+[2] closure  "42" → Ok(42)
+[0] match    "abc" → Err("invalid digit found in string")
+[1] fn       "abc":
+<span class="hl">      (convert_err được gọi)</span>
+[1]   → Err("invalid digit found in string")
+[2] closure  "abc" → Err("'abc': invalid digit found in string")
+[3] parse_then_double("20") = Ok(41)
+[3] parse_then_double("x") = Err("invalid digit found in string")
+[3] parse_then_double("2000000000") = Err("overflow")
+[3] Some(3).map(|x| x * 10) = Some(30)
+[4] sensor_init(0x68) = Ok(113)
+[4] sensor_init(0x50) = Err(Bus(Nack))</code></pre>
+ <p class="cap">Với input <code>"42"</code>, <code>convert_err</code> không in gì: Ok đi thẳng qua.</p>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th>Áp lên</th><th>Hàm trả về</th><th>Dùng khi</th></tr>
+  <tr><td><code>map(f)</code></td><td><code>Ok(v)</code></td><td>giá trị mới</td><td>biến đổi giá trị thành công</td></tr>
+  <tr><td><code>map_err(f)</code></td><td><code>Err(e)</code></td><td>lỗi mới</td><td>đổi kiểu hay thông báo lỗi</td></tr>
+  <tr><td><code>and_then(f)</code></td><td><code>Ok(v)</code></td><td><b><code>Result</code></b></td><td>bước tiếp theo <b>cũng có thể lỗi</b> (dùng <code>map</code> sẽ ra <code>Result&lt;Result&lt;..&gt;&gt;</code>)</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">map_err với con trỏ hàm</div>
+<pre><code>typedef io_err_t (*conv_fn)(parse_err_t);
+result_t map_err(result_t r, conv_fn f) { if (is_err(r)) r.err = f(r.perr); return r; }</code></pre>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Biến thể enum dùng như một hàm</div>
+<pre><code>#[derive(Debug)]
+enum SensorError { Bus(BusError) }        // SensorError::Bus: fn(BusError) -&gt; SensorError
+
+fn sensor_init(addr: u8) -&gt; Result&lt;u8, SensorError&gt; {
+    i2c_write(addr).map_err(SensorError::Bus)?;   // map_err + ? trên 1 dòng
+    Ok(0x71)                                      // WHO_AM_I giả lập
+}</code></pre>
+  <p>Gói lỗi của HAL vào lỗi của driver mà không cần viết closure (dòng <code>[4]</code>).</p>
+ </div>
+
+ <h2 id="ch15-12"><small>15.12 <i>· bài 102</i></small><code>?</code> tự đổi kiểu lỗi nhờ <code>From</code></h2>
+ <p>Nhớ lại: <code>?</code> = <code>return Err(From::from(e))</code>. Vậy chỉ cần có <code>impl From&lt;LỗiNguồn&gt; for LỗiĐích</code>, <code>?</code> tự "phiên dịch" phiếu sự cố. Ví dụ bài giảng:</p>
+<pre><code>fn some_function() -&gt; Result&lt;(), NulError&gt; {
+    let _c = CString::new("a\0b")?;   // chuỗi C không được chứa byte 0 ở giữa
+    Ok(())
+}
+fn main() -&gt; Result&lt;(), io::Error&gt; {
+    some_function()?;                 // NulError → io::Error TỰ ĐỘNG
+    Ok(())
+}</code></pre>
+ <p>Compile được vì tài liệu <code>std::io::Error</code>, mục <i>Trait Implementations</i>, có <b><code>impl From&lt;NulError&gt; for Error</code></b>. Đảo ngược (<code>some_function</code> trả <code>io::Error</code>, <code>main</code> trả <code>NulError</code>) thì:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: `?` couldn't convert the error to `NulError`
+  = note: the question mark operation (`?`) implicitly performs a conversion on the error value using the `From` trait</code></pre>
+ <h3>Cách làm chuẩn: enum lỗi riêng + <code>From</code></h3>
+ <div class="lcap">Listing 15-8 <span>trích từ projects/s15_102_error_from/src/main.rs</span></div>
+<pre><code>#[derive(Debug)]
+enum ConfigError {
+    Io(io::Error),
+    Parse(ParseIntError),
+    OutOfRange(u32),
+}
+
+impl From&lt;io::Error&gt; for ConfigError {
+    fn from(e: io::Error) -&gt; Self { ConfigError::Io(e) }
+}
+impl From&lt;ParseIntError&gt; for ConfigError {
+    fn from(e: ParseIntError) -&gt; Self { ConfigError::Parse(e) }
+}
+impl fmt::Display for ConfigError {
+    fn fmt(&amp;self, f: &amp;mut fmt::Formatter&lt;'_&gt;) -&gt; fmt::Result {
+        match self {
+            ConfigError::Io(e) =&gt; write!(f, "I/O error: {e}"),
+            ConfigError::Parse(e) =&gt; write!(f, "bad number: {e}"),
+            ConfigError::OutOfRange(v) =&gt; write!(f, "baud {v} out of range"),
+        }
+    }
+}
+impl std::error::Error for ConfigError {}
+
+/// Đọc file, parse số: ? chuyển CẢ io::Error LẪN ParseIntError → ConfigError
+fn load_baud(path: &amp;std::path::Path) -&gt; Result&lt;u32, ConfigError&gt; {
+    let text = std::fs::read_to_string(path)?; // io::Error → ConfigError::Io
+    let baud: u32 = text.trim().parse()?; // ParseIntError → ConfigError::Parse
+    if !(1200..=921_600).contains(&amp;baud) {
+        return Err(ConfigError::OutOfRange(baud));
+    }
+    Ok(baud)
+}</code></pre>
+ <p>Theo dõi <code>load_baud</code> đọc file <code>bad.cfg</code> (nội dung <code>"fast"</code>):</p>
+</section>
+
+<div class="sim" id="ch15-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const slip=(x,y,w,a,b,c)=>rect(x,y,w,62,{stroke:c,sw:3,rx:4})+txt(x+12,y+24,a,{fs:12,c:'var(--mute)'})+txt(x+12,y+48,b,{fs:14,w:600,c:c});
+const tr=(on,lbl)=>rect(230,150,160,70,{fill:on?hlfill('var(--blue)'):'var(--tint)',stroke:on?'var(--blue)':'var(--rule)',sw:on?3:2,rx:10})+txt(310,178,'From::from',{a:'middle',fs:15,w:700,c:on?'var(--blue)':'var(--mute)'})+txt(310,202,lbl||'(phiên dịch phiếu)',{a:'middle',fs:12,c:'var(--mute)'});
+SIM.mount('ch15-sim3',{
+ title:'Mô phỏng 15-3 · ? + From: đổi mẫu phiếu sự cố',sub:'load_baud("bad.cfg"), file chứa "fast"',
+ W:620,H:290,
+ code:['fn load_baud(path: &Path) -> Result<u32, ConfigError> {','    let text = std::fs::read_to_string(path)?;','    let baud: u32 = text.trim().parse()?;','    if !(1200..=921_600).contains(&baud) {','        return Err(ConfigError::OutOfRange(baud));','    }','    Ok(baud)','}','impl From<ParseIntError> for ConfigError {','    fn from(e: ParseIntError) -> Self { ConfigError::Parse(e) }','}','impl From<io::Error> for ConfigError {','    fn from(e: io::Error) -> Self { ConfigError::Io(e) }','}'],
+ steps:[
+  {l:2,t:'Đọc file: Ok',x:'read_to_string trả Ok("fast\\n"). ? thấy Ok nên lấy chuỗi ra, gán vào text, chạy tiếp.',d:()=>slip(20,40,250,'read_to_string(path)','Ok("fast\\n")','var(--ok)')+txt(300,76,'→ text = "fast\\n"',{fs:14})+tr(0)},
+  {l:3,t:'Parse: Err',x:'"fast".parse::<u32>() thất bại: Err(ParseIntError { kind: InvalidDigit }). Kiểu lỗi này KHÔNG phải ConfigError mà hàm hứa trả về.',d:()=>slip(20,40,330,'text.trim().parse::<u32>()','Err(ParseIntError{InvalidDigit})','var(--red)')+tr(0)},
+  {l:[3,9,10],t:'? gọi From::from',x:'? = return Err(From::from(e)). Compiler tìm impl From<ParseIntError> for ConfigError, thấy ở dòng 9–10, và gói lỗi gốc vào biến thể ConfigError::Parse(e).',d:()=>slip(20,40,330,'lỗi gốc','ParseIntError{InvalidDigit}','var(--red)')+line(185,104,280,146,'var(--red)')+tr(1,'impl dòng 9–10')+line(310,220,390,240,'var(--blue)')+slip(390,220,220,'lỗi của hàm','ConfigError::Parse(..)','var(--blue)')},
+  {l:3,t:'Return sớm',x:'Hàm thoát ngay ở dòng 3. Dòng 4–7 (kiểm tra phạm vi, Ok) không chạy. Lỗi gốc vẫn nằm bên trong, không mất thông tin.',d:()=>slip(390,220,220,'load_baud trả về','Err(Parse(..))','var(--blue)')+txt(40,90,'dòng 4–7: bỏ qua',{fs:14,c:'var(--mute)'})+tr(0)},
+  {l:1,t:'main in bằng Display',x:'main match Err(e) rồi in {e}: impl Display của ConfigError viết "bad number: " + Display của ParseIntError.',out:'[2] bad.cfg: Err → bad number: invalid digit found in string',d:()=>slip(20,40,560,'println!("[2] {name}: Err → {e}")','bad number: invalid digit found in string','var(--blue)')+tr(0)},
+  {l:[2,12,13],t:'File không tồn tại: nhánh From khác',x:'missing.cfg: read_to_string trả Err(io::Error NotFound). Lần này ? dùng impl From<io::Error> (dòng 12–13) → ConfigError::Io. Một hàm, hai nguồn lỗi, không một dòng map_err nào. Output đủ 4 file thật ở dưới.',out:'[2] good.cfg: Ok(115200)\n[2] bad.cfg: Err → bad number: invalid digit found in string\n[2] high.cfg: Err → baud 5000000 out of range\n[2] missing.cfg: Err → I/O error: The system cannot find the file specified. (os error 2)',d:()=>slip(20,40,330,'read_to_string(missing.cfg)','Err(io::Error NotFound)','var(--red)')+line(185,104,280,146,'var(--red)')+tr(1,'impl dòng 12–13')+line(310,220,390,240,'var(--blue)')+slip(390,220,220,'lỗi của hàm','ConfigError::Io(..)','var(--blue)')}
+ ]
+});
+}</script>
+
+<section class="body">
+ <h3>Orphan rule: vì sao bài 100 phải dùng <code>map_err</code></h3>
+ <p>Thử tự viết <code>impl From&lt;ParseIntError&gt; for io::Error</code>:</p>
+<pre class="err"><code><span class="e">error[E0117]</span>: only traits defined in the current crate can be implemented for types defined outside of the crate
+  = note: impl doesn't have any local type before any uncovered type parameters</code></pre>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 220" role="img" aria-label="Các tầng lỗi I2cError sang SensorError sang AppError nối bằng From; impl From ParseIntError cho io Error bị gạch vì orphan rule">
+   <text x="20" y="22" class="lab" font-size="13">ĐƯỢC PHÉP: đích là kiểu của crate mình</text>
+   <g font-size="14" text-anchor="middle">
+    <rect x="20" y="36" width="150" height="46" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="95" y="64">I2cError (HAL)</text>
+    <rect x="245" y="36" width="150" height="46" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="320" y="64">SensorError</text>
+    <rect x="470" y="36" width="150" height="46" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="545" y="64">AppError</text>
+   </g>
+   <path d="M170 59 H238" stroke="var(--blue)" stroke-width="3"/><path d="M232 52 244 59 232 66Z" fill="var(--blue)"/><text x="207" y="100" font-size="12" text-anchor="middle" style="fill:var(--blue)">impl From</text>
+   <path d="M395 59 H463" stroke="var(--blue)" stroke-width="3"/><path d="M457 52 469 59 457 66Z" fill="var(--blue)"/><text x="432" y="100" font-size="12" text-anchor="middle" style="fill:var(--blue)">impl From</text>
+   <text x="20" y="134" class="lab" font-size="13">BỊ CẤM (E0117): trait + cả hai kiểu đều của std</text>
+   <g font-size="14" text-anchor="middle">
+    <rect x="20" y="148" width="150" height="46" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/><text x="95" y="176">ParseIntError</text>
+    <rect x="245" y="148" width="150" height="46" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/><text x="320" y="176">io::Error</text>
+   </g>
+   <path d="M170 171 H238" stroke="var(--red)" stroke-width="3" stroke-dasharray="6 5"/><path d="M190 158 L218 184 M218 158 L190 184" stroke="var(--red)" stroke-width="4"/>
+   <text x="420" y="166" font-size="13">→ dùng map_err tại chỗ gọi</text>
+   <text x="420" y="186" font-size="13">→ hoặc đặt đích là enum của bạn</text>
+  </svg></div>
+  <figcaption><b>Hình 15-4.</b> Orphan rule: chỉ được <code>impl Trait for Type</code> nếu <b>trait hoặc kiểu</b> là của crate mình. <code>From</code>, <code>ParseIntError</code>, <code>io::Error</code> đều thuộc std, nên bị cấm.</figcaption>
+ </figure>
+ <h3><code>Box&lt;dyn Error&gt;</code>: thùng chứa mọi loại phiếu</h3>
+<pre><code>fn any_error(s: &amp;str) -&gt; Result&lt;i32, Box&lt;dyn std::error::Error&gt;&gt; {
+    let _c = CString::new(s)?;   // NulError → Box&lt;dyn Error&gt;
+    let n: i32 = s.parse()?;     // ParseIntError → Box&lt;dyn Error&gt;
+    Ok(n)
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_102_error_from
+[2] good.cfg: Ok(115200)
+[2] bad.cfg: Err → bad number: invalid digit found in string
+[2] high.cfg: Err → baud 5000000 out of range
+[2] missing.cfg: Err → I/O error: The system cannot find the file specified. (os error 2)
+[3] any_error("7") = Ok(7)
+[3] any_error("x") = Err("invalid digit found in string")
+[3] any_error("1\0") = Err("nul byte found in provided data at position: 1")
+[4] sensor_init(true)  = Ok(())
+[4] sensor_init(false) = Err(Bus(Nack))
+[1] NulError → io::Error: kind = InvalidInput, "data provided contains a nul byte"
+<span class="hl">Error: Error { kind: InvalidInput, message: "data provided contains a nul byte" }</span>
+(exit code = 1)</code></pre>
+ <p>Mọi kiểu implement <code>Error</code> đều tự <code>From</code> vào <code>Box&lt;dyn Error&gt;</code>. Tiện cho <code>main</code> và prototype, nhưng người gọi <b>không <code>match</code> theo từng loại lỗi được</b>. Hệ sinh thái có hai crate phổ biến (chỉ giới thiệu, không thêm dependency): <b><code>thiserror</code></b> tự sinh <code>Display</code> và <code>From</code> cho enum lỗi; <b><code>anyhow</code></b> là một kiểu <code>Box&lt;dyn Error&gt;</code> tiện lợi.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Driver nhiều tầng: mỗi tầng một enum, nối bằng From</div>
+<pre><code>impl From&lt;I2cError&gt; for SensorError {
+    fn from(e: I2cError) -&gt; Self { SensorError::Bus(e) }
+}
+fn sensor_init(ok: bool) -&gt; Result&lt;(), SensorError&gt; {
+    i2c_write(ok)?;      // không cần .map_err(SensorError::Bus) nữa
+    Ok(())
+}</code></pre>
+  <p>Bus → sensor → app: code chính chỉ còn <code>?</code>, và mỗi tầng vẫn giữ được chi tiết lỗi của tầng dưới.</p>
+ </div>
+
+ <h2 id="ch15-13"><small>15.13 <i>· bài 103–104</i></small>Exercise-diy-12: Kho hàng bỏ <code>panic!</code></h2>
+ <p class="cap">Số bài 103 là đánh tạm (khóa không ghi rõ). Bài 104 thiếu transcript, nên không có ghi chú riêng.</p>
+ <p><b>Đề bài.</b> Có sẵn một phần code ứng dụng <b>quản lý kho hàng</b> dùng <code>panic!()</code> để báo lỗi. Yêu cầu: thay <b>mọi</b> <code>panic!</code> bằng <code>Result</code> và kiểu lỗi riêng <code>InventoryError</code>; <b>mọi method</b> của <code>Inventory</code> trả <code>Result</code> với thông báo có ý nghĩa; lỗi được xử lý nhẹ nhàng (chương trình không chết). Các bước: <code>cargo new inventory</code>, chép <code>inventory.rs</code> vào <code>main.rs</code>.</p>
+ <p class="cap">File đề <code>inventory.rs</code> đính kèm trên Udemy, không có trong repo khóa học; bản panic trong crate được dựng lại theo đúng cấu trúc và các trường hợp lỗi của lời giải.</p>
+ <p><b>Kiến thức dùng:</b> <code>Result</code>, enum có dữ liệu làm kiểu lỗi · <code>ok_or</code>/<code>ok_or_else</code> · <code>?</code> · <code>impl Display</code> + <code>impl std::error::Error</code> · <code>HashMap</code> (<code>get_mut</code>, <code>remove</code>, <code>values</code>) · unit test, <code>#[should_panic]</code>.</p>
+ <h3>Trước: một id gõ nhầm là chết cả chương trình</h3>
+<pre><code>pub fn delete_item(&amp;mut self, id: u32) {
+    if self.items.remove(&amp;id).is_none() {
+        panic!("Item with id {id} not found");       // dừng cả chương trình
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_103_diy12_inventory -- panic
+[panic] added Laptop
+
+thread 'main' (9760) panicked at exercises\s15_103_diy12_inventory\src\main.rs:57:17:
+Item with id 42 not found
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+(exit code = 101)</code></pre>
+ <p>Người dùng gõ nhầm id, và toàn bộ dữ liệu trong bộ nhớ đi theo chương trình.</p>
+ <h3>Sau: mỗi chỗ panic thành một biến thể lỗi</h3>
+ <div class="lcap">Listing 15-9 <span>trích từ exercises/s15_103_diy12_inventory/src/main.rs (bỏ bản panic, main và test)</span></div>
+<pre><code>use std::collections::HashMap;
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq)]
+struct Item { id: u32, name: String, quantity: u32, price: f64 }
+
+/// Mỗi variant tương ứng một chỗ panic! cũ, mang theo dữ liệu để báo lỗi rõ ràng
+#[derive(Debug, PartialEq)]
+enum InventoryError {
+    ItemNotFound(u32),        // không có id này
+    ItemNameNotFound(String), // không có tên này
+    DuplicateItem(String),    // tên đã tồn tại
+    InvalidPrice(f64),        // giá âm / NaN (bổ sung)
+    InsufficientStock { id: u32, requested: u32, available: u32 },   // (bổ sung)
+}
+
+/// Display: thông báo cho NGƯỜI DÙNG đọc ({} thay vì {:?})
+impl fmt::Display for InventoryError {
+    fn fmt(&amp;self, f: &amp;mut fmt::Formatter&lt;'_&gt;) -&gt; fmt::Result {
+        match self {
+            InventoryError::ItemNotFound(id) =&gt; write!(f, "item with id {id} not found"),
+            InventoryError::ItemNameNotFound(name) =&gt; write!(f, "item '{name}' not found"),
+            InventoryError::DuplicateItem(name) =&gt; write!(f, "item '{name}' already exists"),
+            InventoryError::InvalidPrice(p) =&gt; write!(f, "invalid price {p} (must be &gt;= 0)"),
+            InventoryError::InsufficientStock { id, requested, available } =&gt; write!(
+                f,
+                "not enough stock for item {id}: requested {requested}, available {available}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for InventoryError {}
+
+struct Inventory { items: HashMap&lt;u32, Item&gt;, next_item_id: u32 }
+
+impl Inventory {
+    fn new() -&gt; Self { Inventory { items: HashMap::new(), next_item_id: 1 } }
+
+    /// Thêm hàng → trả về id mới
+    fn add_item(&amp;mut self, name: &amp;str, quantity: u32, price: f64) -&gt; Result&lt;u32, InventoryError&gt; {
+        if self.items.values().any(|item| item.name == name) {
+            return Err(InventoryError::DuplicateItem(name.to_string()));
+        }
+        if price.is_nan() || price &lt; 0.0 {
+            return Err(InventoryError::InvalidPrice(price));
+        }
+        let id = self.next_item_id;
+        self.next_item_id += 1;
+        self.items.insert(id, Item { id, name: name.to_string(), quantity, price });
+        Ok(id)
+    }
+
+    fn update_item(&amp;mut self, id: u32, name: Option&lt;&amp;str&gt;, quantity: Option&lt;u32&gt;,
+                   price: Option&lt;f64&gt;) -&gt; Result&lt;(), InventoryError&gt; {
+        if let Some(p) = price
+            &amp;&amp; (p.is_nan() || p &lt; 0.0)
+        {
+            return Err(InventoryError::InvalidPrice(p));
+        }
+        let item = self.items.get_mut(&amp;id).ok_or(InventoryError::ItemNotFound(id))?;
+        if let Some(name) = name { item.name = name.to_string(); }
+        if let Some(quantity) = quantity { item.quantity = quantity; }
+        if let Some(price) = price { item.price = price; }
+        Ok(())
+    }
+
+    /// Xóa → trả về món đã xóa
+    fn delete_item(&amp;mut self, id: u32) -&gt; Result&lt;Item, InventoryError&gt; {
+        self.items.remove(&amp;id).ok_or(InventoryError::ItemNotFound(id))
+    }
+
+    /// Bán hàng: trừ tồn kho (bổ sung)
+    fn sell(&amp;mut self, id: u32, qty: u32) -&gt; Result&lt;u32, InventoryError&gt; {
+        let item = self.items.get_mut(&amp;id).ok_or(InventoryError::ItemNotFound(id))?;
+        if qty &gt; item.quantity {
+            return Err(InventoryError::InsufficientStock { id, requested: qty, available: item.quantity });
+        }
+        item.quantity -= qty;
+        Ok(item.quantity) // còn lại bao nhiêu
+    }
+
+    /// Liệt kê (sắp theo id để output ổn định — HashMap không có thứ tự)
+    fn list_items(&amp;self) -&gt; Result&lt;Vec&lt;&amp;Item&gt;, InventoryError&gt; {
+        let mut v: Vec&lt;&amp;Item&gt; = self.items.values().collect();
+        v.sort_by_key(|item| item.id);
+        Ok(v)
+    }
+
+    fn find_item(&amp;self, name: &amp;str) -&gt; Result&lt;&amp;Item, InventoryError&gt; {
+        self.items.values().find(|item| item.name == name)
+            .ok_or_else(|| InventoryError::ItemNameNotFound(name.to_string()))
+    }
+}
+
+/// Toàn bộ luồng chính — lỗi đầu tiên sẽ được ? trả về cho main
+fn run(inventory: &amp;mut Inventory) -&gt; Result&lt;(), InventoryError&gt; {
+    let laptop = inventory.add_item("Laptop", 10, 999.99)?;
+    let phone = inventory.add_item("Smartphone", 20, 499.99)?;
+    println!("[run] added Laptop (id {laptop}), Smartphone (id {phone})");
+    inventory.update_item(laptop, Some("Gaming Laptop"), None, Some(1299.99))?;
+    let left = inventory.sell(laptop, 3)?;
+    println!("[run] sold 3 Gaming Laptop → {left} left");
+    for item in inventory.list_items()? {
+        println!("[run] {item:?}");
+    }
+    inventory.sell(phone, 50)?; // lỗi ở đây → ? trả Err về ngay
+    println!("[run] (dòng này không bao giờ được in)");
+    Ok(())
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th>Trước</th><th>Sau</th></tr>
+  <tr><td><code>add_item</code></td><td><code>()</code> + panic khi trùng</td><td><code>Result&lt;u32, _&gt;</code>: trả <b>id mới</b></td></tr>
+  <tr><td><code>update_item</code></td><td>panic khi không có id</td><td><code>Result&lt;(), _&gt;</code></td></tr>
+  <tr><td><code>delete_item</code></td><td>panic khi không có id</td><td><code>Result&lt;Item, _&gt;</code>: trả <b>món đã xóa</b></td></tr>
+  <tr><td><code>find_item</code></td><td>panic khi không có tên</td><td><code>Result&lt;&amp;Item, _&gt;</code></td></tr>
+  <tr><td><code>list_items</code></td><td><code>Vec&lt;&amp;Item&gt;</code></td><td><code>Result&lt;Vec&lt;&amp;Item&gt;, _&gt;</code> (đề yêu cầu <i>mọi</i> method)</td></tr>
+  <tr><td><code>sell</code> (bổ sung)</td><td>(không có)</td><td><code>Result&lt;u32, _&gt;</code>: trả <b>số còn lại</b></td></tr>
+ </table></div>
+ <ul class="notes">
+  <li>Ba kỹ thuật chính: ① <code>.ok_or(..)</code> đổi <code>Option</code> thành lỗi cụ thể; ② <code>?</code> trả lỗi sớm; ③ <code>return Err(..)</code> khi kiểm tra điều kiện.</li>
+  <li><code>find_item</code> dùng <code>ok_or_else</code>: tạo <code>String</code> tốn một lần cấp phát heap, chỉ làm khi thật sự lỗi.</li>
+  <li><code>update_item</code> dùng <b>let chain</b> (<code>if let Some(p) = price &amp;&amp; (...)</code>), viết được từ edition 2024.</li>
+  <li>So với lời giải của khóa (<code>ItemNotFound</code> không có dữ liệu, <code>DuplicateItem(Item)</code>): ở đây mọi lỗi mang thông tin để báo "<b>id 42</b> not found".</li>
+ </ul>
+ <p><code>main</code> xử lý hai kiểu: <code>match</code>/<code>if let</code> từng thao tác, và gom vào <code>run()</code> rồi <code>if let Err(e) = run(&amp;mut inventory) { … }</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s15_103_diy12_inventory
+[1] Item added! (id 1)
+[1] Error: item 'Laptop' already exists
+[1] Error: invalid price -1 (must be &gt;= 0)  (Debug: InvalidPrice(-1.0))
+[1] Error: item with id 42 not found
+[1] Error: item 'Business Laptop' not found
+[1] Deleted: Item { id: 1, name: "Laptop", quantity: 10, price: 999.99 }
+[run] added Laptop (id 1), Smartphone (id 2)
+[run] sold 3 Gaming Laptop → 7 left
+[run] Item { id: 1, name: "Gaming Laptop", quantity: 7, price: 1299.99 }
+[run] Item { id: 2, name: "Smartphone", quantity: 20, price: 499.99 }
+<span class="hl">[2] run() failed: not enough stock for item 2: requested 50, available 20</span>
+[2] chương trình vẫn chạy tiếp, dữ liệu còn nguyên:
+[2]   Item { id: 1, name: "Gaming Laptop", quantity: 7, price: 1299.99 }
+[2]   Item { id: 2, name: "Smartphone", quantity: 20, price: 499.99 }
+<span class="pr">$</span> cargo test -p s15_103_diy12_inventory
+running 9 tests
+...
+test tests::sell_too_many_is_error_and_stock_unchanged ... ok
+test tests::old_panic_version_panics - should panic ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <p>Mỗi biến thể lỗi có ít nhất một test. <code>sell_too_many_is_error_and_stock_unchanged</code> còn kiểm: khi lỗi thì tồn kho <b>không bị sửa dở dang</b> (vẫn là 10). Test cuối dùng <code>#[should_panic(expected = "Item with id 42 not found")]</code> để chứng minh bản cũ thật sự panic.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Kho hàng kiểu C</div>
+<pre><code>typedef enum { INV_OK = 0, INV_NOT_FOUND = -1, INV_DUPLICATE = -2, INV_NO_STOCK = -3 } inv_err_t;
+inv_err_t inventory_sell(inventory_t *inv, uint32_t id, uint32_t qty, uint32_t *left_out);
+
+inventory_sell(&amp;inv, 2, 50, &amp;left);     /* bỏ qua mã lỗi → compile im lặng */
+printf("%u left\n", left);              /* left là rác vì hàm đã lỗi */</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C (mã trả về)</th><th>Rust</th></tr>
+   <tr><td>Thông tin lỗi</td><td>một số âm, chi tiết bị mất</td><td><code>InsufficientStock { id, requested, available }</code></td></tr>
+   <tr><td>Quên kiểm tra</td><td>im lặng</td><td>cảnh báo <code>unused Result</code></td></tr>
+   <tr><td>Kết quả khi lỗi</td><td>con trỏ out chứa rác</td><td>không có <code>Ok(v)</code> thì không lấy được <code>v</code></td></tr>
+   <tr><td>Lan truyền</td><td><code>if (err) return err;</code> lặp lại</td><td><code>?</code></td></tr>
+   <tr><td>Thông báo</td><td>tự viết bảng <code>strerror</code></td><td><code>impl Display</code></td></tr>
+  </table></div>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Firmware không được chết vì input sai</div>
+  <p>Lệnh gõ nhầm qua UART, gói BLE hỏng, id không tồn tại: <b>lỗi từ bên ngoài</b> → trả <code>Result</code> và báo lại (gửi <code>ERR: item with id 42 not found\r\n</code>, bật LED lỗi). Chỉ <b>lỗi lập trình</b> (bất biến bị vi phạm) mới <code>panic!</code>. Enum lỗi có dữ liệu ánh xạ tự nhiên sang mã lỗi trong giao thức, mỗi biến thể một byte trong frame trả lời.</p>
+ </div>
+
+ <h2 id="ch15-14"><small>15.14</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 15-1: Chia an toàn</div>
+  <p style="margin:6px 0 0">Viết <code>fn safe_div(a: i32, b: i32) -&gt; Result&lt;i32, String&gt;</code>, trả lỗi khi chia cho 0.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn safe_div(a: i32, b: i32) -&gt; Result&lt;i32, String&gt; {
+    if b == 0 { Err("division by zero".to_string()) } else { Ok(a / b) }
+}</code></pre>
+<pre class="term"><code>[T1] safe_div(10, 3) = Ok(3)
+[T1] safe_div(1, 0)  = Err("division by zero")</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 15-2: Cộng hai số dạng chuỗi bằng <code>?</code></div>
+  <p style="margin:6px 0 0">Viết <code>fn sum_strs(a: &amp;str, b: &amp;str) -&gt; Result&lt;i32, ParseIntError&gt;</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn sum_strs(a: &amp;str, b: &amp;str) -&gt; Result&lt;i32, ParseIntError&gt; {
+    Ok(a.parse::&lt;i32&gt;()? + b.parse::&lt;i32&gt;()?)
+}</code></pre>
+<pre class="term"><code>[T2] sum_strs("2", "40") = Ok(42)
+[T2] sum_strs("2", "x")  = Err(ParseIntError { kind: InvalidDigit })</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 15-3: Tìm user, gắn lý do lỗi</div>
+  <p style="margin:6px 0 0">Có <code>fn find_user(id: u32) -&gt; Option&lt;&amp;'static str&gt;</code> (id 1 → <code>"admin"</code>). Viết <code>fn user_name(id: u32) -&gt; Result&lt;&amp;'static str, String&gt;</code> với lỗi <code>"user {id} not found"</code>, chỉ <code>format!</code> khi thật sự lỗi.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn user_name(id: u32) -&gt; Result&lt;&amp;'static str, String&gt; {
+    let n = find_user(id).ok_or_else(|| format!("user {id} not found"))?;
+    Ok(n)
+}</code></pre>
+<pre class="term"><code>[T3] user_name(1) = Ok("admin")
+[T3] user_name(7) = Err("user 7 not found")</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 15-4: Gói lỗi bằng biến thể enum</div>
+  <p style="margin:6px 0 0">Cho <code>#[derive(Debug)] enum AppError { BadInput(ParseIntError) }</code>. Viết <code>fn parse_port(s: &amp;str) -&gt; Result&lt;u16, AppError&gt;</code> bằng <code>map_err</code>, không dùng closure.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn parse_port(s: &amp;str) -&gt; Result&lt;u16, AppError&gt; {
+    s.parse::&lt;u16&gt;().map_err(AppError::BadInput)
+}</code></pre>
+<pre class="term"><code>[T4] parse_port("8080")  = Ok(8080)
+[T4] parse_port("99999") = Err(BadInput(ParseIntError { kind: PosOverflow }))</code></pre>
+  <p style="margin:6px 0 0">rustc cảnh báo <code>field `0` is never read</code> vì dữ liệu trong biến thể chỉ được đọc qua <code>Debug</code>; trong code thật bạn sẽ in nó bằng <code>Display</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 15-5: Lấy phần tử thứ 10, không panic</div>
+  <p style="margin:6px 0 0"><code>let v = [1, 2, 3];</code>. Lấy phần tử ở index 10, không có thì trả 0.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>println!("[T5] v.get(10).copied().unwrap_or(0) = {}", v.get(10).copied().unwrap_or(0));
+println!("[T5] v.get(1).copied().unwrap_or(0)  = {}", v.get(1).copied().unwrap_or(0));</code></pre>
+<pre class="term"><code>[T5] v.get(10).copied().unwrap_or(0) = 0
+[T5] v.get(1).copied().unwrap_or(0)  = 2</code></pre>
+  <p style="margin:6px 0 0"><code>get</code> trả <code>Option&lt;&amp;i32&gt;</code>; <code>copied()</code> đổi thành <code>Option&lt;i32&gt;</code> để <code>unwrap_or(0)</code> khớp kiểu.</p>
+ </div>
+
+ <h2 id="ch15-15"><small>15.15</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Đọc file cấu hình <b>tùy chọn</b> (không có thì dùng mặc định): <span class="o">A. Result · B. panic!</span></li>
+  <li>Gọi hàm trả <code>Result</code> rồi bỏ qua kết quả? <span class="o">A. Lỗi compile · B. Cảnh báo unused Result · C. Không sao</span></li>
+  <li><code>let x = f()?;</code> khi <code>f()</code> trả <code>Err(e)</code>? <span class="o">A. Panic · B. Hàm hiện tại return Err ngay</span></li>
+  <li><code>main</code> trả <code>Err(E::A)</code> thì sao? <span class="o">A. Im lặng, exit 0 · B. In <code>Error: A</code> (Debug) ra stderr, exit 1</span></li>
+  <li><code>Some(1).ok_or(expensive())</code>: <code>expensive()</code> có chạy? <span class="o">A. Có · B. Không</span></li>
+  <li><code>Err::&lt;i32, &amp;str&gt;("x").expect("msg")</code> panic với thông báo gì? <span class="o">A. <code>msg</code> · B. <code>msg: "x"</code></span></li>
+  <li>Kiểm tra "file không tồn tại" portable? <span class="o">A. So câu Display · B. <code>e.kind() == ErrorKind::NotFound</code></span></li>
+  <li>Vì sao match <code>IntErrorKind</code> bắt buộc có <code>_</code>? <span class="o">A. Bug compiler · B. <code>#[non_exhaustive]</code></span></li>
+  <li>Viết được <code>impl From&lt;ParseIntError&gt; for io::Error</code> trong crate của bạn? <span class="o">A. Được · B. Không, E0117 (orphan rule)</span></li>
+  <li>Panic với cấu hình mặc định trên PC: biến đang sống có được drop? <span class="o">A. Có (unwind) · B. Không</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>A</b></td><td>phục hồi được: dùng mặc định</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td><code>Result</code> là <code>#[must_use]</code></td></tr>
+  <tr><td>3</td><td><b>B</b></td><td><code>?</code> = return sớm với <code>Err(From::from(e))</code></td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>đã chạy: <code>Error: EmptyString</code>, exit code 1</td></tr>
+  <tr><td>5</td><td><b>A</b></td><td>eager; dùng <code>ok_or_else</code></td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Result kèm Debug của lỗi sau dấu <code>:</code></td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>câu chữ phụ thuộc hệ điều hành</td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>std có thể thêm biến thể sau này</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>trait lẫn hai kiểu đều thuộc std → dùng <code>map_err</code> hoặc enum của mình</td></tr>
+  <tr><td>10</td><td><b>A</b></td><td>output thật: drop level2 → level1 → main, exit 101</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Lỗi <b>phục hồi được</b> → <code>Result&lt;T, E&gt;</code> (<code>#[must_use]</code>). Lỗi <b>lập trình</b>, chạy tiếp nguy hiểm → <code>panic!</code>.</li>
+   <li>Enum lỗi riêng + <code>impl Display</code> (+ <code>impl std::error::Error</code>); <code>derive(Debug, PartialEq)</code> để test.</li>
+   <li><code>?</code>: <code>Ok</code>/<code>Some</code> lấy giá trị, <code>Err</code>/<code>None</code> return sớm. Hàm phải trả <code>Result</code>/<code>Option</code>; <code>main() -&gt; Result&lt;(), E&gt;</code> in <code>Error: …</code>, exit 1.</li>
+   <li><code>ok_or(e)</code> / <code>ok_or_else(|| e)</code>: Option → Result. <code>.ok()</code>: ngược lại.</li>
+   <li><code>unwrap</code>/<code>expect</code> panic khi lỗi; <code>unwrap_or</code>, <code>unwrap_or_else</code>, <code>unwrap_or_default</code> thì không; <code>unwrap_err</code> cho test.</li>
+   <li><code>io::Error</code>: dựa vào <code>kind()</code>. <code>IntErrorKind</code> là <code>#[non_exhaustive]</code> → cần <code>_</code>. Parse không tự trim.</li>
+   <li>Đổi kiểu lỗi: <code>map_err</code> thủ công, hoặc <code>impl From</code> để <code>?</code> tự đổi. Không impl được giữa hai kiểu ngoài crate (orphan rule).</li>
+   <li>Embedded: input sai từ bên ngoài <b>không được panic</b> (panic trên MCU ≈ reset, mất trạng thái). Mỗi tầng driver một enum lỗi, nối bằng <code>From</code>.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 15</span><span>Tiếp theo: Generics · Udemy bài 105</span></div>
+</div></div>
+</section>

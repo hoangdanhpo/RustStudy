@@ -1,0 +1,20 @@
+{"errors":[
+ {"code":"E0382","msg":"borrow of moved value","hint":"Dùng biến sau khi nó đã move (gán, truyền vào hàm, vòng for theo giá trị, &mut bị chuyển). Mượn bằng & / &mut, hoặc .clone() nếu cần bản riêng.","where":"ch09-2"},
+ {"code":"E0508","msg":"cannot move out of type `[T; N]`, a non-copy array","hint":"Index mảng chứa kiểu không Copy (String…) để lấy ra. Mượn &arr[i] hoặc arr[i].clone().","where":"ch09-6"},
+ {"code":"E0204","msg":"the trait `Copy` cannot be implemented for this type","hint":"derive(Copy) cho struct có field không Copy (String, Vec…). Bỏ Copy, chỉ giữ Clone, hoặc truyền bằng tham chiếu.","where":"ch09-3"},
+ {"code":"E0277","msg":"can't compare `{integer}` with `&{integer}`","hint":"So sánh hai tham chiếu khác số cấp (&i32 với &&i32). Thêm * cho vế sâu hơn để cùng cấp.","where":"ch09-11"}
+],
+"terms":[
+ {"en":"ownership","vi":"quyền sở hữu","note":"mỗi giá trị có đúng một chủ; chủ hết scope thì giá trị bị drop","where":"ch09-1"},
+ {"en":"owner","vi":"chủ sở hữu","note":"biến đang giữ quyền sở hữu một giá trị","where":"ch09-1"},
+ {"en":"scope","vi":"phạm vi","note":"vùng { } mà biến còn sống","where":"ch09-1"},
+ {"en":"drop","vi":"giải phóng tự động","note":"compiler tự chèn khi owner ra khỏi scope, thứ tự ngược lúc tạo","where":"ch09-1"},
+ {"en":"move","vi":"chuyển quyền sở hữu","note":"chỉ chép phần đầu trên stack; chủ cũ bị vô hiệu","where":"ch09-2"},
+ {"en":"Copy","vi":"sao chép ngầm","note":"trait cho kiểu chép từng bit an toàn; cả hai biến đều dùng được","where":"ch09-3"},
+ {"en":"clone","vi":"nhân bản","note":"deep copy tường minh bằng .clone(), có cấp phát heap mới","where":"ch09-3"},
+ {"en":"deep copy","vi":"chép sâu","note":"chép cả dữ liệu trên heap, không chỉ con trỏ","where":"ch09-3"},
+ {"en":"double free","vi":"giải phóng hai lần","note":"lỗi UB trong C; Rust chặn bằng luật một owner","where":"ch09-1"},
+ {"en":"use-after-free","vi":"dùng sau khi giải phóng","note":"Rust biến thành lỗi compile E0382","where":"ch09-2"},
+ {"en":"call by value","vi":"truyền theo giá trị","note":"hàm nhận bản copy, hoặc nhận quyền sở hữu nếu kiểu không Copy","where":"ch09-9"},
+ {"en":"call by reference","vi":"truyền theo tham chiếu","note":"hàm mượn & hoặc &mut, không lấy quyền sở hữu","where":"ch09-9"}
+]}

@@ -1,0 +1,1036 @@
+<section class="chapter" id="ch08" data-title="Chuỗi: String và &amp;str">
+<div class="band"><div class="page">
+<div class="head"><span>Phần II · Mượn, sở hữu và điều khiển luồng</span><span>Udemy bài 39–47</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 8</div>
+  <h1>Chuỗi: biển khắc đá và cuốn sổ tay</h1>
+  <p class="orig">Strings · UTF-8 · String slice · Concatenation · Indexing · Exercise-diy-7</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Hai loại chuỗi: <code>&amp;str</code> nằm sẵn trong flash và <code>String</code> sống trên heap</li>
+    <li>Mổ xẻ <code>String</code>: ba ô <code>ptr</code>, <code>len</code>, <code>cap</code> và chuyện "hết trang thì đổi sổ"</li>
+    <li>UTF-8: vì sao <code>"∞".len()</code> là 3 và vì sao Rust cấm <code>s[0]</code></li>
+    <li>Cắt chuỗi, chuyển qua lại <code>String</code> ↔ <code>&amp;str</code>, nối chuỗi bằng <code>+</code> và <code>format!</code></li>
+    <li>Làm trọn một bài TDD: chương trình kiểm tra mật khẩu</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Bên trái là biển khắc đá Hello trong flash, ở giữa là phiếu mượn sổ trên stack ghi ptr, len, cap, bên phải là cuốn sổ trên heap có 8 ô, 5 ô đã viết hello">
+   <text x="14" y="24" font-size="13" class="lab">FLASH (.rodata)</text>
+   <text x="170" y="24" font-size="13" class="lab">STACK</text>
+   <text x="300" y="24" font-size="13" class="lab">HEAP</text>
+   <rect x="14" y="70" width="130" height="90" rx="10" fill="var(--tint)" stroke="var(--mute)" stroke-width="3"/>
+   <rect x="22" y="78" width="114" height="74" rx="6" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="4 3"/>
+   <text x="79" y="123" font-size="22" font-weight="700" text-anchor="middle" style="fill:var(--mute)">"Hello"</text>
+   <text x="79" y="186" font-size="13" text-anchor="middle" style="fill:var(--mute)">&amp;str · khắc sẵn</text>
+   <text x="79" y="204" font-size="13" text-anchor="middle" style="fill:var(--mute)">không sửa được</text>
+   <g transform="translate(160 96) rotate(-3)"><rect width="122" height="108" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="12" y="22" font-size="12" style="fill:var(--mute)">phiếu · String</text><text x="12" y="48" font-size="15" font-weight="700" style="fill:var(--acc)">ptr ─►</text><text x="12" y="72" font-size="15">len = 5</text><text x="12" y="96" font-size="15">cap = 8</text></g>
+   <rect x="300" y="40" width="148" height="236" fill="var(--tint)"/>
+   <rect x="316" y="62" width="116" height="196" rx="4" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <path d="M326 62v196" stroke="var(--blue)" stroke-width="2"/>
+   <g font-size="15" font-weight="700">
+    <text x="346" y="88">h</text><text x="346" y="111">e</text><text x="346" y="134">l</text><text x="346" y="157">l</text><text x="346" y="180">o</text>
+   </g>
+   <g stroke="var(--rule)" stroke-width="1.5"><path d="M336 94h86M336 117h86M336 140h86M336 163h86M336 186h86M336 209h86M336 232h86"/></g>
+   <text x="344" y="226" font-size="12" style="fill:var(--mute)">còn trống</text>
+   <path d="M232 144 C270 144 290 84 336 84" fill="none" stroke="var(--acc)" stroke-width="3"/>
+   <path d="M324 77 336 84 324 91Z" fill="var(--acc)"/>
+  </svg>
+  <figcaption><b>Hình 8-1.</b> Literal là biển khắc đá (nằm cố định trong flash). <code>String</code> là cuốn sổ tay trên heap: bạn cầm phiếu ghi sổ ở đâu, đã viết mấy trang, sổ dày mấy trang.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trong C, chuỗi chỉ là "một đống byte, kết thúc bằng số 0, chúc may mắn". Ai đã từng <code>strcat</code> vào buffer 32 byte một chuỗi 40 byte đều biết cái giá của sự tự do đó: tràn bộ nhớ, reset ngẫu nhiên, và một buổi tối dài với logic analyzer. Rust làm chuỗi kỹ hơn hẳn, nên lúc đầu bạn sẽ thấy hơi "khó chiều". Chương này giải thích vì sao từng cái khó chiều đó thật ra đang cứu bạn.</p>
+ <p>Hình ảnh xuyên suốt chương: <b>biển khắc đá và cuốn sổ tay</b>. String literal giống chữ khắc trên biển đá, có sẵn từ lúc build, không ai sửa được. <code>String</code> giống một cuốn sổ trong kho (heap): bạn giữ một <b>phiếu sổ</b> ghi sổ nằm ở kệ nào (<code>ptr</code>), đã viết mấy trang (<code>len</code>) và sổ dày mấy trang (<code>cap</code>). Viết hết trang thì thủ kho đổi cho bạn cuốn dày hơn.</p>
+
+ <h2 id="ch08-1"><small>8.1 <i>· bài 39</i></small>Hai loại chuỗi: literal và String</h2>
+ <p>Rust có hai cách biểu diễn chuỗi, và bạn sẽ gặp cả hai hằng ngày:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>String literal</th><th><code>String</code></th></tr>
+  <tr><td>Ví dụ</td><td><code>let s = "Hello World";</code></td><td><code>let s = String::from("Hello");</code></td></tr>
+  <tr><td>Kiểu</td><td><code>&amp;str</code> (đầy đủ: <code>&amp;'static str</code>)</td><td><code>String</code></td></tr>
+  <tr><td>Dữ liệu nằm ở</td><td>Trong binary, vùng chỉ đọc (<code>.rodata</code>)</td><td>Heap</td></tr>
+  <tr><td>Kích thước</td><td>Cố định lúc compile</td><td>Thay đổi được lúc chạy</td></tr>
+  <tr><td>Sửa được?</td><td>Không bao giờ</td><td>Có, nếu biến là <code>mut</code></td></tr>
+  <tr><td>Dùng khi</td><td>Chuỗi biết trước: thông báo, tên, lệnh AT</td><td>Chuỗi tạo lúc chạy: input, ghép chuỗi</td></tr>
+  <tr><td>C tương đương</td><td><code>const char *s = "Hello";</code></td><td><code>malloc</code> + tự <code>realloc</code>/<code>free</code></td></tr>
+ </table></div>
+ <p>Thử sửa một literal xem sao. Compiler từ chối ngay, vì <code>&amp;str</code> chẳng có method <code>push_str</code> nào cả:</p>
+<pre><code>let greeting = "Hello World";      // &amp;str
+greeting.push_str("!");</code></pre>
+<pre class="err"><code><span class="e">error[E0599]</span>: no method named `push_str` found for reference `&amp;str` in the current scope</code></pre>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Literal "nằm trong ROM"?</div>
+  <p>Giảng viên nói literal nằm trong ROM. Chính xác hơn: nó nằm trong <b>vùng dữ liệu chỉ đọc của binary</b>. Trên PC đó là section <code>.rodata</code> của file <code>.exe</code>, được nạp vào RAM nhưng đánh dấu read-only. Trên MCU thì nó nằm thật trong <b>Flash</b> và không tốn byte RAM nào, giống <code>const char msg[] = "...";</code> trong C embedded.</p>
+ </div>
+
+ <p>Có mấy cách tạo <code>String</code>, tất cả cho cùng một kết quả:</p>
+ <div class="lcap">Listing 8-1 <span>trích từ projects/s08_39_strings/src/main.rs</span></div>
+<pre><code>let empty = String::new();                    // rỗng: len 0, capacity 0
+let a = String::from("Hello, world!");        // From trait
+let b = "Hello, world!".to_string();          // ToString trait
+let c: String = "Hello, world!".into();       // Into trait (bổ sung)
+let num = 2.5_f64.to_string();                // mọi kiểu có Display đều có to_string()</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s08_39_strings
+[3] empty = "" (len 0, capacity 0)
+[3] a == b == c ? true  · num = "2.5"</code></pre>
+ <ul class="notes">
+  <li><code>String</code> là một <b>struct</b> trong module <code>std::string</code>. Rust không có class.</li>
+  <li><code>from</code> đến từ trait <code>From</code> (chuyển đổi giữa các kiểu). <code>to_string</code> đến từ trait <code>ToString</code>, trait này <b>tự có</b> cho mọi kiểu đã implement <code>Display</code>, nên số cũng gọi được <code>.to_string()</code>.</li>
+  <li><code>String::new()</code> chưa xin byte heap nào (capacity 0). Chỉ khi bạn ghi chữ đầu tiên nó mới đi xin.</li>
+ </ul>
+ <p>Để ý hai kiểu dấu gọi: <code>::</code> và <code>.</code>.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>::</code></th><th><code>.</code></th></tr>
+  <tr><td>Gọi gì</td><td><b>Associated function</b> (hàm gắn với kiểu, giống "static method")</td><td><b>Method</b> của một giá trị cụ thể</td></tr>
+  <tr><td>Cần có instance trước?</td><td>Không</td><td>Có</td></tr>
+  <tr><td>Ví dụ</td><td><code>String::new()</code>, <code>String::from("..")</code></td><td><code>s.push_str("..")</code>, <code>s.len()</code></td></tr>
+  <tr><td>C++ tương đương</td><td><code>Foo::create()</code></td><td><code>s.append("..")</code></td></tr>
+ </table></div>
+
+ <h2 id="ch08-2"><small>8.2 <i>· bài 39</i></small>Mổ xẻ một String</h2>
+ <p>Đây là phần quan trọng nhất chương. <code>let msg = String::from("hello");</code> tạo ra hai thứ ở hai nơi:</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 262" role="img" aria-label="Literal hello trong rodata được chép lên heap; trên stack, msg gồm ptr, len 5, capacity 5 trỏ tới heap">
+  <text x="16" y="24" class="lab" font-size="13">.rodata / FLASH</text>
+  <text x="210" y="24" class="lab" font-size="13">STACK · msg (24 byte)</text>
+  <text x="430" y="24" class="lab" font-size="13">HEAP</text>
+  <rect x="16" y="60" width="160" height="44" fill="var(--tint)" stroke="var(--mute)" stroke-width="2"/>
+  <text x="96" y="88" font-size="16" text-anchor="middle" style="fill:var(--mute)">h e l l o</text>
+  <text x="96" y="126" font-size="12" text-anchor="middle" style="fill:var(--mute)">literal "hello"</text>
+  <rect x="210" y="40" width="180" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="222" y="66" font-size="15" font-weight="600" style="fill:var(--acc)">ptr = 0x200</text>
+  <rect x="210" y="80" width="180" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="222" y="106" font-size="15">len = 5</text>
+  <rect x="210" y="120" width="180" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="222" y="146" font-size="15">capacity = 5</text>
+  <g font-size="16" font-weight="600" text-anchor="middle">
+   <rect x="430" y="40" width="38" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="449" y="66">h</text>
+   <rect x="468" y="40" width="38" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="487" y="66">e</text>
+   <rect x="506" y="40" width="38" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="525" y="66">l</text>
+   <rect x="544" y="40" width="38" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="563" y="66">l</text>
+   <rect x="582" y="40" width="38" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="601" y="66">o</text>
+  </g>
+  <text x="430" y="100" font-size="12" style="fill:var(--mute)">0x200 (minh họa)</text>
+  <text x="430" y="118" font-size="12" style="fill:var(--mute)">KHÔNG có '\0' ở cuối</text>
+  <path d="M390 60 C410 60 410 60 420 60" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M418 53 430 60 418 67Z" fill="var(--acc)"/>
+  <path d="M96 132 C110 240 610 240 610 96" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"/><path d="M603 96 610 84 617 96Z" fill="var(--mute)"/>
+  <text x="230" y="252" font-size="12" style="fill:var(--mute)">String::from chép các byte lên heap</text>
+ </svg></div><figcaption><b>Hình 8-2.</b> Một <code>String</code> = 3 word trên stack (<code>ptr</code>, <code>len</code>, <code>capacity</code>) + buffer trên heap. Trên máy 64-bit là 3 × 8 = 24 byte.</figcaption></figure>
+ <ul class="notes">
+  <li><b>ptr</b>: địa chỉ buffer trên heap.</li>
+  <li><b>len</b>: số <b>byte</b> đang dùng (không phải số ký tự, xem mục 8.4).</li>
+  <li><b>capacity</b>: số byte <b>đã xin</b>. Đầy thì <code>String</code> tự xin chỗ mới, bạn không phải lo.</li>
+ </ul>
+ <p>Đo thật trên máy 64-bit:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s08_39_strings
+[1] size_of::&lt;&amp;str&gt;() = 16 byte (con trỏ + độ dài), greeting.len() = 11
+[4] size_of::&lt;String&gt;() = 24 byte = 3 word × 8
+[4] msg: ptr = 0x1d0176ff470 (heap), len = 5, capacity = 5
+[4] literal "hello" nằm ở 0x7ff633f394bb (vùng read-only của binary)</code></pre>
+ <p class="cap">Địa chỉ đổi mỗi lần chạy. Literal nằm ở vùng địa chỉ rất khác vùng heap, đúng như Hình 8-2.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Không có '\0', không cần strlen</div>
+  <p>Chuỗi C phải đi đến tận byte <code>0</code> mới biết dài bao nhiêu: <code>strlen</code> là O(n), và quên byte <code>0</code> là đọc lố sang vùng nhớ hàng xóm. <code>String</code> và <code>&amp;str</code> lưu sẵn độ dài trong <code>len</code>, nên <code>s.len()</code> là O(1) và không có chuyện "chạy mãi không gặp số 0".</p>
+ </div>
+
+ <h2 id="ch08-3"><small>8.3 <i>· bài 39</i></small>Viết thêm vào sổ: push_str và capacity</h2>
+ <p><code>String</code> có thể lớn dần. Mỗi lần <code>push_str</code>, nếu còn trang trống thì viết tiếp; nếu hết trang thì phải đổi sổ dày hơn. Chương trình mẫu nối 5 đoạn chữ và in <code>len</code>, <code>capacity</code> sau mỗi lần. Bấm từng bước để xem chuyện gì xảy ra bên dưới.</p>
+</section>
+
+<div class="sim" id="ch08-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const hdr=(ptr,len,cap,hl)=>rect(30,62,182,112,{stroke:hl?'var(--acc)':'var(--ink)',sw:hl?3:2,fill:hl?hlfill('var(--acc)'):'var(--bg)'})+txt(42,84,'grow: String',{fs:13,c:'var(--mute)'})+txt(42,110,'ptr = '+ptr,{fs:15,w:600,c:'var(--acc)'})+txt(42,134,'len = '+len,{fs:15})+txt(42,158,'cap = '+cap,{fs:15})+txt(30,196,'24 byte, cỡ cố định',{fs:12,c:'var(--mute)'});
+const buf=(x,y,s,cap,o={})=>{let r='';for(let k=0;k<cap;k++){const cx=x+(k%16)*22,cy=y+Math.floor(k/16)*34,used=k<s.length;r+=rect(cx,cy,22,28,{stroke:o.old?'var(--rule)':used?'var(--blue)':'var(--rule)',sw:1.5,fill:used&&!o.old?hlfill('var(--blue)'):'var(--bg)',dash:o.old})+(used?txt(cx+11,cy+19,s[k],{a:'middle',fs:13,op:o.old?0.4:1}):'')}return r+txt(x,y-8,o.label||'',{fs:12,c:'var(--mute)'})};
+SIM.mount('ch08-sim1',{
+ title:'Mô phỏng 8-1 · String lớn dần trên heap',sub:'len/capacity lấy từ output thật · địa chỉ minh họa',
+ W:640,H:300,
+ code:['{','    let mut grow = String::new();','    grow.push_str("a");','    grow.push_str("bc");','    grow.push_str("defg");','    grow.push_str("hijklmno");','    grow.push_str("pqrstuvwxyz");','}   // grow hết scope → drop'],
+ bg:()=>region(16,40,210,250,'STACK')+region(250,40,380,250,'HEAP'),
+ steps:[
+  {l:2,t:'Sổ chưa có trang nào',x:'String::new() chỉ dựng phiếu sổ 24 byte trên stack: len 0, cap 0. Chưa xin byte heap nào, nên tạo String rỗng gần như miễn phí.',out:'[3] empty = "" (len 0, capacity 0)',
+   d:()=>hdr('(chưa có)','0','0',1)+txt(440,160,'(heap chưa có gì)',{a:'middle',fs:14,c:'var(--mute)'})},
+  {l:3,t:'Chữ đầu tiên: xin 8 byte',x:'push_str("a") cần chỗ, nên String xin một buffer 8 byte trên heap (0xA000, minh họa) và ghi "a" vào. Lần đầu xin heap nên địa chỉ đổi từ "không có" sang 0xA000.',out:'[5] push_str("a") len =  1, capacity =  8 ← địa chỉ heap đổi',
+   d:()=>hdr('0xA000','1','8',1)+buf(262,90,'a',8,{label:'0xA000 · cap 8'})+arrow(212,105,262,104)},
+  {l:4,t:'Còn trang trống: viết tiếp',x:'"bc" vừa với 7 byte còn trống. Chỉ len tăng lên 3, không cấp phát gì cả.',out:'[5] push_str("bc") len =  3, capacity =  8',
+   d:()=>hdr('0xA000','3','8',0)+buf(262,90,'abc',8,{label:'0xA000 · cap 8'})+arrow(212,105,262,104)},
+  {l:5,t:'Gần đầy',x:'"defg" thêm 4 byte, len = 7. Sổ 8 trang chỉ còn 1 trang trống.',out:'[5] push_str("defg") len =  7, capacity =  8',
+   d:()=>hdr('0xA000','7','8',0)+buf(262,90,'abcdefg',8,{label:'0xA000 · cap 8'})+arrow(212,105,262,104)},
+  {l:6,t:'Hết chỗ!',x:'"hijklmno" cần 8 byte nhưng chỉ còn 1. Tổng cần 15 byte > cap 8. String phải xin sổ mới.',
+   d:()=>hdr('0xA000','7','8',0)+buf(262,90,'abcdefg',8,{label:'0xA000 · cap 8'})+arrow(212,105,262,104)+rect(262,150,190,34,{stroke:'var(--red)',dash:1,fill:'var(--bg)'})+txt(272,172,'"hijklmno" (8 byte)',{fs:13,c:'var(--red)'})+txt(262,208,'15 byte > capacity 8',{fs:13,w:600,c:'var(--red)'})},
+  {l:6,t:'Đổi sổ dày gấp đôi',x:'Trường hợp tổng quát: xin buffer 16 byte mới (0xB000), chép 7 byte cũ sang, viết tiếp, trả buffer cũ. Lần chạy thật trên Windows địa chỉ KHÔNG đổi vì bộ cấp phát nới tại chỗ được, nhưng đừng bao giờ giả định điều đó.',out:'[5] push_str("hijklmno") len = 15, capacity = 16',
+   d:()=>hdr('0xB000','15','16',1)+buf(262,80,'abcdefg',8,{old:1,label:'0xA000 · trả lại'})+buf(262,160,'abcdefghijklmno',16,{label:'0xB000 · cap 16'})+arrow(212,105,262,174)+line(430,112,430,150,'var(--mute)',{dash:1})+txt(438,136,'chép 7 byte',{fs:12,c:'var(--mute)'})},
+  {l:7,t:'Lại hết chỗ: 16 → 32',x:'26 byte > 16, lại đổi sổ: capacity gấp đôi lên 32. Tăng gấp đôi giúp số lần cấp phát lại rất ít (0 → 8 → 16 → 32).',out:'[5] push_str("pqrstuvwxyz") len = 26, capacity = 32',
+   d:()=>hdr('0xC000','26','32',1)+buf(262,90,'abcdefghijklmnopqrstuvwxyz',32,{label:'0xC000 · cap 32 (2 hàng × 16)'})+arrow(212,105,262,104)},
+  {l:8,t:'Hết scope: tự trả sổ',x:'grow ra khỏi scope, compiler tự chèn drop: buffer 32 byte được trả lại heap. Không có dòng free nào, cũng không có garbage collector.',
+   d:()=>txt(120,150,'(grow đã hết scope)',{a:'middle',fs:13,c:'var(--mute)'})+rect(262,90,352,62,{stroke:'var(--mute)',dash:1})+txt(438,128,'đã free',{a:'middle',fs:15,c:'var(--mute)'})}
+ ]});
+}</script>
+
+<section class="body">
+ <ul class="notes">
+  <li>Capacity tăng <b>gấp đôi</b> (0 → 8 → 16 → 32) để giảm số lần cấp phát lại. Đây là output thật của <code>s08_39_strings</code>.</li>
+  <li>Trên máy chạy thử, địa chỉ heap chỉ đổi ở lần đầu. Các lần 8 → 16 → 32 bộ cấp phát của Windows mở rộng được tại chỗ. Nhưng nếu không đủ chỗ, buffer sẽ bị dời đi: mọi con trỏ cũ vào buffer đều thành con trỏ treo. Rust cấm bạn giữ con trỏ như vậy (chương 6 về borrow).</li>
+  <li>Biết trước kích thước? Dùng <code>String::with_capacity(n)</code> để xin đủ một lần.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">no_std thường không có String</div>
+  <p>Firmware <code>no_std</code> thường không có heap, nên không có <code>String</code>. Bạn sẽ sống bằng <code>&amp;'static str</code> (nằm trong Flash) và buffer <code>[u8; N]</code>. Cần chuỗi thay đổi được mà không cần heap thì có crate <code>heapless::String&lt;N&gt;</code>: capacity cố định N byte, nằm trên stack hoặc static. Log qua UART cứ dùng literal: <code>uart.write(b"Boot OK\r\n")</code>, <code>defmt::info!("...")</code>.</p>
+ </div>
+
+ <h2 id="ch08-4"><small>8.4 <i>· bài 39</i></small>Ai giữ sổ? Drop, move, clone</h2>
+ <p>Hết scope là sổ tự được trả. Bạn không viết <code>free</code>, việc này được quyết định <b>lúc compile</b> (RAII, chương 1):</p>
+<pre><code>{
+    let inner = String::from("tạm thời");
+    println!("[6] trong scope: {inner}");
+}   // ← compiler tự chèn drop(inner): giải phóng heap
+// println!("{inner}");   ⛔ error[E0425]: cannot find value `inner` in this scope</code></pre>
+ <p>Còn khi gán một <code>String</code> cho biến khác thì sao? Chỉ <b>phiếu sổ</b> (3 word trên stack) được chép, cuốn sổ trên heap đứng yên. Quyền giữ sổ chuyển từ <code>s1</code> sang <code>s2</code>: đây gọi là <b>move</b> (chuyển quyền sở hữu).</p>
+ <div class="lcap">Listing 8-2 <span>trích từ projects/s08_39_strings/src/main.rs</span></div>
+<pre><code>let s1 = String::from("hello");
+let heap_of_s1 = s1.as_ptr();
+let s2 = s1;                 // chỉ copy 3 word (ptr, len, cap), KHÔNG copy heap
+println!("[7] s2 = {s2}, s2 dùng chung heap cũ? {}", s2.as_ptr() == heap_of_s1);
+
+let s3 = s2.clone();         // deep copy: cấp phát heap MỚI
+println!("[8] s2 = {s2} @ {:p} · s3 = {s3} @ {:p} → khác vùng heap", s2.as_ptr(), s3.as_ptr());
+
+let n1 = 10;
+let n2 = n1;                 // i32 có Copy → n1 vẫn dùng được
+println!("[9] n1 = {n1}, n2 = {n2}");</code></pre>
+<pre class="term"><code>[7] s2 = hello, s2 dùng chung heap cũ? <span class="hl">true</span>
+[8] s2 = hello @ <span class="hl">0x1d0176fca10</span> · s3 = hello @ <span class="hl">0x1d0176fca30</span> → khác vùng heap
+[9] n1 = 10, n2 = 10</code></pre>
+ <p>Dùng lại <code>s1</code> sau khi move, compiler chặn và còn gợi ý luôn cách sửa:</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `s1`
+   move occurs because `s1` has type `String`, which does not implement the `Copy` trait
+help: consider cloning the value if the performance cost is acceptable</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>i32</code>, <code>f64</code>, <code>u8</code>, <code>bool</code>, <code>char</code>…</th><th><code>String</code>, <code>Vec</code>…</th></tr>
+  <tr><td>Dữ liệu</td><td>Nhỏ, nằm hết trên stack</td><td>Có phần trên heap</td></tr>
+  <tr><td>Trait <code>Copy</code>?</td><td>Có</td><td>Không</td></tr>
+  <tr><td><code>let b = a;</code></td><td><b>Copy</b>: <code>a</code> vẫn dùng được</td><td><b>Move</b>: <code>a</code> mất hiệu lực</td></tr>
+  <tr><td><code>.clone()</code></td><td>Không cần</td><td>Deep copy, xin heap mới, tốn kém</td></tr>
+ </table></div>
+ <p>Chương 9 sẽ đào sâu ownership với mô phỏng riêng. Ở đây chỉ cần nhớ: <b>mỗi cuốn sổ chỉ có một người giữ phiếu</b>.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">char *s2 = s1; và cú double free kinh điển</div>
+<pre><code>char *s1 = strdup("hello");
+char *s2 = s1;      /* hai con trỏ, một vùng nhớ */
+free(s1);
+free(s2);           /* double free → hỏng heap */</code></pre>
+  <p>Rust giải quyết bằng move: sau <code>let s2 = s1;</code> chỉ còn <code>s2</code> có quyền trả sổ, nên <code>drop</code> chạy đúng một lần.</p>
+ </div>
+
+ <h2 id="ch08-5"><small>8.5 <i>· bài 40</i></small>UTF-8: mỗi ký tự chiếm 1 đến 4 byte</h2>
+ <p>Nhớ lại chương 3: <code>char</code> trong Rust là một <b>Unicode Scalar Value</b> (USV) và luôn chiếm <b>4 byte</b>. Nhưng <code>String</code> và <code>&amp;str</code> <b>không</b> lưu mảng <code>char</code>. Chúng lưu byte đã mã hóa <b>UTF-8</b> (Unicode Transformation Format, 8-bit): mỗi ký tự thành 1 đến 4 byte.</p>
+ <p>Tin vui cho dân embedded: 128 mã đầu tiên của Unicode trùng ASCII, và UTF-8 mã hóa chúng bằng đúng 1 byte giống ASCII. Vậy <b>mọi chuỗi ASCII đều là UTF-8 hợp lệ</b>: <code>"hello"</code> chiếm 5 byte, <code>'h'</code> = <code>0x68</code>.</p>
+ <div class="scroll"><table>
+  <tr><th>Phạm vi USV</th><th>Số byte</th><th>Mẫu bit</th></tr>
+  <tr><td><code>U+0000</code>..<code>U+007F</code></td><td>1</td><td><code>0xxxxxxx</code></td></tr>
+  <tr><td><code>U+0080</code>..<code>U+07FF</code></td><td>2</td><td><code>110xxxxx 10xxxxxx</code></td></tr>
+  <tr><td><code>U+0800</code>..<code>U+FFFF</code></td><td>3</td><td><code>1110xxxx 10xxxxxx 10xxxxxx</code></td></tr>
+  <tr><td><code>U+10000</code>..<code>U+10FFFF</code></td><td>4</td><td><code>11110xxx 10xxxxxx 10xxxxxx 10xxxxxx</code></td></tr>
+ </table></div>
+ <p>Byte đầu cho biết ký tự dài mấy byte; các byte nối tiếp luôn bắt đầu bằng <code>10</code>. Thử mã hóa <code>∞</code> (U+221E) bằng tay:</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 620 210" role="img" aria-label="U+221E chia thành 4 bit, 6 bit, 6 bit rồi ghép với tiền tố 1110, 10, 10 thành E2 88 9E">
+  <text x="16" y="28" font-size="15">U+221E = 0010 0010 0001 1110  (nằm trong 0800..FFFF → 3 byte)</text>
+  <g font-size="18" font-weight="600" text-anchor="middle">
+   <rect x="60" y="50" width="100" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="110" y="77" style="fill:var(--acc)">0010</text>
+   <rect x="230" y="50" width="140" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="300" y="77" style="fill:var(--blue)">001000</text>
+   <rect x="440" y="50" width="140" height="40" fill="var(--bg)" stroke="var(--ok)" stroke-width="2"/><text x="510" y="77" style="fill:var(--ok)">011110</text>
+  </g>
+  <text x="110" y="108" font-size="12" text-anchor="middle" style="fill:var(--mute)">4 bit cao</text>
+  <text x="300" y="108" font-size="12" text-anchor="middle" style="fill:var(--mute)">6 bit giữa</text>
+  <text x="510" y="108" font-size="12" text-anchor="middle" style="fill:var(--mute)">6 bit thấp</text>
+  <g font-size="18" font-weight="600" text-anchor="middle">
+   <rect x="40" y="130" width="140" height="40" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="110" y="157"><tspan style="fill:var(--mute)">1110</tspan> <tspan style="fill:var(--acc)">0010</tspan></text>
+   <rect x="230" y="130" width="140" height="40" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="300" y="157"><tspan style="fill:var(--mute)">10</tspan> <tspan style="fill:var(--blue)">001000</tspan></text>
+   <rect x="440" y="130" width="140" height="40" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="510" y="157"><tspan style="fill:var(--mute)">10</tspan> <tspan style="fill:var(--ok)">011110</tspan></text>
+  </g>
+  <g font-size="16" font-weight="700" text-anchor="middle"><text x="110" y="196">0xE2</text><text x="300" y="196">0x88</text><text x="510" y="196">0x9E</text></g>
+ </svg></div><figcaption><b>Hình 8-3.</b> Chia bit của U+221E thành 4 | 6 | 6, gắn tiền tố <code>1110</code>, <code>10</code>, <code>10</code>, ra <code>[E2, 88, 9E]</code>. Chương trình mẫu tự tính và khớp với Rust.</figcaption></figure>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s08_40_utf8
+[1] "hello": len = 5 byte, 5 ký tự, bytes = [68, 65, 6C, 6C, 6F]
+[2] "hello+∞+😊+ರ": len = <span class="hl">18 byte</span> nhưng chỉ <span class="hl">11 ký tự</span>
+[2] bytes = [68, 65, 6C, 6C, 6F, 2B, E2, 88, 9E, 2B, F0, 9F, 98, 8A, 2B, E0, B2, B0]
+[3] '∞' U+221E → 3 byte UTF-8: [E2, 88, 9E]
+[3] '😊' U+1F60A → 4 byte UTF-8: [F0, 9F, 98, 8A]
+[3] 'ರ' U+0CB0 → 3 byte UTF-8: [E0, B2, B0]
+[4] '☺' U+263A → 3 byte
+[4] '😊' U+1F60A → 4 byte
+[5] ∞ tự mã hóa = [E2, 88, 9E]  (Rust: [E2, 88, 9E])
+[7] "Xin chào Việt Nam": 17 ký tự nhưng 20 byte</code></pre>
+ <p class="cap">Trích output thật, bỏ bớt các dòng ASCII ở mục [3].</p>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Emoji trên slide không phải U+263A</div>
+  <p>Slide ghi emoji là <code>U+263A</code>, nhưng 4 byte <code>F0 9F 98 8A</code> trên slide thật ra là 😊 <code>U+1F60A</code>. Còn ☺ <code>U+263A</code> chỉ chiếm <b>3 byte</b> (<code>E2 98 BA</code>), vì nó nằm trong vùng <code>0800..FFFF</code>. Dòng <code>[4]</code> ở output trên là bằng chứng.</p>
+ </div>
+
+ <h2 id="ch08-6"><small>8.6 <i>· bài 40, 44</i></small>Vì sao không được viết s[0]?</h2>
+ <p>Thử lấy "ký tự đầu tiên" theo kiểu C:</p>
+<pre><code>let s = String::from("hello");
+let c = s[0];</code></pre>
+<pre class="err"><code><span class="e">error[E0277]</span>: the type `str` cannot be indexed by `{integer}`
+   --&gt; e1.rs:3:15
+    |
+  3 |     let c = s[0];
+    |               ^ string indices are ranges of `usize`
+    |
+    = help: the trait `SliceIndex&lt;str&gt;` is not implemented for `{integer}`
+    = note: you can use `.chars().nth()` or `.bytes().nth()`</code></pre>
+ <p class="cap">Trích lỗi thật (rustc 1.100), bỏ phần gợi ý dài phía sau.</p>
+ <p>Ngay cả với <code>"hello"</code> toàn ASCII, Rust vẫn cấm. Lý do: nếu cho phép, <code>s[i]</code> sẽ trả gì? Trả <b>byte</b> thứ i thì có khi chỉ được một mảnh ký tự (vô nghĩa). Trả <b>ký tự</b> thứ i thì phải đi từ đầu chuỗi mà đếm, O(n) chứ không phải O(1) như người ta mong ở phép <code>[]</code>. Rust chọn cách thẳng thắn: <b>không cho</b>, buộc bạn nói rõ mình muốn ký tự hay byte. Bấm qua mô phỏng để thấy tận mắt.</p>
+</section>
+
+<div class="sim" id="ch08-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const B=['68','65','6C','6C','6F','2B','E2','88','9E','2B','F0','9F','98','8A','2B','E0','B2','B0'];
+const G=[[0,1,'h'],[1,1,'e'],[2,1,'l'],[3,1,'l'],[4,1,'o'],[5,1,'+'],[6,3,'∞'],[9,1,'+'],[10,4,'😊'],[14,1,'+'],[15,3,'ರ']];
+const X0=24,CW=33;
+const strip=(hl,col)=>{let r='';B.forEach((b,k)=>{const x=X0+k*CW,on=hl&&hl.includes(k);r+=txt(x+CW/2,74,String(k),{a:'middle',fs:12,c:'var(--mute)'})+rect(x,82,CW,40,{stroke:on?(col||'var(--acc)'):'var(--ink)',sw:on?3:1.5,fill:on?hlfill(col||'var(--acc)'):'var(--bg)'})+txt(x+CW/2,107,b,{a:'middle',fs:13,w:on?600:400})});return txt(X0,48,'byte (as_bytes)',{cls:'lab',fs:13})+r};
+const groups=(hl,dim)=>{let r=txt(X0,210,'ký tự (chars)',{cls:'lab',fs:13});G.forEach((g,i)=>{const x=X0+g[0]*CW+3,w=g[1]*CW-6,on=hl===i,dm=dim&&i<hl;r+=rect(x,134,w,40,{stroke:on?'var(--acc)':dm?'var(--blue)':'var(--rule)',sw:on?3:2,fill:on?hlfill('var(--acc)'):dm?hlfill('var(--blue)'):'var(--bg)',rx:6})+txt(x+w/2,160,g[2],{a:'middle',fs:16,w:600})+txt(x+w/2,190,'#'+i,{a:'middle',fs:12,c:'var(--mute)'})});return r};
+const all=[...Array(18).keys()];
+SIM.mount('ch08-sim2',{
+ title:'Mô phỏng 8-2 · Byte hay ký tự?',sub:'chuỗi trên slide "hello+∞+😊+ರ" · byte lấy từ output thật',
+ W:640,H:290,
+ code:['let s = String::from("hello+∞+😊+ರ");','s.len()               // 18 byte','s.chars().count()     // 11 ký tự','// s[6]               ⛔ E0277','s.chars().nth(6)      // Some(∞)','s.as_bytes().get(6)   // Some(0xE2)','&s[6..=8]             // "∞"','s.get(7..8)           // None'],
+ steps:[
+  {l:1,t:'Chuỗi thật ra là dãy byte',x:'Trong bộ nhớ, s chỉ là 18 byte UTF-8 nằm liền nhau trên heap. Không có ranh giới ký tự nào được ghi lại.',
+   d:()=>strip()},
+  {l:2,t:'len() đếm BYTE',x:'s.len() trả 18: đếm byte, O(1) vì đọc thẳng từ ô len. Đây là con số bạn cần khi tính buffer UART.',out:'[2] "hello+∞+😊+ರ": len = 18 byte nhưng chỉ 11 ký tự',
+   d:()=>strip(all,'var(--blue)')},
+  {l:3,t:'chars() gom byte thành ký tự',x:'chars() đọc byte đầu của mỗi nhóm để biết ký tự dài mấy byte, rồi gom lại. Có 11 ký tự: ∞ và ರ chiếm 3 byte, 😊 chiếm 4 byte.',out:'[2] "hello+∞+😊+ರ": len = 18 byte nhưng chỉ 11 ký tự',
+   d:()=>strip()+groups(-1)},
+  {l:4,t:'Nếu s[6] được phép…',x:'s[6] sẽ trả byte 0xE2: chỉ là 1/3 của ∞, không phải ký tự nào cả. Vì vậy Rust không cho index chuỗi bằng số nguyên: error[E0277].',
+   d:()=>strip([6],'var(--red)')+groups(-1)+txt(X0+6*CW+CW/2,250,'0xE2 = mảnh của ∞ → vô nghĩa  ✕ E0277',{fs:14,w:600,c:'var(--red)'})},
+  {l:5,t:'chars().nth(6): đi bộ từ đầu',x:'Muốn ký tự thứ 6 thì nói rõ: chars().nth(6). Iterator phải đi qua 6 ký tự trước (xanh) mới tới ∞. Đây là O(n), và kết quả là Option nên không bao giờ panic.',out:"[6] s.chars().nth(6) = Some('∞'), s.as_bytes().get(6) = Some(\"0xE2\"), &s[0..5] = \"hello\"",
+   d:()=>strip([6,7,8])+groups(6,1)},
+  {l:6,t:'as_bytes(): muốn byte thì lấy byte',x:'Cần byte thật (gửi UART, tính checksum) thì nhìn chuỗi dưới dạng &[u8] bằng as_bytes(). Không copy, chỉ đổi cách nhìn. get(6) trả Some(0xE2).',out:"[6] s.chars().nth(6) = Some('∞'), s.as_bytes().get(6) = Some(\"0xE2\"), &s[0..5] = \"hello\"",
+   d:()=>strip([6])+txt(X0+6*CW,160,'as_bytes().get(6) → Some(0xE2)',{fs:14,w:600,c:'var(--acc)'})},
+  {l:7,t:'Slice đúng ranh giới thì OK',x:'Slice chuỗi dùng chỉ số BYTE. &s[6..=8] lấy đúng 3 byte của ∞, nên hợp lệ và trả "∞".',
+   d:()=>strip([6,7,8],'var(--ok)')+groups(6)+txt(X0+6*CW,250,'&s[6..=8] = "∞"  ✓',{fs:14,w:600,c:'var(--ok)'})},
+  {l:8,t:'Cắt giữa ký tự: panic hoặc None',x:'Byte 7 nằm giữa ∞, không phải ranh giới ký tự. &s[7..8] sẽ panic lúc chạy. s.get(7..8) là cách an toàn: trả None. Kiểm tra trước bằng is_char_boundary(7) → false.',out:'[6] s.is_char_boundary(6) = true, (7) = false\n[6] s.get(7..8) = None (không panic)',
+   d:()=>strip([7],'var(--red)')+groups(6)+txt(X0+6*CW,250,'&s[7..8] → panic · s.get(7..8) → None',{fs:14,w:600,c:'var(--red)'})}
+ ]});
+}</script>
+
+<section class="body">
+ <p>Ba lối đi thay cho <code>s[i]</code>, tùy bạn cần gì:</p>
+ <div class="lcap">Listing 8-3 <span>trích từ projects/s08_44_string_indexing/src/main.rs</span></div>
+<pre><code>let s = String::from("hello");
+let mut it = s.chars();                 // Chars: struct có implement Iterator
+println!("[2] next() = {:?}, {:?}, {:?} ...", it.next(), it.next(), it.next());
+if let Some(c) = s.chars().nth(1) {
+    println!("[2] ký tự thứ 1 = '{c}'");
+} else {
+    println!("[2] no character");
+}
+match s.chars().nth(100) {
+    Some(c) =&gt; println!("[2] nth(100) = {c}"),
+    None =&gt; println!("[2] nth(100) = None → không panic"),
+}
+
+let s1 = String::from("hello+∞");
+let bytes: &amp;[u8] = s1.as_bytes();       // chỉ là cái nhìn, không copy
+let owned = String::from("abc");
+let v: Vec&lt;u8&gt; = owned.into_bytes();     // String bị move vào Vec&lt;u8&gt;</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s08_44_string_indexing
+[2] next() = Some('h'), Some('e'), Some('l') ...
+[2] s.chars().nth(1) = Some('e')
+[2] ký tự thứ 1 = 'e'
+[2] nth(100) = None → không panic
+[3] as_bytes() = 0x68 0x65 0x6C 0x6C 0x6F 0x2B 0xE2 0x88 0x9E  ('+' = 0x2B, '∞' = 3 byte)
+[4] into_bytes() = [97, 98, 99]</code></pre>
+ <ul class="notes">
+  <li><b>Iterator</b> (bộ lặp) giống một cái hộp nhả ra từng phần tử mỗi lần gọi <code>next()</code>. Hết thì trả <code>None</code>. Chương 19 học kỹ.</li>
+  <li><code>nth(n)</code> trả <code>Option&lt;char&gt;</code>. Lấy giá trị ra bằng <code>if let</code> hoặc <code>match</code> (chương 7).</li>
+  <li><code>as_bytes()</code> trả <code>&amp;[u8]</code> (mượn, chuỗi gốc vẫn dùng được). <code>into_bytes()</code> trả <code>Vec&lt;u8&gt;</code> và <b>tiêu thụ</b> chuỗi: dùng lại <code>owned</code> sẽ bị <code>error[E0382]: borrow of moved value: `owned`</code>.</li>
+ </ul>
+ <p>Còn khi cắt sai ranh giới, đây là panic thật:</p>
+<pre class="err"><code>thread 'main' (5732) panicked at p1.rs:3:16:
+end byte index 8 is not a char boundary; it is inside '∞' (bytes 6..9 of string)</code></pre>
+ <p class="cap">Chạy <code>&amp;s1[6..8]</code> với <code>s1 = "hello+∞"</code>. Chuỗi toàn ASCII thì cắt ở đâu cũng an toàn: <code>&amp;"FIRMWARE"[0..4]</code> = <code>"FIRM"</code>.</p>
+
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">8 char nhưng chỉ khoảng 4 "chữ"</div>
+  <p>Chữ Hindi <code>"कंप्यूटर"</code> (computer) có <code>chars().count()</code> = 8 và <code>len()</code> = 24 byte, nhưng người đọc chỉ thấy khoảng 4 chữ. Lý do: một số <code>char</code> là <b>dấu</b> (combining mark) ghép vào chữ trước nó. <code>char_indices()</code> cho thấy rõ:</p>
+<pre class="term"><code>[5] कंप्यूटर: 8 char, 24 byte
+[5]   byte  0: 'क' U+0915 (3 byte)
+[5]   byte  3: 'ं' U+0902 (3 byte)
+[5]   byte  6: 'प' U+092A (3 byte)
+[5]   byte  9: '्' U+094D (3 byte)
+[5]   byte 12: 'य' U+092F (3 byte)
+[5]   byte 15: 'ू' U+0942 (3 byte)
+[5]   byte 18: 'ट' U+091F (3 byte)
+[5]   byte 21: 'र' U+0930 (3 byte)</code></pre>
+  <p>Đơn vị "chữ mà người nhìn thấy" gọi là <b>grapheme cluster</b>. Muốn tách theo grapheme thì dùng crate ngoài <code>unicode-segmentation</code>. Tiếng Việt cũng vậy nếu viết ở dạng tách dấu: <code>"e"</code> + U+0301 hiện ra <code>é</code> nhưng là 2 <code>char</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C cũng có UTF-8, chỉ là không biết</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>Rust</th></tr>
+   <tr><td>Chuỗi</td><td><code>char*</code>: mảng byte, thường là UTF-8 nhưng C không biết</td><td><code>&amp;str</code>/<code>String</code>: luôn là UTF-8 hợp lệ</td></tr>
+   <tr><td><code>strlen("∞")</code> / <code>"∞".len()</code></td><td>3 (byte)</td><td>3 (byte)</td></tr>
+   <tr><td>Đếm ký tự</td><td>Tự viết</td><td><code>.chars().count()</code></td></tr>
+   <tr><td><code>s[0]</code></td><td>Trả 1 byte, có thể là mảnh ký tự</td><td>Không cho (E0277)</td></tr>
+   <tr><td>Cắt chuỗi</td><td><code>strncpy(dst, s, 8)</code> có thể cắt đôi ký tự, không ai báo</td><td>Lỗi compile hoặc panic có thông báo rõ</td></tr>
+   <tr><td>Ký tự rộng</td><td><code>wchar_t</code> (2 byte Windows, 4 byte Linux)</td><td><code>char</code> luôn 4 byte</td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">UART, LCD và tiếng Việt</div>
+  <ul class="plain">
+   <li><b>Tính buffer theo byte:</b> <code>"Xin chào Việt Nam"</code> có 17 ký tự nhưng 20 byte.</li>
+   <li><b>LCD HD44780</b> (font 5x7) chỉ có ASCII và vài ký tự riêng. Gửi byte UTF-8 của <code>"à"</code> (<code>C3 A0</code>) sẽ hiện 2 ký tự rác. Giữ text firmware ở dạng ASCII, hoặc tự đổi sang mã font của màn hình.</li>
+   <li><b>Gửi UART:</b> <code>uart.write(s.as_bytes())</code>, gửi đúng byte, không copy.</li>
+   <li><b>Cắt cho vừa màn hình:</b> đừng index theo byte. Dùng <code>char_indices()</code>, <code>is_char_boundary()</code> hoặc <code>s.get(..n)</code> để không panic (xem Thử sức 8-3).</li>
+  </ul>
+ </div>
+
+ <h2 id="ch08-7"><small>8.7 <i>· bài 41</i></small>Cắt một lát chuỗi: string slice</h2>
+ <p>Ở chương 6 bạn đã cắt mảng: <code>&amp;arr[1..5]</code> có kiểu <code>&amp;[i32]</code>. Cắt <code>String</code> cũng y hệt, chỉ khác kiểu kết quả là <code>&amp;str</code>. Quay lại ví von: string slice là <b>một cái kẹp giấy</b> đánh dấu vài trang trong cuốn sổ của người khác. Nó không chép trang nào cả.</p>
+ <div class="lcap">Listing 8-4 <span>trích từ projects/s08_41_string_slice/src/main.rs</span></div>
+<pre><code>let arr = [10, 20, 30, 40, 50, 60];
+let arr_slice = &amp;arr[1..5];
+let s1 = String::from("hello");
+let s2 = &amp;s1[0..=3];                     // byte 0..=3 → "hell"
+println!("[2] s2 trỏ vào heap của s1? {}", s2.as_ptr() == s1.as_ptr());
+let lit = "hello!";                      // literal cũng là &amp;str</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s08_41_string_slice
+[1] &amp;arr[1..5] = [20, 30, 40, 50] : &amp;[i32] (16 byte)
+[2] &amp;s1[0..=3] = "hell" : &amp;str (16 byte)
+[2] s2 trỏ vào heap của s1? <span class="hl">true</span>
+[3] "hello!" : &amp;str — ptr = 0x7ff6ea1054f3, len = 6</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 190" role="img" aria-label="s1 trên stack có ptr, len 5, cap 5 trỏ tới hello trên heap; s2 có ptr và len 4 trỏ vào cùng chỗ, chỉ phủ 4 byte đầu">
+  <text x="16" y="24" class="lab" font-size="13">STACK</text>
+  <text x="300" y="24" class="lab" font-size="13">HEAP (của s1)</text>
+  <rect x="16" y="40" width="210" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="28" y="60" font-size="13" style="fill:var(--mute)">s1: String</text>
+  <text x="28" y="80" font-size="14" font-weight="600" style="fill:var(--acc)">ptr · len 5 · cap 5</text>
+  <rect x="16" y="110" width="210" height="50" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/>
+  <text x="28" y="130" font-size="13" style="fill:var(--mute)">s2: &amp;str (16 byte)</text>
+  <text x="28" y="150" font-size="14" font-weight="600" style="fill:var(--ok)">ptr · len 4</text>
+  <g font-size="16" font-weight="600" text-anchor="middle">
+   <rect x="300" y="60" width="50" height="44" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="325" y="88">h</text>
+   <rect x="350" y="60" width="50" height="44" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="375" y="88">e</text>
+   <rect x="400" y="60" width="50" height="44" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="425" y="88">l</text>
+   <rect x="450" y="60" width="50" height="44" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="475" y="88">l</text>
+   <rect x="500" y="60" width="50" height="44" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="525" y="88">o</text>
+  </g>
+  <rect x="296" y="112" width="208" height="14" fill="var(--ok)" opacity=".35"/>
+  <text x="300" y="148" font-size="12" style="fill:var(--mute)">s2 chỉ "nhìn" 4 byte đầu, không copy</text>
+  <path d="M226 62 C262 62 262 70 296 70" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M286 63 298 70 286 77Z" fill="var(--acc)"/>
+  <path d="M226 135 C268 135 270 100 310 102" fill="none" stroke="var(--ok)" stroke-width="3"/><path d="M299 96 311 103 298 108Z" fill="var(--ok)"/>
+ </svg></div><figcaption><b>Hình 8-4.</b> <code>s2 = &amp;s1[0..=3]</code> trỏ <b>vào</b> heap của <code>s1</code>, chỉ có 2 word (ptr, len). Output thật xác nhận cùng địa chỉ.</figcaption></figure>
+ <ul class="notes">
+  <li>Chỉ số slice là <b>byte</b>, không phải ký tự (xem 8.6).</li>
+  <li>String literal cũng là <code>&amp;str</code>: 2 word trên stack, <code>ptr</code> trỏ vào <code>.rodata</code>/Flash.</li>
+ </ul>
+ <p><code>str</code> và <code>[T]</code> là hai kiểu nguyên thủy khác nhau, mỗi kiểu có bộ method riêng. Method của kiểu này không dùng được cho kiểu kia.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>str</code> (string slice)</th><th><code>[T]</code> (slice)</th></tr>
+  <tr><td>Là gì</td><td>Dãy byte UTF-8 hợp lệ</td><td>Dãy phần tử kiểu <code>T</code></td></tr>
+  <tr><td>Dùng qua</td><td><code>&amp;str</code>, <code>&amp;mut str</code></td><td><code>&amp;[T]</code>, <code>&amp;mut [T]</code></td></tr>
+  <tr><td>Method</td><td><code>len</code>, <code>chars</code>, <code>to_uppercase</code>, <code>trim</code>…</td><td><code>len</code>, <code>sort</code>, <code>reverse</code>, <code>contains</code>…</td></tr>
+  <tr><td>Gán theo index</td><td>Không được</td><td>Được, qua <code>&amp;mut [T]</code></td></tr>
+ </table></div>
+ <p>Sửa phần tử qua <code>&amp;mut [T]</code> thì được, nhưng cần đủ <b>hai</b> chữ <code>mut</code>. Giảng viên lần lượt quên từng chữ và gặp đúng hai lỗi:</p>
+<pre><code>let mut nums = [1, 2, 3, 4, 5];     // ① mảng phải mut
+let part = &amp;mut nums[1..3];         // ② VÀ phải mượn &amp;mut
+part[0] = 99;                       // nums = [1, 99, 3, 4, 5]</code></pre>
+<pre class="err"><code><span class="e">error[E0594]</span>: cannot assign to `part[_]`, which is behind a `&amp;` reference      (quên ②)
+<span class="e">error[E0596]</span>: cannot borrow `nums` as mutable, as it is not declared as mutable   (quên ①)</code></pre>
+ <p>Còn với chuỗi thì không được gán ký tự theo index, kể cả qua <code>&amp;mut str</code>:</p>
+<pre><code>let mut hello = String::from("hello");
+let h: &amp;mut str = hello.as_mut_str();
+// h[0] = 'H';          ⛔ error[E0277]: the type `str` cannot be indexed by `{integer}`
+h.make_ascii_uppercase();   // method giữ đúng UTF-8 thì được</code></pre>
+<pre class="term"><code>[4] sau khi part[0] = 99: nums = [1, 99, 3, 4, 5]
+[5] sau make_ascii_uppercase(): HELLO
+[5] "h∞llo": 5 ký tự, 7 byte → byte 1..4 là '∞', không phải 'h' cũng không phải 'l'</code></pre>
+ <p>Lý do vẫn là UTF-8: thay <code>'h'</code> (1 byte) bằng <code>'∞'</code> (3 byte) thì phải dời cả phần đuôi chuỗi, không thể "gán một ô". Nên <code>&amp;mut str</code> chỉ cho các thao tác <b>giữ đúng UTF-8</b>, như <code>make_ascii_uppercase()</code>.</p>
+
+ <h2 id="ch08-8"><small>8.8 <i>· bài 42</i></small>Đổi qua lại String và str: mượn hay chép?</h2>
+ <p>Hai chiều chuyển đổi có chi phí rất khác nhau. <code>String</code> → <code>&amp;str</code> chỉ là <b>mượn</b> (đưa cái kẹp giấy), không tốn gì. <code>&amp;str</code> → <code>String</code> là <b>chép</b> lên heap (mua sổ mới rồi chép chữ vào).</p>
+ <div class="scroll"><table>
+  <tr><th>Chiều</th><th>Cách</th><th>Chi phí</th></tr>
+  <tr><td><code>String</code> → <code>&amp;str</code></td><td><code>&amp;s[..]</code>, <code>s.as_str()</code>, <code>&amp;s</code> (tự đổi), <code>s.as_mut_str()</code> (cần <code>mut</code>)</td><td>Mượn, không copy</td></tr>
+  <tr><td><code>&amp;str</code> → <code>String</code></td><td><code>.to_string()</code>, <code>String::from()</code>, <code>.to_owned()</code> (bổ sung), <code>.into()</code> (bổ sung)</td><td>Cấp phát heap + copy</td></tr>
+ </table></div>
+ <div class="lcap">Listing 8-5 <span>trích từ projects/s08_42_string_slice_conversion/src/main.rs</span></div>
+<pre><code>/// Hàm nhận &amp;str: dùng được cho CẢ String lẫn string literal
+fn print_string(s: &amp;str) {
+    println!("    print_string nhận: {s:?}");
+}
+
+let mut s = String::from("Hello Rust");
+let a: &amp;str = &amp;s[..];
+let b: &amp;str = s.as_str();
+let c: &amp;String = &amp;s;          // &amp;String, chưa phải &amp;str!
+print_string(&amp;s);             // &amp;String → &amp;str (deref coercion)
+print_string(s.as_str());
+print_string("literal");      // &amp;'static str
+
+let lit = "embedded";
+let s1 = lit.to_string();     // copy lên heap</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s08_42_string_slice_conversion
+[1] &amp;s[..] = "Hello Rust", s.as_str() = "Hello Rust", &amp;s = "Hello Rust"
+[1] kiểu: &amp;str | &amp;str | <span class="hl">&amp;alloc::string::String</span>
+    print_string nhận: "Hello Rust"
+    print_string nhận: "Hello Rust"
+    print_string nhận: "literal"
+[1] sau as_mut_str().make_ascii_uppercase(): HELLO RUST
+[2] to_string / from / to_owned / into → embedded, embedded, embedded, embedded
+[2] lit @ 0x7ff6f1894398 (read-only) · s1 @ 0x1e7d6d72fa0 (heap) → khác nhau, đã COPY</code></pre>
+ <p><b>Deref coercion</b> (tự động "giải tham chiếu" cho khớp kiểu): <code>String</code> biết cách cho mượn nội dung bên trong dưới dạng <code>str</code>. Khi bạn đưa <code>&amp;String</code> vào chỗ cần <code>&amp;str</code>, compiler tự chuyển. Nhờ vậy có <b>quy tắc vàng</b>:</p>
+ <div class="scroll"><table>
+  <tr><th>Tham số</th><th>Nhận được</th><th>Chi phí</th></tr>
+  <tr><td><code>fn f(s: String)</code></td><td>Chỉ <code>String</code>, lấy luôn quyền sở hữu. Literal phải <code>.to_string()</code></td><td>Có thể phải cấp phát</td></tr>
+  <tr><td><code>fn f(s: &amp;String)</code></td><td>Chỉ <code>&amp;String</code></td><td>Không nhận literal</td></tr>
+  <tr><td><b><code>fn f(s: &amp;str)</code></b></td><td><code>&amp;String</code>, <code>&amp;str</code>, literal: <b>tất cả</b></td><td>Không cấp phát</td></tr>
+ </table></div>
+ <p>Đây cũng là lý do ở chương 5 hàm <code>parse_string_as_u32(input: String)</code> bắt test phải viết <code>.to_string()</code> lủng củng. Câu thần chú: <b>nhận <code>&amp;str</code>, trả <code>String</code></b>.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Giống string_view của C++</div>
+  <p><code>fn f(s: &amp;str)</code> giống <code>void f(std::string_view s)</code> thay cho <code>const std::string&amp;</code> trong C++, và giống <code>void f(const char *s)</code> trong C, chỉ khác là có kèm độ dài và chắc chắn là UTF-8 hợp lệ.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Hàm log/parse nhận &amp;str hoặc &amp;[u8]</div>
+  <p>Hàm log hay parse trong firmware nên nhận <code>&amp;str</code> hoặc <code>&amp;[u8]</code>. Khi đó nó chạy được với cả literal trong Flash lẫn buffer nhận từ UART, mà <b>không cần heap</b>.</p>
+ </div>
+
+ <h2 id="ch08-9"><small>8.9 <i>· bài 43</i></small>Nối chuỗi: push_str, +, format!</h2>
+ <p>Cách đơn giản nhất là viết tiếp vào chính cuốn sổ của mình:</p>
+<pre><code>let mut s = String::new();
+s.push_str("Good");     // nối &amp;str
+s.push(' ');            // nối 1 char
+s += "morning";         // += &amp;str (bổ sung)
+println!("[1] {s:?}");  // "Good morning"</code></pre>
+ <p>Quên <code>mut</code> thì gặp lại người quen: <code>error[E0596]: cannot borrow `s` as mutable, as it is not declared as mutable</code>.</p>
+ <p>Toán tử <code>+</code> thì có hai cái bẫy. Bẫy thứ nhất: cộng hai <code>String</code>.</p>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+ --&gt; e2.rs:4:19
+  |
+4 |     let s3 = s1 + s2;
+  |                   ^^ expected `&amp;str`, found `String`
+  |
+help: consider borrowing here
+  |
+4 |     let s3 = s1 + &amp;s2;
+  |                   +</code></pre>
+ <p>Vì sao vế phải phải là <code>&amp;str</code>? Vì phép <code>+</code> của <code>String</code> được định nghĩa bằng trait, đại ý như sau:</p>
+<pre><code>impl Add&lt;&amp;str&gt; for String {
+    fn add(mut self, other: &amp;str) -&gt; String { self.push_str(other); self }
+}</code></pre>
+ <p>Vế trái là <code>self</code>: bị <b>lấy luôn</b> (move). Vế phải là <code>&amp;str</code>: chỉ mượn. <code>&amp;s2</code> có kiểu <code>&amp;String</code>, được deref coercion đổi thành <code>&amp;str</code>. Hàm <code>add</code> viết thêm vào <b>chính cuốn sổ</b> của <code>s1</code> rồi trả nó ra, nên rất nhanh. Bấm để xem:</p>
+</section>
+
+<div class="sim" id="ch08-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const sv=(y,name,val,o={})=>cell(30,y,190,58,name,val,o);
+const hb=(y,s,cap,o={})=>rect(280,y,Math.max(cap,s.length)*24,36,{stroke:o.old?'var(--rule)':'var(--blue)',sw:o.hl?3:2,fill:o.hl?hlfill('var(--blue)'):'var(--bg)',dash:o.old})+txt(286,y+24,s,{fs:15,w:600,op:o.old?0.4:1})+txt(280,y-6,o.label||'',{fs:12,c:'var(--mute)'});
+SIM.mount('ch08-sim3',{
+ title:'Mô phỏng 8-3 · s1 + &s2: ai bị lấy, ai được mượn?',sub:'kết quả "dùng lại buffer" lấy từ output thật',
+ W:640,H:290,
+ code:['let s1 = String::from("Good ");','let s2 = String::from("morning");','let s3 = s1 + &s2;','// println!("{s1}");   ⛔ E0382','println!("{s2}");     // vẫn dùng được'],
+ bg:()=>region(16,40,220,240,'STACK')+region(262,40,370,240,'HEAP'),
+ steps:[
+  {l:1,t:'s1 có sổ riêng',x:'s1 giữ một buffer "Good " (5 byte) trên heap. Không cần mut, vì lát nữa s1 sẽ được trao hẳn cho phép +.',
+   d:()=>sv(60,'s1: String','len 5 · cap 5',{hl:1})+hb(70,'Good ',5,{label:'buffer của s1',hl:1})+arrow(220,89,280,88)},
+  {l:2,t:'s2 có sổ riêng',x:'s2 giữ buffer "morning" (7 byte) ở chỗ khác trên heap.',
+   d:()=>sv(60,'s1: String','len 5 · cap 5')+hb(70,'Good ',5,{label:'buffer của s1'})+arrow(220,89,280,88)+sv(170,'s2: String','len 7 · cap 7',{hl:1,c:'var(--blue)'})+hb(190,'morning',7,{label:'buffer của s2',hl:1})+arrow(220,199,280,208,'var(--blue)')},
+  {l:3,t:'add(self, &str)',x:'s1 bị MOVE vào hàm add (tham số self). &s2 chỉ là &str mượn tạm: dùng xong trả lại ngay.',
+   d:()=>sv(60,'s1: String','',{dead:1,deadText:'(đã move vào add)'})+hb(70,'Good ',5,{label:'buffer giờ thuộc add(self)',hl:1})+sv(170,'s2: String','len 7 · cap 7')+hb(190,'morning',7,{label:'buffer của s2'})+arrow(220,199,280,208,'var(--blue)')+line(400,186,330,112,'var(--ok)',{dash:1})+txt(410,150,'&str mượn để đọc',{fs:13,c:'var(--ok)'})},
+  {l:3,t:'Viết tiếp vào sổ của s1',x:'add gọi push_str("morning") ngay trên buffer của s1 rồi trả nó ra thành s3. Không có chuỗi mới nào được dựng từ đầu. Lần chạy thật: s3.as_ptr() == địa chỉ cũ của s1 → true.',out:'[2] s1 + &s2 = "Good morning"\n[2] s3 dùng lại buffer heap của s1? true',
+   d:()=>sv(60,'s1: String','',{dead:1,deadText:'(đã move)'})+sv(120,'s3: String','len 12',{hl:1})+hb(70,'Good morning',12,{label:'buffer cũ của s1, nay của s3',hl:1})+arrow(220,149,280,88)+sv(200,'s2: String','len 7 · cap 7')+hb(210,'morning',7,{label:'buffer của s2'})+arrow(220,229,280,228,'var(--blue)')},
+  {l:4,t:'s1 không còn dùng được',x:'Bỏ comment dòng 4 thì gặp error[E0382]: borrow of moved value: `s1`. Phiếu sổ của s1 đã nằm trong tay s3.',
+   d:()=>sv(60,'s1: String','',{dead:1,deadText:'(đã move)'})+txt(125,108,'✕ E0382',{a:'middle',fs:14,w:600,c:'var(--red)'})+sv(120,'s3: String','len 12')+hb(70,'Good morning',12,{label:'của s3'})+arrow(220,149,280,88)+sv(200,'s2: String','len 7 · cap 7')+hb(210,'morning',7,{label:'buffer của s2'})+arrow(220,229,280,228,'var(--blue)')},
+  {l:5,t:'s2 vẫn nguyên vẹn',x:'s2 chỉ bị mượn nên vẫn dùng bình thường. Muốn giữ cả s1 thì dùng format!("{s1}{s2}").',out:'[2] s2 vẫn dùng được: "morning"',
+   d:()=>sv(60,'s1: String','',{dead:1,deadText:'(đã move)'})+sv(120,'s3: String','len 12')+hb(70,'Good morning',12,{label:'của s3'})+arrow(220,149,280,88)+sv(200,'s2: String','len 7 · cap 7',{hl:1,c:'var(--ok)'})+hb(210,'morning',7,{label:'buffer của s2',hl:1})+arrow(220,229,280,228,'var(--blue)')}
+ ]});
+}</script>
+
+<section class="body">
+ <p>Bẫy thứ hai: cộng hai literal. Vế trái phải là <code>String</code> (có cuốn sổ để viết tiếp), còn hai literal thì chẳng có heap nào:</p>
+<pre class="err"><code><span class="e">error[E0369]</span>: cannot add `&amp;str` to `&amp;str`
+ --&gt; e3.rs:2:21
+  |
+2 |     let x = "Good " + "morning";
+  |             ------- ^ --------- &amp;str
+  |             |       |
+  |             |       `+` cannot be used to concatenate two `&amp;str` strings
+  |             &amp;str
+  |
+  = note: string concatenation requires an owned `String` on the left
+help: create an owned `String` from a string reference
+  |
+2 |     let x = "Good ".to_owned() + "morning";
+  |                    +++++++++++</code></pre>
+ <p>Cuối cùng là <code>format!</code>: giống <code>println!</code> nhưng trả về một <code>String</code> mới, không move ai.</p>
+ <div class="lcap">Listing 8-6 <span>trích từ projects/s08_43_string_concat/src/main.rs</span></div>
+<pre><code>let s4 = s3 + ", " + "have a nice day" + "!";   // chuỗi nhiều phép +
+let x = "Good ".to_owned() + "morning";
+let a = String::from("Hello");
+let b = String::from("Rust");
+let c = format!("{a}, {b}!");                    // a, b vẫn dùng được
+
+let mut frame = String::with_capacity(32);       // xin đủ một lần
+let cap_before = frame.capacity();
+for part in ["$GPGGA", ",123519", ",4807.038", ",N"] {
+    frame.push_str(part);
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s08_43_string_concat
+[1] "Good morning"
+[2] s1 + &amp;s2 = "Good morning"
+[2] s3 dùng lại buffer heap của s1? true
+[2] s2 vẫn dùng được: "morning"
+[2] "Good morning, have a nice day!"
+[3] "Good ".to_owned() + "morning" = "Good morning"
+[4] format! = "Hello, Rust!" · a = "Hello", b = "Rust" vẫn dùng được
+[5] "$GPGGA,123519,4807.038,N" len = 24, capacity trước/sau = <span class="hl">32/32</span></code></pre>
+ <div class="scroll"><table>
+  <tr><th>Cách</th><th>Vế trái bị move?</th><th>Cấp phát</th><th>Dùng khi</th></tr>
+  <tr><td><code>s.push_str(x)</code> / <code>s += x</code></td><td>Không (cần <code>mut</code>)</td><td>Dùng lại buffer</td><td>Nối dần vào một chuỗi</td></tr>
+  <tr><td><code>s1 + &amp;s2</code></td><td><b>Có</b></td><td>Dùng lại buffer của <code>s1</code></td><td>Nối nhanh, không cần <code>s1</code> nữa</td></tr>
+  <tr><td><code>format!(...)</code></td><td>Không</td><td><b>Mới</b></td><td>Ghép nhiều phần, có định dạng, giữ bản gốc</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">strcat và nỗi sợ tràn buffer</div>
+  <p><code>strcat(dst, src)</code> bắt <b>bạn</b> phải chắc <code>dst</code> đủ chỗ. Sai một byte là buffer overflow, và trên MCU không có MMU thì nó lặng lẽ ghi đè biến bên cạnh. <code>String</code> tự lớn lên khi cần, không bao giờ tràn.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Ghép frame NMEA, lệnh AT</div>
+  <p>Biết trước kích thước tối đa thì dùng <code>String::with_capacity(32)</code> để cấp phát <b>một lần</b>: output trên cho thấy capacity giữ nguyên 32/32 sau khi nối 4 phần. Trong <code>no_std</code> thì dùng <code>heapless::String&lt;N&gt;</code>: <code>push_str</code> trả <code>Err</code> khi đầy, thay vì tràn như <code>strcat</code>.</p>
+ </div>
+
+ <h2 id="ch08-10"><small>8.10 <i>· bài 45</i></small>Bài thực hành TDD: kiểm tra mật khẩu (phần 1)</h2>
+ <p>Ba bài cuối section là một bài tập lớn (Exercise-diy-7): áp dụng <b>TDD</b> (Test-Driven Development, chương 5) để viết chương trình đổi mật khẩu. Mật khẩu <b>mạnh</b> khi:</p>
+ <ol class="plain">
+  <li>Có ít nhất 1 chữ thường <code>[a-z]</code></li>
+  <li>Có ít nhất 1 chữ số <code>[0-9]</code></li>
+  <li>Có ít nhất 1 chữ hoa <code>[A-Z]</code></li>
+  <li>Có ít nhất 1 ký tự trong <code>[$#@]</code></li>
+  <li>Dài tối thiểu 6, tối đa 12</li>
+ </ol>
+ <p>Người dùng nhập mật khẩu hai lần, chương trình báo mạnh/yếu/không khớp. Bước 0 của TDD không phải viết test, mà là <b>liệt kê task</b>:</p>
+<pre><code>// Tasks to be completed
+// 1. take user input
+// 2. check the password strength
+// 3. match the passwords
+// 4. output the status</code></pre>
+ <p>Phát hiện thêm task trong lúc code thì bổ sung vào. Ý tưởng là mỗi lần đi <b>một bước nhỏ</b> và có test kiểm chứng ngay. Bắt đầu bằng task dễ nhất: <i>3. match the passwords</i>.</p>
+ <p><b>🔴 RED:</b> viết test cho một hàm chưa tồn tại. Không compile được là đúng ý:</p>
+<pre><code>#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_when_both_the_passwords_are_same_function_returns_true() {
+        assert_eq!(true, is_password_match());
+    }
+}</code></pre>
+<pre class="err"><code><span class="e">error[E0425]</span>: cannot find function `is_password_match` in this scope
+error: could not compile `pw` (bin "pw" test) due to 1 previous error</code></pre>
+ <p><b>🟢 GREEN, code vừa đủ:</b> định nghĩa hàm <b>bên ngoài</b> <code>mod tests</code>, nhận hai <code>&amp;str</code> (chỉ đọc nên mượn là đủ), tạm thời luôn trả <code>true</code>. Trong module test thêm <code>use crate::*;</code> để thấy được hàm. Rồi viết ngay một test <b>buộc phải sửa</b>:</p>
+<pre><code>fn is_password_match(passwd_1: &amp;str, passwd_2: &amp;str) -&gt; bool {
+    true
+}
+
+mod tests {
+    use crate::*;     // lấy MỌI item ở gốc crate vào scope
+    // ...
+    #[test]
+    fn test_when_both_the_passwords_are_not_same_function_returns_false() {
+        assert_eq!(false, is_password_match("abc", "abcd"));
+    }
+}</code></pre>
+<pre class="term"><code>running 2 tests
+test tests::test_when_both_the_passwords_are_same_function_returns_true ... ok
+test tests::test_when_both_the_passwords_are_not_same_function_returns_false ... <span class="hl">FAILED</span>
+---- tests::test_when_both_the_passwords_are_not_same_function_returns_false stdout ----
+thread 'tests::test_when_both_the_passwords_are_not_same_function_returns_false' (21516) panicked at src\main.rs:18:9:
+assertion `left == right` failed
+  left: false
+ right: true
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <p class="cap">Kèm theo là cảnh báo <code>unused variable: `passwd_1`</code> vì stub chưa dùng tham số.</p>
+ <div class="scroll"><table>
+  <tr><th>Cú pháp</th><th>Nghĩa</th></tr>
+  <tr><td><code>use crate::*;</code></td><td><code>crate</code> = gốc crate hiện tại, <code>*</code> = wildcard (mọi item). <b>Mỗi module con cần một dòng riêng</b>, module con không thừa hưởng <code>use</code> của module cha</td></tr>
+  <tr><td><code>use super::super::f;</code></td><td>Đường dẫn tương đối, phải đếm số cấp (chương 5)</td></tr>
+ </table></div>
+ <p><b>🟢 Code thật rồi 🔵 refactor:</b> bản đầu viết <code>if passwd_1 == passwd_2 { true } else { false }</code>. Phép so sánh bản thân đã là <code>bool</code>, nên rút gọn còn một dòng. Giảng viên comment bản cũ lại, refactor, <b>chạy lại test</b>, pass rồi mới dọn code. Task 3 xong.</p>
+<pre><code>fn is_password_match(passwd_1: &amp;str, passwd_2: &amp;str) -&gt; bool {
+    passwd_1 == passwd_2
+}</code></pre>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Tên hàm bool bắt đầu bằng is_</div>
+  <p><code>is_password_match</code> đọc lên là biết hàm trả lời câu hỏi có/không. Và một mẹo TDD của giảng viên: thiết kế hàm <b>có giá trị trả về</b> thì mới so được bằng <code>assert_eq!</code>.</p>
+ </div>
+ <p>Sang task 2. Quy ước tạm: <b>weak = 0, strong = 1</b> (sau này dùng <code>enum</code>). Test đầu tiên là chuỗi rỗng, stub chỉ cần <code>0</code>. Rồi thêm các test weak: chỉ có <code>a-z</code>, chỉ có <code>A-Z</code>, chỉ có số, ngắn hơn 6, dài hơn 12.</p>
+<pre><code>mod password_strength {
+    use crate::*;                       // module mới → lại cần dòng use
+    #[test]
+    fn test_when_password_is_empty_string_function_returns_weak() {
+        assert_eq!(0, check_password_strength(""));
+    }
+    // ... "abc", "ABC", "123", "aB1$", "abcdEF@123456789"
+}
+
+fn check_password_strength(password: &amp;str) -&gt; i32 {
+    0          // code vừa đủ để pass
+}</code></pre>
+<pre class="term"><code>running 8 tests
+...
+test result: <span class="hl">ok. 8 passed</span>; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Cái bẫy: xanh hết mà code chưa làm gì</div>
+  <p>Cả 8 test đều pass, trong khi <code>check_password_strength</code> <b>luôn trả 0</b>. Test chỉ kiểm tra một chiều (toàn "weak") nên stub cũng qua. <b>Test pass vì lý do sai.</b> Bài học: luôn có ít nhất một test cho chiều ngược lại (một mật khẩu mạnh phải trả <code>1</code>). Đó là việc của phần 2.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Bổ sung</div>
+ <div class="box w"><div class="t">Hai cảnh báo hay gặp (đã chạy thử)</div>
+  <div class="scroll"><table>
+   <tr><th>Code</th><th>Cảnh báo</th></tr>
+   <tr><td><code>assert_eq!(true, f(..))</code></td><td>Clippy: <code>used assert_eq! with a literal bool</code>, gợi ý <code>assert!(..)</code>. Crate giữ cách viết bài giảng và thêm <code>#[allow(clippy::bool_assert_comparison)]</code></td></tr>
+   <tr><td>Tên test <code>..._only_A_to_Z_letters</code> (như lời giải khóa)</td><td><code>function ... should have a snake case name</code>: đổi thành <code>a_to_z</code> hoặc <code>uppercase</code></td></tr>
+  </table></div>
+ </div>
+
+ <h2 id="ch08-11"><small>8.11 <i>· bài 46</i></small>Kiểm tra mật khẩu (phần 2): mỗi điều kiện một hàm nhỏ</h2>
+ <p>Thay vì viết một hàm to, giảng viên tách mỗi tiêu chí thành một helper <code>is_...</code> có test riêng. Bước trung gian: viết khung logic bằng biến, giả định <b>trường hợp xấu nhất</b>, test cũ vẫn pass. Sau đó lần lượt thay từng biến bằng lời gọi hàm.</p>
+<pre><code>fn check_password_strength(password: &amp;str) -&gt; i32 {
+    let contains_lower_case_letters = false;
+    let contains_upper_case_letters = false;
+    let contains_digits = false;
+    let contains_allowed_special_chars = false;
+    let contains_not_allowed_special_chars = true;   // xấu nhất
+
+    if contains_lower_case_letters &amp;&amp; contains_upper_case_letters &amp;&amp; contains_digits
+        &amp;&amp; contains_allowed_special_chars &amp;&amp; !contains_not_allowed_special_chars {
+        1
+    } else {
+        0
+    }
+}</code></pre>
+ <p>Helper đầu tiên: có chữ thường không? Stub <code>{ true }</code> qua test <code>"abc"</code>, nhưng rớt test <code>"ABC123"</code>:</p>
+<pre class="term"><code>test tests::test_when_password_does_not_contain_lower_case_letters_function_returns_false ... FAILED
+assertion failed: !is_password_contain_lower_case_letters("ABC123")
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <p class="cap">Ở đây dùng <code>assert!(!...)</code> nên thông báo chỉ in biểu thức. Với <code>assert_eq!(false, ...)</code> thì bạn thấy <code>left</code>/<code>right</code>.</p>
+ <p>Code thật: duyệt từng ký tự bằng <code>for ch in password.chars()</code>, gặp chữ thường là <b>thoát sớm</b>:</p>
+ <div class="lcap">Listing 8-7 <span>trích từ exercises/s08_46_diy7_password_part2/src/main.rs</span></div>
+<pre><code>fn is_password_contain_lower_case_letters(password: &amp;str) -&gt; bool {
+    for ch in password.chars() {      // chars(): lần lượt từng ký tự
+        if ch.is_ascii_lowercase() {
+            return true;              // thấy 1 chữ thường là đủ → thoát sớm
+        }
+    }
+    false                             // duyệt hết mà không thấy
+}
+
+fn is_allowed_special_char(ch: char) -&gt; bool {
+    ch == '$' || ch == '#' || ch == '@'
+}
+
+/// Có ký tự nào KHÔNG phải chữ/số và cũng KHÔNG phải $#@ không? (vd '_', '!', ' ', 'é')
+fn is_password_contains_not_allowed_special_chars(password: &amp;str) -&gt; bool {
+    for ch in password.chars() {
+        if !ch.is_ascii_alphanumeric() &amp;&amp; !is_allowed_special_char(ch) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_password_length_valid(password: &amp;str) -&gt; bool {
+    (6..=12).contains(&amp;password.len())   // = len &gt;= 6 &amp;&amp; len &lt;= 12
+}</code></pre>
+ <ul class="notes">
+  <li><code>"aBC1"</code>: <code>a</code> là chữ thường → <code>return true</code> ngay, không xét <code>B</code>, <code>C</code>, <code>1</code>. <code>"ABC123"</code>: xét đủ 6 ký tự, không có → <code>false</code>.</li>
+  <li>Chữ hoa làm y hệt với <code>is_ascii_uppercase()</code>; chữ số với <code>is_ascii_digit()</code>. Các helper này là lời giải bài tập về nhà của giảng viên.</li>
+  <li>Bản gọn (dùng closure, học ở chương 19): <code>password.chars().any(|c| c.is_ascii_lowercase())</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">len() đếm byte</div>
+  <p><code>.len()</code> là số <b>byte</b>, không phải số ký tự (mục 8.5). Ở đây không sao, vì mật khẩu hợp lệ chỉ gồm ký tự ASCII (1 byte). Mật khẩu có <code>é</code> đã bị loại ở điều kiện "không có ký tự đặc biệt khác".</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cùng hàm đó trong C</div>
+<pre><code>bool has_lower(const char *s) {
+    for (; *s; s++) if (islower((unsigned char)*s)) return true;   /* phải ép unsigned char */
+    return false;
+}</code></pre>
+  <p>Rust không cần <code>'\0'</code> để biết chỗ dừng, và không có bẫy <code>islower</code> với <code>char</code> âm (undefined behavior trong C).</p>
+ </div>
+ <p>Giờ thêm test <b>STRONG</b> để phá cái bẫy phần 1. Với stub <code>{ 0 }</code>, test này rớt ngay; với logic thật thì pass:</p>
+<pre><code>#[test]
+fn test_when_password_meets_all_criteria_function_returns_strong() {
+    assert_eq!(1, check_password_strength("Abc12$"));
+    assert_eq!(1, check_password_strength("Zz9#Zz9@Zz9$"));   // đúng 12 ký tự (biên trên)
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s08_46_diy7_password_part2
+abc             → weak
+Abc123          → weak
+Abc12$          → STRONG
+Abc12$_x        → weak
+Abcdef12$xyz9   → weak
+match("Abc12$", "Abc12$") = true
+<span class="pr">$</span> cargo test -p s08_46_diy7_password_part2
+running 18 tests
+...
+test result: <span class="hl">ok. 18 passed</span>; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+ <h2 id="ch08-12"><small>8.12 <i>· bài 47</i></small>Kiểm tra mật khẩu (phần 3): in trạng thái và ghép chương trình</h2>
+ <p>Giảng viên viết lại hàm kiểm tra ký tự cấm bằng <code>continue</code>, giống hệt C: bỏ qua phần còn lại của vòng, sang ký tự kế tiếp. (<code>break</code> mới là thoát vòng.) Điều kiện <code>$ @ #</code> xuất hiện ở hai hàm nên được gom vào một hàm <code>is_allowed_special_chars</code>: code lặp lại thì lúc sửa dễ sót một chỗ.</p>
+<pre><code>fn is_password_contains_illegal_special_chars(password: &amp;str) -&gt; bool {
+    for ch in password.chars() {
+        if ch.is_ascii_alphanumeric() || is_allowed_special_chars(ch) {
+            continue;          // ký tự hợp lệ → sang ký tự kế tiếp
+        }
+        return true;           // tới được đây = ký tự không hợp lệ
+    }
+    false
+}</code></pre>
+ <p>Task 4 <i>output the status</i>: hàm trả về một câu thông báo. Viết <code>-&gt; &amp;str</code> thì compiler hỏi một câu rất hay:</p>
+<pre class="err"><code><span class="e">error[E0106]</span>: missing lifetime specifier
+ --&gt; src\main.rs:3:61
+  |
+3 | fn print_status(weak_or_strong: i32, match_status: bool) -&gt; &amp;str {
+  |                                                             ^ expected named lifetime parameter
+  |
+  = help: this function's return type contains a borrowed value, but there is no value for it to be borrowed from
+help: consider using the `'static` lifetime, but this is uncommon unless you're returning a borrowed value from a `const` or a `static`
+  |
+3 | fn print_status(weak_or_strong: i32, match_status: bool) -&gt; &amp;'static str {
+  |                                                              +++++++</code></pre>
+ <p>Hàm trả về một <b>tham chiếu</b>, nên compiler muốn biết: mượn từ đâu, sống bao lâu? Không có tham số nào là tham chiếu để "mượn theo". Nhưng chuỗi trả về là literal, nằm trong <code>.rodata</code> (trên MCU là Flash) suốt đời chương trình, nên ghi rõ lifetime <b><code>'static</code></b>. Lifetime học kỹ ở chương 17; bây giờ chỉ cần nhớ: <b>literal có lifetime <code>'static</code></b>.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">return "..." hợp lệ, return buf thì không</div>
+  <p>Trong C, <code>const char *print_status(...) { return "..."; }</code> hợp lệ vì literal là static. Nhưng C không phân biệt được nó với <code>return buf;</code> khi <code>buf</code> là mảng local, tức trả về con trỏ treo. Rust bắt bạn nói rõ.</p>
+ </div>
+ <p>Khi <code>assert_eq!</code> so hai chuỗi khác nhau, nó in <b>nguyên văn cả hai</b>. Giảng viên gặp lỗi chỉ vì "Strong" và "strong":</p>
+<pre class="term"><code>assertion `left == right` failed
+  left: "Password is <span class="hl">S</span>trong and password change was successful"
+ right: "Password is <span class="hl">s</span>trong and password change was successful"</code></pre>
+ <p>Rồi thêm test weak, rồi bài tập về nhà: mật khẩu <b>không khớp</b> (dù mạnh) phải báo "do not match". Phiên bản if/else đầu tiên rớt test này:</p>
+<pre class="term"><code>test tests::test_when_passwords_do_not_match_print_do_not_match_and_unsuccessful ... FAILED
+assertion `left == right` failed
+  left: "Passwords do not match and password change was unsuccessful"
+ right: "Password is strong and password change was successful"</code></pre>
+ <p>Lời giải: kiểm tra <code>match_status</code> <b>trước</b>. Điều kiện "chặn" luôn đặt đầu tiên.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 660 200" role="img" aria-label="Cây quyết định: match_status false thì do not match; true thì xét STRONG, có thì strong successful, không thì weak unsuccessful">
+  <rect x="16" y="76" width="150" height="44" rx="22" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="91" y="104" font-size="15" font-weight="600" text-anchor="middle">match_status?</text>
+  <path d="M166 90 C200 90 200 36 236 36" fill="none" stroke="var(--red)" stroke-width="2.5"/>
+  <text x="120" y="62" font-size="13" style="fill:var(--red)">false</text>
+  <rect x="236" y="16" width="400" height="40" fill="var(--bg)" stroke="var(--red)" stroke-width="2"/>
+  <text x="248" y="41" font-size="13">"Passwords do not match … unsuccessful"</text>
+  <path d="M166 108 C200 108 200 140 236 140" fill="none" stroke="var(--ok)" stroke-width="2.5"/>
+  <text x="128" y="142" font-size="13" style="fill:var(--ok)">true</text>
+  <rect x="236" y="118" width="150" height="44" rx="22" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="311" y="146" font-size="14" font-weight="600" text-anchor="middle">== STRONG?</text>
+  <path d="M386 130 C400 130 400 96 416 96" fill="none" stroke="var(--ok)" stroke-width="2.5"/>
+  <rect x="416" y="76" width="226" height="40" fill="var(--bg)" stroke="var(--ok)" stroke-width="2"/>
+  <text x="426" y="101" font-size="13">"… strong … successful"</text>
+  <path d="M386 152 C400 152 400 176 416 176" fill="none" stroke="var(--mute)" stroke-width="2.5"/>
+  <rect x="416" y="156" width="226" height="40" fill="var(--bg)" stroke="var(--mute)" stroke-width="2"/>
+  <text x="426" y="181" font-size="13">"… weak … unsuccessful"</text>
+ </svg></div><figcaption><b>Hình 8-5.</b> Thứ tự kiểm tra trong <code>print_status</code>: không khớp thì báo ngay, bất kể mạnh hay yếu.</figcaption></figure>
+ <div class="lcap">Listing 8-8 <span>trích từ exercises/s08_47_diy7_password_part3/src/main.rs</span></div>
+<pre><code>const WEAK: i32 = 0;
+const STRONG: i32 = 1;
+
+fn main() {
+    let (passwd, re_entered_passwd) = prompt_passwd_change_message();
+    println!(
+        "{}",
+        print_status(
+            check_password_strength(&amp;passwd),          // &amp;String → &amp;str
+            is_password_match(&amp;passwd, &amp;re_entered_passwd)
+        )
+    );
+}
+
+fn read_line_trimmed() -&gt; String {
+    let mut line = String::new();
+    io::stdin()
+        .read_line(&amp;mut line)
+        .expect("Error while reading from stdin");
+    line.trim().to_string()
+}
+
+fn print_status(weak_or_strong: i32, match_status: bool) -&gt; &amp;'static str {
+    if !match_status {
+        "Passwords do not match and password change was unsuccessful"
+    } else if weak_or_strong == STRONG {
+        "Password is strong and password change was successful"
+    } else {
+        "Password is weak and password change was unsuccessful"
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> printf 'Abc12$\nAbc12$\n' | cargo run -q -p s08_47_diy7_password_part3
+###### Set New Password ######
+1. At least 1 letter between [a-z]
+2. At least 1 number between [0-9]
+3. At least 1 letter between [A-Z]
+4. At least 1 character from [$#@]
+5. Minimum length of transaction password: 6
+6. Maximum length of transaction password: 12
+
+Enter New Password:
+Re-enter New Password:
+<span class="hl">Password is strong and password change was successful</span></code></pre>
+ <p class="cap">Nhập <code>abc</code>/<code>abc</code> thì dòng cuối là <code>Password is weak and password change was unsuccessful</code>. Nhập <code>Abc12$</code>/<code>Abc12#</code> thì là <code>Passwords do not match and password change was unsuccessful</code>. <code>cargo test</code>: <code>ok. 12 passed</code>.</p>
+ <ul class="notes">
+  <li>Phần I/O (<code>prompt_passwd_change_message</code>, <code>read_line_trimmed</code>) giữ <b>mỏng</b>, không unit test. Logic thuần thì được test kỹ (chương 5).</li>
+  <li><code>prompt_passwd_change_message()</code> trả về <b>tuple</b> <code>(String, String)</code>: hai giá trị một lúc. Tuple học ở chương 11.</li>
+  <li>Đổi số <code>0</code>/<code>1</code> thành hằng <code>WEAK</code>/<code>STRONG</code> là refactor bổ sung: test đọc dễ hơn hẳn, <code>print_status(STRONG, false)</code>. Khi học <code>enum</code> sẽ thay bằng <code>enum Strength { Weak, Strong }</code>.</li>
+ </ul>
+
+ <h2 id="ch08-13"><small>8.13</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 8-1: é chiếm mấy byte?</div>
+  <p>Chữ <code>é</code> (U+00E9) chiếm mấy byte UTF-8? Mã hóa bằng tay rồi kiểm tra bằng <code>as_bytes()</code>.</p>
+  <div class="sol">Lời giải</div>
+  <p>U+00E9 nằm trong <code>0080..07FF</code> nên là <b>2 byte</b>. <code>0xE9</code> = <code>000 1110 1001</code>, chia thành <code>00011 | 101001</code>. Byte 1 = <code>110 00011</code> = <code>0xC3</code>, byte 2 = <code>10 101001</code> = <code>0xA9</code>.</p>
+<pre><code>println!("{:02X?}", "é".as_bytes());
+println!("{:02X?}", "à".as_bytes());</code></pre>
+<pre class="term"><code>[C3, A9]
+[C3, A0]</code></pre>
+  <p>Dòng thứ hai là lý do LCD HD44780 hiện 2 ký tự rác khi bạn gửi <code>"à"</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 8-2: Vừa một dòng LCD 16x2</div>
+  <p>Viết <code>fn fits_lcd_line(s: &amp;str) -&gt; bool</code> trả <code>true</code> nếu chuỗi chỉ có ASCII và dài tối đa 16 ký tự.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn fits_lcd_line(s: &amp;str) -&gt; bool {
+    s.is_ascii() &amp;&amp; s.len() &lt;= 16      // ASCII → len (byte) == số ký tự
+}
+fn main() {
+    for s in ["Temp: 25C", "Nhiệt độ", "Temperature=25.5C"] {
+        println!("{s:?} → {}", fits_lcd_line(s));
+    }
+}</code></pre>
+<pre class="term"><code>"Temp: 25C" → true
+"Nhiệt độ" → false
+"Temperature=25.5C" → false</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 8-3: Cắt chuỗi không cắt đôi ký tự</div>
+  <p>Viết <code>fn truncate_for_lcd(s: &amp;str, max_bytes: usize) -&gt; &amp;str</code>: cắt còn tối đa <code>max_bytes</code> byte, nhưng không bao giờ cắt giữa một ký tự (không panic).</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn truncate_for_lcd(s: &amp;str, max_bytes: usize) -&gt; &amp;str {
+    if s.len() &lt;= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while !s.is_char_boundary(end) {
+        end -= 1;                      // lùi về ranh giới ký tự gần nhất
+    }
+    &amp;s[..end]
+}
+fn main() {
+    println!("{:?}", truncate_for_lcd("hello+∞", 8));
+    println!("{:?}", truncate_for_lcd("hello+∞", 9));
+    println!("{:?}", truncate_for_lcd("Xin chào", 7));
+}</code></pre>
+<pre class="term"><code>"hello+"
+"hello+∞"
+"Xin ch"</code></pre>
+  <p>Byte 8 nằm giữa <code>∞</code> (byte 6..9) nên lùi về 6. Với <code>"Xin chào"</code>, byte 7 nằm giữa <code>à</code> (byte 6..8) nên cũng lùi về 6.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 8-4: Sửa tham số cho dễ gọi</div>
+  <p>Hàm <code>fn count_vowels(s: String) -&gt; usize</code> bắt người gọi phải đưa <code>String</code>. Sửa để gọi được cả <code>count_vowels("hello")</code> lẫn <code>count_vowels(&amp;my_string)</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn count_vowels(s: &amp;str) -&gt; usize {
+    s.chars().filter(|c| "aeiou".contains(*c)).count()
+}
+fn main() {
+    let my_string = String::from("embedded rust");
+    println!("{}", count_vowels("hello"));
+    println!("{}", count_vowels(&amp;my_string));      // deref coercion
+}</code></pre>
+<pre class="term"><code>2
+4</code></pre>
+  <p>Chỉ đổi kiểu tham số thành <code>&amp;str</code>, thân hàm giữ nguyên.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 8-5: Tên file log và lệnh AT</div>
+  <p>Có <code>let dev = String::from("sensor"); let id = 7;</code>. Tạo <code>"sensor_7.log"</code> mà <code>dev</code> vẫn dùng được. Sau đó viết <code>fn wifi_cmd(ssid: &amp;str, pass: &amp;str) -&gt; String</code> tạo lệnh <code>AT+CWJAP="ssid","pass"\r\n</code>, cấp phát đúng một lần.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn wifi_cmd(ssid: &amp;str, pass: &amp;str) -&gt; String {
+    let mut cmd = String::with_capacity(16 + ssid.len() + pass.len());
+    cmd.push_str("AT+CWJAP=\"");
+    cmd.push_str(ssid);
+    cmd.push_str("\",\"");
+    cmd.push_str(pass);
+    cmd.push_str("\"\r\n");
+    cmd
+}
+fn main() {
+    let dev = String::from("sensor");
+    let id = 7;
+    let name = format!("{dev}_{id}.log");          // không move dev
+    println!("{name} · dev vẫn còn: {dev}");
+    let cmd = wifi_cmd("HomeAP", "s3cret");
+    println!("{cmd:?} len={} cap={}", cmd.len(), cmd.capacity());
+}</code></pre>
+<pre class="term"><code>sensor_7.log · dev vẫn còn: sensor
+"AT+CWJAP=\"HomeAP\",\"s3cret\"\r\n" len=28 cap=28</code></pre>
+  <p>Đừng dùng <code>dev + "_7.log"</code>: phép <code>+</code> sẽ move <code>dev</code>. Ở <code>wifi_cmd</code>, capacity tính trước vừa khít nên không có lần cấp phát lại nào. Cách một dòng: <code>format!("AT+CWJAP=\"{ssid}\",\"{pass}\"\r\n")</code>.</p>
+ </div>
+
+ <h2 id="ch08-14"><small>8.14</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>"Hello"</code> có kiểu gì? <span class="o">A. <code>String</code> · B. <code>&amp;str</code> · C. <code>char[]</code></span></li>
+  <li><code>size_of::&lt;String&gt;()</code> trên máy 64-bit bằng bao nhiêu? <span class="o">A. 8 · B. 16 · C. 24</span></li>
+  <li><code>"hello+∞".len()</code> bằng? <span class="o">A. 7 · B. 9 · C. 28</span></li>
+  <li>☺ (U+263A) chiếm mấy byte UTF-8? <span class="o">A. 2 · B. 3 · C. 4</span></li>
+  <li><code>&amp;s1[0..=3]</code> (với <code>s1: String</code>) có copy dữ liệu không? <span class="o">A. Có, ra String mới · B. Không, chỉ là &amp;str trỏ vào heap của s1</span></li>
+  <li>Hàm <code>fn f(s: &amp;str)</code> có nhận được <code>&amp;my_string</code> không? <span class="o">A. Có, nhờ deref coercion · B. Không</span></li>
+  <li>Sau <code>let s3 = s1 + &amp;s2;</code>, biến nào còn dùng được? <span class="o">A. s1, s2, s3 · B. s2, s3 · C. chỉ s3</span></li>
+  <li><code>"a" + "b"</code> cho kết quả gì? <span class="o">A. <code>"ab"</code> · B. Lỗi E0369</span></li>
+  <li><code>&amp;"hello+∞"[6..8]</code> chạy ra sao? <span class="o">A. <code>"∞"</code> · B. Panic: byte 8 không phải ranh giới ký tự</span></li>
+  <li><code>fn f() -&gt; &amp;str { "hi" }</code> có compile không? <span class="o">A. Có · B. Không, E0106: phải viết <code>&amp;'static str</code></span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td><code>&amp;'static str</code>, nằm trong binary</td></tr>
+  <tr><td>2</td><td><b>C</b></td><td>ptr + len + capacity, 3 × 8 byte</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>6 byte ASCII + 3 byte của <code>∞</code></td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Nằm trong <code>0800..FFFF</code> (slide ghi nhầm)</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Slice chỉ có ptr + len, output thật: cùng địa chỉ</td></tr>
+  <tr><td>6</td><td><b>A</b></td><td><code>&amp;String</code> tự đổi thành <code>&amp;str</code></td></tr>
+  <tr><td>7</td><td><b>B</b></td><td><code>s1</code> bị move vào <code>add(self, ..)</code></td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Vế trái phải là <code>String</code> có buffer để nối vào</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td><code>∞</code> chiếm byte 6..9; dùng <code>get(6..8)</code> sẽ nhận <code>None</code></td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Không có tham số tham chiếu để mượn theo; literal sống <code>'static</code></td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Hai loại chuỗi: <code>&amp;str</code> (mượn, bất biến; literal nằm trong <code>.rodata</code>/Flash) và <code>String</code> (sở hữu, trên heap, thay đổi được).</li>
+   <li><code>String</code> = 3 word trên stack (<code>ptr</code>, <code>len</code>, <code>capacity</code>) + buffer heap; <code>&amp;str</code> = 2 word. Không có <code>'\0'</code>. Hết chỗ thì capacity gấp đôi.</li>
+   <li><code>let s2 = s1;</code> là move (<code>s1</code> vô hiệu, E0382), <code>.clone()</code> là deep copy, <code>i32</code> thì copy.</li>
+   <li>UTF-8: mỗi ký tự 1–4 byte. <code>.len()</code> đếm byte, <code>.chars().count()</code> đếm ký tự. <code>s[0]</code> bị cấm (E0277): dùng <code>.chars().nth(i)</code>, <code>.as_bytes()</code>, <code>.into_bytes()</code>.</li>
+   <li>Slice <code>&amp;s[a..b]</code> theo byte, cắt giữa ký tự là panic; <code>get(a..b)</code> và <code>is_char_boundary</code> an toàn.</li>
+   <li>Nhận <code>&amp;str</code>, trả <code>String</code>. <code>s1 + &amp;s2</code> move <code>s1</code>; <code>format!</code> không move ai; <code>&amp;str + &amp;str</code> lỗi E0369.</li>
+   <li>TDD: task list → test fail → code vừa đủ → test buộc phải sửa → refactor. Luôn có test cho chiều ngược lại. Trả về literal thì <code>-&gt; &amp;'static str</code>.</li>
+   <li>Embedded: literal ở Flash, <code>no_std</code> dùng <code>heapless::String&lt;N&gt;</code>, gửi UART bằng <code>.as_bytes()</code>, đừng index text UTF-8 theo byte.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 8</span><span>Tiếp theo: Ownership · Udemy bài 48–49</span></div>
+</div></div>
+</section>

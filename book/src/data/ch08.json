@@ -1,0 +1,26 @@
+{"errors":[
+ {"code":"E0599","msg":"no method named `push_str` found for reference `&str` in the current scope","hint":"Gọi method của String trên &str (literal). Literal không sửa được: tạo String bằng String::from(..) hoặc .to_string() rồi mới push_str.","where":"ch08-1"},
+ {"code":"E0596","msg":"cannot borrow `s` as mutable, as it is not declared as mutable","hint":"Sửa chuỗi (push_str, push, +=) hoặc mượn &mut mà biến gốc thiếu mut. Thêm mut vào let.","where":"ch08-7"},
+ {"code":"E0425","msg":"cannot find value / function in this scope","hint":"Dùng biến đã hết scope, hoặc gọi hàm chưa tồn tại (bước RED của TDD). Trong mod tests nhớ thêm use crate::*; cho từng module.","where":"ch08-10"},
+ {"code":"E0382","msg":"borrow of moved value: `s1`","hint":"String đã bị move (let s2 = s1;, s1 + &s2, into_bytes()). Dùng .clone(), mượn &s1, hoặc format! để không move.","where":"ch08-4"},
+ {"code":"E0277","msg":"the type `str` cannot be indexed by `{integer}`","hint":"Chuỗi UTF-8 không index bằng số được. Dùng .chars().nth(i) để lấy ký tự, .as_bytes()[i] hoặc .bytes().nth(i) để lấy byte, &s[a..b] để cắt.","where":"ch08-6"},
+ {"code":"E0594","msg":"cannot assign to `part[_]`, which is behind a `&` reference","hint":"Gán qua slice mượn bằng &. Đổi thành &mut arr[a..b] (và mảng gốc phải mut).","where":"ch08-7"},
+ {"code":"E0308","msg":"mismatched types: expected `&str`, found `String`","hint":"Gặp ở s1 + s2: vế phải của + phải là &str. Viết s1 + &s2.","where":"ch08-9"},
+ {"code":"E0369","msg":"cannot add `&str` to `&str`","hint":"Vế trái của + phải là String sở hữu. Viết \"a\".to_owned() + \"b\" hoặc format!.","where":"ch08-9"},
+ {"code":"E0106","msg":"missing lifetime specifier","hint":"Hàm trả về &str mà không có tham số tham chiếu để mượn theo. Trả literal thì viết -> &'static str; còn lại cân nhắc trả String.","where":"ch08-12"}
+],
+"terms":[
+ {"en":"string literal","vi":"chuỗi hằng","note":"kiểu &'static str, nằm trong .rodata/Flash, không sửa được","where":"ch08-1"},
+ {"en":"String","vi":"chuỗi sở hữu trên heap","note":"3 word trên stack: ptr, len, capacity","where":"ch08-2"},
+ {"en":"capacity","vi":"dung lượng đã cấp phát","note":"số byte đã xin trên heap; đầy thì tăng gấp đôi","where":"ch08-3"},
+ {"en":"associated function","vi":"hàm gắn với kiểu","note":"gọi bằng ::, vd String::new(), không cần instance","where":"ch08-1"},
+ {"en":"UTF-8","vi":"mã hóa Unicode 8-bit","note":"mỗi ký tự 1–4 byte; ASCII giữ nguyên 1 byte","where":"ch08-5"},
+ {"en":"Unicode Scalar Value","vi":"giá trị vô hướng Unicode (USV)","note":"giá trị của một char, luôn 4 byte","where":"ch08-5"},
+ {"en":"char boundary","vi":"ranh giới ký tự","note":"cắt slice chuỗi phải đúng ranh giới, sai thì panic","where":"ch08-6"},
+ {"en":"string slice","vi":"lát cắt chuỗi","note":"&str: ptr + len, trỏ vào dữ liệu có sẵn, không copy","where":"ch08-7"},
+ {"en":"deref coercion","vi":"tự động giải tham chiếu cho khớp kiểu","note":"&String tự đổi thành &str khi truyền vào hàm","where":"ch08-8"},
+ {"en":"grapheme cluster","vi":"cụm chữ người đọc thấy","note":"một chữ có thể gồm nhiều char (chữ + dấu)","where":"ch08-6"},
+ {"en":"iterator","vi":"bộ lặp","note":"nhả từng phần tử mỗi lần next(), hết thì None; vd chars()","where":"ch08-6"},
+ {"en":"Test-Driven Development","vi":"phát triển hướng kiểm thử (TDD)","note":"RED → GREEN → REFACTOR, viết test trước code","where":"ch08-10"},
+ {"en":"'static lifetime","vi":"thời gian sống 'static","note":"sống suốt chương trình; literal có lifetime 'static","where":"ch08-12"}
+]}

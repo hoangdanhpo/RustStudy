@@ -1,0 +1,1080 @@
+<section class="chapter" id="ch03" data-title="Biến và kiểu dữ liệu">
+<div class="band"><div class="page">
+<div class="head"><span>Phần I · Làm quen với Rust</span><span>Udemy bài 13–20</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 3</div>
+  <h1>Tủ linh kiện: mỗi ngăn một cỡ</h1>
+  <p class="orig">Variables and Data types</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Các kiểu nguyên thủy <code>u8</code>…<code>i128</code>, <code>f64</code>, <code>bool</code>, <code>char</code> và kích thước thật của chúng</li>
+    <li>Biến mặc định <b>không sửa được</b>, muốn sửa phải ghi <code>mut</code></li>
+    <li>Rust không bao giờ tự đổi kiểu: ép bằng <code>as</code>, và <code>as</code> có thể cắt mất dữ liệu</li>
+    <li><code>char</code> 4 byte khác hẳn <code>char</code> của C, còn <code>b'A'</code> mới là một byte</li>
+    <li>Mảng <code>[T; N]</code>, kiểm tra biên, vòng <code>for</code>, toán tử <code>%</code> quay vòng, tràn số</li>
+    <li>Viết hàm: tham số bắt buộc ghi kiểu, dòng cuối không <code>;</code> là giá trị trả về</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Tủ linh kiện có ngăn cỡ 1, 2, 4, 8 byte; ngăn let có khóa, ngăn let mut mở">
+   <rect x="20" y="20" width="420" height="262" rx="6" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <g font-family="JetBrains Mono,monospace" font-size="14">
+    <rect x="36" y="36" width="52" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="62" y="66" text-anchor="middle" fill="var(--acc)" font-weight="600">u8</text>
+    <rect x="96" y="36" width="104" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="148" y="66" text-anchor="middle" fill="var(--acc)" font-weight="600">u16</text>
+    <rect x="208" y="36" width="216" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="316" y="66" text-anchor="middle" fill="var(--acc)" font-weight="600">u32 · i32 · f32 · char</text>
+    <rect x="36" y="98" width="388" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="230" y="128" text-anchor="middle" fill="var(--acc)" font-weight="600">u64 · i64 · f64 · usize (PC)</text>
+    <rect x="36" y="168" width="180" height="96" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="126" y="200" text-anchor="middle" fill="var(--ink)">let x = 10;</text>
+    <rect x="106" y="214" width="40" height="30" rx="4" fill="var(--mute)"/>
+    <path d="M114 214v-10a12 12 0 0 1 24 0v10" fill="none" stroke="var(--mute)" stroke-width="4"/>
+    <rect x="232" y="168" width="192" height="96" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+    <text x="328" y="200" text-anchor="middle" fill="var(--ink)">let mut y = 10;</text>
+    <path d="M300 240 h56" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"/>
+    <text x="328" y="232" text-anchor="middle" font-size="12" fill="var(--mute)">mở được, sửa được</text>
+   </g>
+   <text x="126" y="258" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">khóa sẵn</text>
+  </svg>
+  <figcaption><b>Hình 3-1.</b> Biến giống ngăn tủ linh kiện: mỗi ngăn có <b>cỡ cố định</b> (kiểu dữ liệu), dán nhãn rõ ràng, và mặc định <b>khóa sẵn</b>. Muốn bỏ đồ ra vào thì phải xin chìa: <code>mut</code>.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trên bàn lab của dân embedded luôn có một cái tủ linh kiện nhựa, kéo ra là ngăn điện trở, ngăn tụ, ngăn IC. Ngăn nhỏ thì nhét được ít, ngăn to nhét được nhiều, và chẳng ai dại nhét con MCU QFP-100 vào ngăn đựng điện trở 0402. Rust nhìn biến y như vậy: mỗi biến là một ngăn có <b>cỡ cố định</b>, dán nhãn kiểu rõ ràng, và compiler đứng gác không cho bạn nhét nhầm.</p>
+ <p>Trong cả chương, cứ nhớ hình ảnh <b>tủ linh kiện</b>: kiểu dữ liệu là cỡ ngăn, <code>let</code> là ngăn khóa sẵn, <code>let mut</code> là ngăn có chìa, <code>as</code> là dốc đồ từ ngăn to sang ngăn nhỏ (cái gì không vừa thì rơi mất), còn tràn số là đồng hồ công-tơ-mét quay về 0.</p>
+
+ <h2 id="ch03-1"><small>3.1 <i>· bài 13</i></small>Tủ có những cỡ ngăn nào?</h2>
+ <p><b>Primitive type</b> (kiểu nguyên thủy) là kiểu có sẵn trong ngôn ngữ, không cần thêm thư viện nào. Mọi thứ phức tạp sau này (struct, enum, <code>Vec</code>, <code>String</code>, <code>HashMap</code>) đều xây trên chúng.</p>
+ <div class="scroll"><table>
+  <tr><th>Nhóm</th><th>Kiểu Rust</th><th>Tương đương C/C++</th></tr>
+  <tr><td>Số nguyên có dấu</td><td><code>i8 i16 i32 i64 i128 isize</code></td><td><code>int8_t</code>…<code>int64_t</code>, <code>intptr_t</code></td></tr>
+  <tr><td>Số nguyên không dấu</td><td><code>u8 u16 u32 u64 u128 usize</code></td><td><code>uint8_t</code>…<code>uint64_t</code>, <code>size_t</code></td></tr>
+  <tr><td>Số thực</td><td><code>f32 f64</code></td><td><code>float double</code></td></tr>
+  <tr><td>Logic</td><td><code>bool</code></td><td><code>bool</code> (<code>&lt;stdbool.h&gt;</code>)</td></tr>
+  <tr><td>Ký tự</td><td><code>char</code></td><td><b>khác C</b>: 4 byte Unicode (mục 3.9)</td></tr>
+  <tr><td>Mảng</td><td><code>[T; N]</code></td><td><code>int arr[5]</code></td></tr>
+  <tr><td>Slice</td><td><code>&amp;[T]</code></td><td>con trỏ + độ dài (fat pointer)</td></tr>
+  <tr><td>Tuple</td><td><code>(T1, T2, …)</code></td><td>gần giống struct không tên</td></tr>
+ </table></div>
+ <p>Tên kiểu tự khai luôn kích thước: <code>i</code> là số có dấu, <code>u</code> là không dấu, con số là <b>số bit</b>. Không còn phải đoán <code>int</code> là mấy byte.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 620 300" role="img" aria-label="Kích thước các kiểu tính bằng byte">
+  <g font-family="JetBrains Mono,monospace" font-size="14">
+   <text x="20" y="34" fill="var(--ink)">u8 / i8 / bool</text><rect x="190" y="18" width="48" height="24" fill="var(--acc)"/><text x="600" y="34" text-anchor="end" fill="var(--mute)">1 B</text>
+   <text x="20" y="72" fill="var(--ink)">u16 / i16</text><rect x="190" y="56" width="96" height="24" fill="var(--acc)"/><text x="600" y="72" text-anchor="end" fill="var(--mute)">2 B</text>
+   <text x="20" y="110" fill="var(--ink)">u32 / i32 / f32</text><rect x="190" y="94" width="192" height="24" fill="var(--acc)"/><text x="600" y="110" text-anchor="end" fill="var(--mute)">4 B</text>
+   <text x="20" y="148" fill="var(--ink)">char</text><rect x="190" y="132" width="192" height="24" fill="var(--blue)"/><text x="600" y="148" text-anchor="end" fill="var(--mute)">4 B</text>
+   <text x="20" y="186" fill="var(--ink)">u64 / i64 / f64</text><rect x="190" y="170" width="384" height="24" fill="var(--acc)"/><text x="600" y="186" text-anchor="end" fill="var(--mute)">8 B</text>
+   <text x="20" y="224" fill="var(--ink)">usize (PC 64-bit)</text><rect x="190" y="208" width="384" height="24" fill="var(--acc)" opacity=".55"/><text x="600" y="224" text-anchor="end" fill="var(--mute)">8 B</text>
+   <text x="20" y="262" fill="var(--ink)">usize (MCU 32-bit)</text><rect x="190" y="246" width="192" height="24" fill="var(--acc)" opacity=".55"/><text x="600" y="262" text-anchor="end" fill="var(--mute)">4 B</text>
+  </g>
+  <g stroke="var(--bg)" stroke-width="2"><path d="M238 18v24M286 56v24M238 56v24M238 94v24M286 94v24M334 94v24M238 132v24M286 132v24M334 132v24"/></g>
+  <text x="190" y="292" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">mỗi ô = 1 byte · u128/i128 = 16 B</text>
+ </svg></div><figcaption><b>Hình 3-2.</b> Cỡ ngăn đo thật bằng <code>size_of</code> trên PC 64-bit: <code>u8=1 i8=1 u16=2 u32=4 i32=4 u64=8 u128=16 usize=8 f32=4 f64=8 bool=1 char=4</code>. Riêng <code>usize</code>/<code>isize</code> đổi theo kiến trúc đích.</figcaption></figure>
+ <div class="scroll"><table>
+  <tr><th>Kiểu</th><th>Byte</th><th>Phạm vi</th></tr>
+  <tr><td><code>i8</code> / <code>u8</code></td><td>1</td><td>-128..127 / 0..255</td></tr>
+  <tr><td><code>i16</code> / <code>u16</code></td><td>2</td><td>-32 768..32 767 / 0..65 535</td></tr>
+  <tr><td><code>i32</code> / <code>u32</code></td><td>4</td><td>-2 147 483 648..2 147 483 647 / 0..4 294 967 295</td></tr>
+  <tr><td><code>i64</code> / <code>u64</code></td><td>8</td><td>≈ ±9.2·10¹⁸ / 0..≈1.8·10¹⁹</td></tr>
+  <tr><td><code>i128</code> / <code>u128</code></td><td>16</td><td>≈ ±1.7·10³⁸ / 0..≈3.4·10³⁸ (có từ Rust 1.26)</td></tr>
+  <tr><td><code>isize</code> / <code>usize</code></td><td>4 hoặc 8</td><td>theo kiến trúc, chốt lúc compile</td></tr>
+  <tr><td><code>f32</code> / <code>f64</code></td><td>4 / 8</td><td>≈ ±3.4·10³⁸ / ≈ ±1.8·10³⁰⁸</td></tr>
+ </table></div>
+ <ul class="notes">
+  <li><code>isize</code>/<code>usize</code> dùng cho <b>địa chỉ bộ nhớ</b> và <b>chỉ số</b> mảng. Kích thước chốt lúc compile theo máy đích, không đổi lúc chạy.</li>
+  <li>Xem nhanh giới hạn bằng hằng có sẵn: <code>i32::MIN</code>, <code>i32::MAX</code>, <code>u8::MAX</code>…</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Tạm biệt cái int "mơ hồ"</div>
+  <p><code>int</code> của C là 2 byte trên AVR nhưng 4 byte trên ARM, port code qua lại là dính bug. Rust không có kiểu nào mơ hồ như vậy: số bit nằm ngay trong tên. Trên Cortex-M hay ESP32 (32-bit), <code>usize</code> = 4 byte.</p>
+ </div>
+
+ <h2 id="ch03-2"><small>3.2 <i>· bài 13</i></small>Khai báo biến: let và type inference</h2>
+ <p>Khai báo biến bằng <code>let</code>. Không ghi kiểu cũng được, compiler tự đoán:</p>
+<pre><code>let value = 10;          // không ghi kiểu → compiler TỰ SUY RA: i32
+let sum = 10 + value;    // i32 + i32 → sum: i32</code></pre>
+ <p><b>Type inference</b> (suy luận kiểu) là compiler nhìn cách biến được dùng để tìm ra kiểu. Mọi việc xảy ra <b>lúc compile</b>, không tốn gì lúc chạy, và không phải kiểu động như Python. Số nguyên không ghi kiểu mặc định là <b><code>i32</code></b>, số thực mặc định là <b><code>f64</code></b>.</p>
+ <p>Muốn ghi rõ thì dùng <b>type annotation</b> (chú thích kiểu): <code>let tên: kiểu = giá_trị;</code>. Quy ước: không có dấu cách trước <code>:</code>, một dấu cách sau <code>:</code>, và một dấu cách quanh toán tử. <code>cargo fmt</code> tự lo vụ này.</p>
+<pre><code>let value: u16 = 10;
+let sum = 10 + value;    // 10 được hiểu là u16 → sum: u16</code></pre>
+ <p>Hay hơn nữa: compiler nhìn <b>cả đoạn code</b>, không chỉ dòng khai báo. Ở ví dụ dưới, <code>num1</code> và <code>num2</code> chưa có kiểu, tới dòng 3 compiler mới chốt: kết quả cần <code>u8</code>, vậy cả hai phải là <code>u8</code>.</p>
+ <div class="lcap">Listing 3-1 <span>trích từ projects/s03_13_variables_datatypes/src/main.rs</span></div>
+<pre><code>fn type_of&lt;T&gt;(_: &amp;T) -&gt; &amp;'static str {
+    std::any::type_name::&lt;T&gt;()      // in tên kiểu, chỉ để học
+}
+
+let value = 10;
+let sum = 10 + value;
+println!("[1] sum = {sum}  (value: {}, sum: {})", type_of(&amp;value), type_of(&amp;sum));
+
+let value: u16 = 10;
+let sum = 10 + value;
+println!("[2] sum = {sum}  (sum: {})", type_of(&amp;sum));
+
+let num1 = 5;              // chưa biết kiểu...
+let num2 = 10;             // chưa biết kiểu...
+let sum: u8 = num1 + num2; // ...tới đây compiler hiểu: num1, num2 phải là u8
+println!("[4] sum = {sum}  (num1: {}, num2: {}, sum: {})",
+    type_of(&amp;num1), type_of(&amp;num2), type_of(&amp;sum));</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s03_13_variables_datatypes
+[1] sum = 20  (value: i32, sum: i32)
+[2] sum = 20  (sum: u16)
+<span class="hl">[4] sum = 15  (num1: u8, num2: u8, sum: u8)</span>
+…</code></pre>
+ <p class="cap">Dòng [4]: <code>num1</code>, <code>num2</code> là <code>u8</code>, không phải <code>i32</code> mặc định. Type inference không phải lúc nào cũng làm được: chỗ nào mơ hồ, compiler báo lỗi và bạn tự ghi kiểu.</p>
+
+ <h3>Ngăn trống thì không được mở</h3>
+ <p>Biến phải được gán giá trị trước khi dùng. Rust không tự gán 0, cũng không cho chạy:</p>
+<pre><code>let value: u16;
+let sum = 10 + value;</code></pre>
+<pre class="err"><code><span class="e">error[E0381]</span>: used binding `value` isn't initialized</code></pre>
+ <p>Khởi tạo muộn (khai báo trước, gán sau) vẫn hợp lệ nhưng không khuyến khích. Cứ khởi tạo ngay lúc khai báo cho lành.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Biến cục bộ chứa rác</div>
+  <p>Trong C, <code>int x; printf("%d", x);</code> compile và chạy ngon lành, in ra giá trị rác còn sót trên stack. Đây là lỗi "đọc bộ nhớ chưa khởi tạo" của Chương 1. Rust biến nó thành lỗi compile <code>E0381</code>.</p>
+ </div>
+
+ <h2 id="ch03-3"><small>3.3 <i>· bài 13</i></small>Không tự đổi kiểu, và ngăn khóa sẵn</h2>
+ <p>Tổng 5 + 10 = 15 vừa khít một <code>u8</code>. Nhưng nếu hai số đó là <code>i32</code>, Rust vẫn <b>không cho</b> gán thẳng vào <code>u8</code>:</p>
+<pre><code>let num1: i32 = 5;
+let num2: i32 = 10;
+let sum: u8 = num1 + num2;</code></pre>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+ --&gt; e2.rs:4:19
+  |
+4 |     let sum: u8 = num1 + num2;
+  |              --   ^^^^^^^^^^^ expected `u8`, found `i32`
+  |              |
+  |              expected due to this</code></pre>
+ <p class="cap">Các lỗi đầy đủ trong chương được chạy thật bằng <code>rustc</code> trên một file nhỏ (<code>e1.rs</code>, <code>e2.rs</code>…); lỗi một dòng là dòng đầu trích từ note.</p>
+ <p>Lý do: hôm nay giá trị vừa, mai giá trị lớn lên là mất dữ liệu âm thầm. Muốn đổi kiểu thì phải <b>viết ra</b>: <code>let sum: u8 = (num1 + num2) as u8;</code>. Chữ <code>as</code> nghĩa là "tôi biết mình đang làm gì" (chi tiết ở mục 3.6).</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C cắt bit không một lời báo</div>
+  <p><code>uint8_t sum = a + b;</code> với <code>a</code>, <code>b</code> là <code>int32_t</code>: C compile bình thường và cắt bit âm thầm. gcc chỉ cảnh báo khi bạn bật <code>-Wconversion</code>, mà mấy ai bật.</p>
+ </div>
+
+ <h3>Mặc định là immutable</h3>
+ <p>Đây là chỗ Rust làm ngược hẳn C. Biến khai báo bằng <code>let</code> là <b>immutable</b> (không đổi được). Muốn đổi phải ghi <code>mut</code> (mutable).</p>
+<pre><code>let num = 10;
+num = 20;</code></pre>
+<pre class="err"><code><span class="e">error[E0384]</span>: cannot assign twice to immutable variable `num`
+ --&gt; e1.rs:3:5
+  |
+2 |     let num = 10;
+  |         --- first assignment to `num`
+3 |     num = 20;
+  |     ^^^^^^^^ cannot assign twice to immutable variable
+  |
+help: consider making this binding mutable
+  |
+2 |     let mut num = 10;
+  |         +++</code></pre>
+ <p>Compiler còn chỉ luôn chỗ thêm <code>mut</code>. Sửa xong:</p>
+<pre><code>let mut counter = 10;   // `mut` → được phép thay đổi
+counter = 20;</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th>C</th><th>Rust</th></tr>
+  <tr><td>Không đổi được</td><td><code>const int num = 10;</code> (phải tự ghi)</td><td><code>let num = 10;</code> (<b>mặc định</b>)</td></tr>
+  <tr><td>Đổi được</td><td><code>int num = 10;</code> (<b>mặc định</b>)</td><td><code>let mut num = 10;</code> (phải tự ghi)</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">An toàn là mặc định</div>
+  <p>Rust bắt bạn nói rõ khi muốn "nguy hiểm hơn". Đọc code thấy chữ <code>mut</code> là biết ngay biến đó sẽ bị sửa ở đâu đó, không cần dò từng dòng.</p>
+ </div>
+
+ <h2 id="ch03-4"><small>3.4 <i>· bài 13</i></small>Toán tử thật ra là hàm của trait</h2>
+ <p>Thử nhân một số nguyên với một số thực:</p>
+<pre><code>let num1 = 20;
+let num2 = 4.5;
+let mul = num1 * num2;            // ⛔
+let mul = num1 * (num2 as i32);   // ✅ 20 * 4 = 80 (4.5 as i32 = 4, CẮT phần thập phân)
+let mul = num1 as f64 * num2;     // ✅ 20.0 * 4.5 = 90</code></pre>
+<pre class="err"><code><span class="e">error[E0277]</span>: cannot multiply `{integer}` by `{float}`</code></pre>
+ <p>Trong C, <code>20 * 4.5</code> chạy ngon vì <code>int</code> được tự <b>promote</b> (nâng) lên <code>double</code>. Rust không có chuyển đổi ngầm này. Thông báo lỗi còn nhắc tới "trait <code>Mul</code>", nghe lạ tai. Đây là lần đầu bạn gặp trait.</p>
+ <p>Trong Rust, toán tử <code>*</code> thực chất là <b>gọi hàm</b> <code>mul()</code> của <b>trait <code>Mul</code></b>: <code>num1 * num2</code> ⟹ <code>Mul::mul(num1, num2)</code>. Compiler đi tìm xem kiểu <code>i32</code> có <b>cài đặt</b> (implement) <code>Mul</code> với vế phải là số thực không. Không có thì báo lỗi.</p>
+ <p><b>Trait</b> là một tập chữ ký hàm, giống một bản "hợp đồng": kiểu nào ký thì phải cung cấp đủ các hàm đó. Các kiểu cùng ký một trait thì dùng thay nhau được (đa hình, <b>polymorphism</b>).</p>
+ <div class="scroll"><table>
+  <tr><th>Ngôn ngữ</th><th>Thứ tương đương trait</th></tr>
+  <tr><td>Java / C#</td><td><code>interface</code></td></tr>
+  <tr><td>C++</td><td>class chỉ có hàm thuần ảo; <code>operator*</code> overload</td></tr>
+  <tr><td><b>C embedded</b></td><td>struct chứa con trỏ hàm của driver, kiểu <code>struct uart_ops { int (*write)(…); int (*read)(…); };</code></td></tr>
+ </table></div>
+ <p>Trang tài liệu <code>i32</code>, mục <i>Trait Implementations</i>, cho thấy <code>i32 * i32</code> và <code>i32 * &amp;i32</code> đều có (output thật: <code>num1 * num3 = 400  (num3: &amp;i32)</code>), còn <code>i32 * f64</code> thì không. <code>String</code> thì hoàn toàn không cài <code>Mul</code>:</p>
+<pre><code>let msg = "Hello".to_string();
+let m = msg * 4;              // ⛔ error[E0369]: cannot multiply `String` by `{integer}`
+msg.repeat(3)                 // ✅ muốn lặp chuỗi thì dùng hàm có sẵn</code></pre>
+<pre class="term"><code>[8] msg = Hello, msg.repeat(3) = HelloHelloHello</code></pre>
+ <p class="cap">Kiểu bạn tự định nghĩa cũng có thể tự cài <code>Mul</code>, giống operator overloading của C++. Phần này học ở chương Trait.</p>
+
+ <h2 id="ch03-5"><small>3.5 <i>· bài 13</i></small>Nhét số quá to và đặt tên biến</h2>
+ <p>Ngăn <code>i32</code> chứa tới 2 147 483 647. Nhét 2 147 483 648 thử xem:</p>
+<pre><code>let big: i32 = 2147483648;    // ⛔ error: literal out of range for `i32`</code></pre>
+ <p>Lỗi này đến từ <b>lint</b> <code>overflowing_literals</code>, mặc định ở mức <b>deny</b> (cấm). Cố ý tắt lint để xem chuyện gì xảy ra:</p>
+ <div class="lcap">Listing 3-2 <span>trích từ projects/s03_13_variables_datatypes/src/main.rs</span></div>
+<pre><code>println!("[9] i32 nằm trong khoảng {} .. {}", i32::MIN, i32::MAX);
+#[allow(overflowing_literals)] // cố ý tắt lint chỉ để quan sát
+let big: i32 = 2147483648;     // = i32::MAX + 1
+println!("[9] 2147483648 lưu vào i32 thành: {big}");</code></pre>
+<pre class="term"><code>[9] i32 nằm trong khoảng -2147483648 .. 2147483647
+<span class="hl">[9] 2147483648 lưu vào i32 thành: -2147483648</span></code></pre>
+ <p>Số dương to tướng biến thành số âm nhỏ nhất: dữ liệu bị hiểu sai ngay trong source code. Vì vậy Rust chặn mặc định. C thì <code>int32_t x = 2147483648;</code> chỉ bị gcc <b>cảnh báo</b> (<code>-Woverflow</code>) và vẫn compile.</p>
+
+ <h3>Dán nhãn ngăn tủ cho đúng luật</h3>
+ <div class="scroll"><table>
+  <tr><th>Quy tắc (bắt buộc)</th><th>Ví dụ sai</th><th>Lỗi</th></tr>
+  <tr><td>Chỉ gồm chữ, số, <code>_</code></td><td><code>let my-var</code></td><td>lỗi cú pháp</td></tr>
+  <tr><td>Không bắt đầu bằng số</td><td><code>let 1abc = 1;</code></td><td><code>expected identifier, found '1abc'</code></td></tr>
+  <tr><td>Không trùng từ khóa</td><td><code>let fn = 1;</code></td><td><code>expected identifier, found keyword 'fn'</code></td></tr>
+  <tr><td>Phân biệt hoa thường</td><td><code>count</code> ≠ <code>Count</code></td><td></td></tr>
+ </table></div>
+ <div class="scroll"><table>
+  <tr><th>Quy ước (nên theo, sai chỉ bị cảnh báo)</th><th>Kiểu viết</th><th>Ví dụ</th></tr>
+  <tr><td>Biến, hàm</td><td><code>snake_case</code></td><td><code>user_age</code>, <code>calculate_emi()</code></td></tr>
+  <tr><td>Kiểu (struct, enum, trait)</td><td><code>UpperCamelCase</code></td><td><code>UartConfig</code>, <code>Mul</code></td></tr>
+  <tr><td>Hằng (<code>const</code>, <code>static</code>)</td><td><code>SCREAMING_SNAKE_CASE</code></td><td><code>MAX_BUFFER_SIZE</code></td></tr>
+ </table></div>
+ <p>Viết <code>let myVar = 1;</code> sẽ nhận <code>warning: variable `myVar` should have a snake case name</code>. Tên bắt đầu bằng <code>_</code> (<code>_unused</code>) nghĩa là cố ý không dùng, compiler sẽ không cằn nhằn.</p>
+
+ <h2 id="ch03-6"><small>3.6 <i>· bài 14</i></small>as, suffix và dấu gạch dưới</h2>
+ <p><code>as</code> chuyển một giá trị kiểu nguyên thủy sang kiểu nguyên thủy khác. Viết <code>as</code> là bạn ký tên: "tôi biết đang đổi kiểu và chấp nhận có thể mất dữ liệu".</p>
+<pre><code>let a: i32 = 300;
+let b = a as u8;      // 44 ← mất dữ liệu, nhưng bạn đã "ký tên" bằng chữ `as`</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th>C</th><th>Rust</th></tr>
+  <tr><td>Ép kiểu ngầm</td><td><code>uint8_t b = a;</code> compile được, im lặng cắt bit</td><td><code>let b: u8 = a;</code> lỗi <code>E0308</code></td></tr>
+  <tr><td>Ép kiểu tường minh</td><td><code>(uint8_t)a</code></td><td><code>a as u8</code></td></tr>
+ </table></div>
+ <p>Trong C, ép ngầm là mặc định, viết <code>(type)</code> là tùy hứng. Trong Rust bắt buộc phải có <code>as</code>, nên mọi chỗ có thể mất dữ liệu đều <b>nhìn thấy được</b> khi review code. (<code>as</code> còn dùng để đổi tên khi import, vd <code>use std::io::Result as IoResult;</code>, học sau.)</p>
+
+ <h3>Suffix: dán nhãn kiểu ngay trên con số</h3>
+<pre><code>let num1 = 100u8;        // = let num1: u8 = 100;
+let num1 = 100_u8;       // giống hệt, thêm _ cho dễ đọc
+let num2 = 0xffff_u32;
+let num3 = 0.5_f32;</code></pre>
+ <p>Suffix chỉ dành cho kiểu <b>số</b> nguyên thủy: <code>5_string</code> báo <code>error: invalid suffix `string` for number literal</code>. C cũng có suffix (<code>100U</code>, <code>100UL</code>, <code>0.5f</code>) nhưng <code>L</code> lại tùy platform: <code>long</code> là 4 byte trên ARM 32-bit, 8 byte trên Linux 64-bit. Rust ghi thẳng số bit.</p>
+
+ <h3>Dấu _ trong con số</h3>
+ <p>Compiler bỏ qua hoàn toàn dấu <code>_</code>, nó chỉ để mắt người dễ đọc:</p>
+<pre><code>let x = 1_000_000;            // = 1000000
+let y = 0xff_ff_ff_ff_u32;    // kết hợp được với suffix
+let z = 3_.1423_56_f32;       // = 3.142356
+let reg = 0b1010_0000_u8;     // embedded: tách từng nibble khi viết giá trị thanh ghi</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s03_14_as_ascii
+[1] num1 = 100 (u8), num2 = 65535 (u32), num3 = 0.5 (f32)
+[2] x = 1000000, y = 0xffffffff, z = 3.142356, reg = 0b10100000
+…</code></pre>
+ <p>C không có cú pháp này. C++14 có nhưng dùng dấu nháy: <code>1'000'000</code>.</p>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Ví dụ trên slide đúng nhưng khó đọc</div>
+  <p><code>3_.1423_56_f32</code> trên slide compile được, nhưng Clippy cảnh báo <code>inconsistent_digit_grouping</code> (nhóm số không đều) và gợi ý viết <code>3.142_356_f32</code>. Trong code của repo, dòng này phải kèm <code>#[allow(clippy::inconsistent_digit_grouping)]</code> để giữ y hệt slide.</p>
+ </div>
+
+ <h2 id="ch03-7"><small>3.7 <i>· bài 14</i></small>Byte literal: b'+' là một con số</h2>
+ <p>Mã ASCII nằm trong 0..127, vừa khít ngăn <code>u8</code>. Muốn lấy mã ASCII của một ký tự, gắn tiền tố <code>b</code>:</p>
+<pre><code>let ascii_code_of_plus = b'+';   // kiểu u8, giá trị 43
+let crlf = b"\r\n";               // byte STRING: &amp;[u8; 2] = [13, 10]</code></pre>
+<pre class="term"><code>[3] b'+' = 43  (u8)
+[3] b"\r\n" = [13, 10]  (&amp;[u8; 2])</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Viết sai</th><th>Lỗi</th><th>Lý do</th></tr>
+  <tr><td><code>b100</code></td><td><code>error[E0425]: cannot find value `b100` in this scope</code></td><td><code>b</code> chỉ đi với <code>'..'</code>; <code>b100</code> bị hiểu là tên biến. Muốn 100 kiểu u8: <code>100_u8</code></td></tr>
+  <tr><td><code>'+'_u8</code></td><td><code>error: suffixes on char literals are invalid</code></td><td>Suffix chỉ dành cho số</td></tr>
+  <tr><td><code>b'é'</code></td><td><code>error: non-ASCII character in byte literal</code></td><td>Byte literal chỉ chứa ASCII (1 byte)</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">UART, AT command, giao thức text</div>
+<pre><code>uart.write(b"AT+RST\r\n");          // C: uart_write("AT+RST\r\n", 8);
+if rx_byte == b'\n' { /* hết dòng */ }</code></pre>
+  <p>Đây là dạng bạn sẽ gõ nhiều nhất khi viết driver modem, GPS NMEA hay console debug.</p>
+ </div>
+
+ <h3>Từ mã số quay lại ký tự: as char</h3>
+<pre><code>let code = 43;                 // không ghi kiểu → i32
+// code as char                ⛔ error[E0604]: only `u8` can be cast as `char`, not `i32`
+code as u8 as char             // ✅ cách 1: i32 → u8 → char = '+'
+let code_u8: u8 = 43;          // ✅ cách 2: cho nó là u8 ngay từ đầu
+code_u8 as char                // '+'
+(b'a' - 32) as char            // mẹo cũ từ C vẫn chạy: 'A'</code></pre>
+<pre class="term"><code>[4] 43 as u8 as char = '+'
+[4] 43 as char = '+'
+[4] b'A' = 65, b'a' = 97
+[4] (b'a' - 32) as char = 'A'</code></pre>
+ <p>Vì sao chỉ <code>u8 → char</code> được phép? Vì mọi giá trị 0..255 đều là ký tự Unicode hợp lệ (U+0000..U+00FF). Còn <code>i32</code> có thể âm hoặc rơi vào vùng không phải ký tự (vd <code>0xD800</code>). Viết <code>'A' as u8</code> thì Clippy nhắc <code>char_lit_as_u8</code> ("char is four bytes wide, but u8 is a single byte") và gợi ý <code>b'A'</code>.</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 620 250" role="img" aria-label="b'+' chiếm 1 byte 2B, '+' chiếm 4 byte 2B 00 00 00">
+  <text x="20" y="30" class="lab" font-size="13">let x = b'+';   // u8</text>
+  <rect x="20" y="44" width="70" height="52" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/>
+  <text x="55" y="77" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="18" font-weight="600" fill="var(--ink)">2B</text>
+  <text x="104" y="66" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">1 byte · mã ASCII 43</text>
+  <text x="104" y="86" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">≈ char của C (uint8_t)</text>
+  <text x="320" y="30" class="lab" font-size="13">let y = '+';   // char</text>
+  <g font-family="JetBrains Mono,monospace" font-size="18" font-weight="600">
+   <rect x="320" y="44" width="70" height="52" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="3"/><text x="355" y="77" text-anchor="middle" fill="var(--ink)">2B</text>
+   <rect x="390" y="44" width="70" height="52" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="425" y="77" text-anchor="middle" fill="var(--mute)">00</text>
+   <rect x="460" y="44" width="70" height="52" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="495" y="77" text-anchor="middle" fill="var(--mute)">00</text>
+   <rect x="530" y="44" width="70" height="52" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="565" y="77" text-anchor="middle" fill="var(--mute)">00</text>
+  </g>
+  <text x="320" y="120" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">4 byte · Unicode Scalar Value U+002B = 43</text>
+  <text x="320" y="140" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">≈ char32_t của C11</text>
+  <line x1="20" y1="170" x2="600" y2="170" stroke="var(--rule)" stroke-width="1"/>
+  <text x="20" y="200" font-size="14" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">Buffer 64 byte nhận từ UART:</text>
+  <text x="20" y="226" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--acc)">[u8; 64]   = 64 B   ✓</text>
+  <text x="320" y="226" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--mute)">[char; 64] = 256 B  ✗ phí gấp 4</text>
+ </svg></div><figcaption><b>Hình 3-3.</b> Chỉ khác chữ <code>b</code>, nhưng một bên là ngăn 1 byte, một bên là ngăn 4 byte. Với ký tự ASCII hai giá trị trùng nhau (43) vì 128 mã đầu của Unicode chính là bảng ASCII. Output thật: <code>bx = 43 (u8, 1 byte) | cy = '+' (char, 4 byte, U+002B)</code>.</figcaption></figure>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">char của C là u8 của Rust</div>
+  <p>Người viết C hay dịch máy móc <code>char buf[64]</code> thành <code>[char; 64]</code>. Sai! <code>char</code> của C (1 byte) tương đương <b><code>u8</code></b> của Rust. Buffer byte trong Rust là <code>[u8; N]</code>.</p>
+ </div>
+
+ <h2 id="ch03-8"><small>3.8 <i>· bài 14</i></small>Dốc ngăn to sang ngăn nhỏ: as làm rơi gì?</h2>
+ <p><code>as</code> không bao giờ báo lỗi lúc chạy. Nó làm theo luật cố định, và bạn phải tự biết luật đó:</p>
+ <div class="scroll"><table>
+  <tr><th>Phép ép</th><th>Kết quả</th><th>Quy tắc</th></tr>
+  <tr><td><code>300_i32 as u8</code></td><td><code>44</code></td><td>int → int nhỏ hơn: <b>giữ bit thấp</b>, bỏ bit cao (0x12C → 0x2C)</td></tr>
+  <tr><td><code>-1_i32 as u8</code></td><td><code>255</code></td><td>có dấu → không dấu: giữ nguyên bit (0xFF…FF → 0xFF)</td></tr>
+  <tr><td><code>3.99 as i32</code></td><td><code>3</code></td><td>float → int: <b>cắt</b> phần thập phân, không làm tròn</td></tr>
+  <tr><td><code>300.0 as u8</code></td><td><code>255</code></td><td>float → int vượt phạm vi: <b>kẹp</b> về MAX</td></tr>
+  <tr><td><code>-5.0 as u8</code></td><td><code>0</code></td><td>kẹp về MIN</td></tr>
+  <tr><td><code>f64::NAN as i32</code></td><td><code>0</code></td><td>NaN → 0</td></tr>
+ </table></div>
+ <p>Bấm từng bước để nhìn thẳng vào các bit bên trong ngăn.</p>
+</section>
+
+<div class="sim" id="ch03-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const bits=(x,y,v,o={})=>{let s='';for(let k=0;k<8;k++){const b=(v>>(7-k))&1;const hl=o.top&&k===0;s+=rect(x+k*58,y,54,46,{stroke:hl?'var(--blue)':'var(--acc)',sw:hl?3:2,fill:b?hlfill(hl?'var(--blue)':'var(--acc)'):'var(--bg)'})+txt(x+k*58+27,y+31,String(b),{a:'middle',fs:20,w:600})+txt(x+k*58+27,y+66,o.w?o.w[k]:'',{a:'middle',fs:12,c:'var(--mute)'})}return s};
+const W8=['128','64','32','16','8','4','2','1'];
+const W8s=['-128','64','32','16','8','4','2','1'];
+const bytes=(x,y,arr,keep)=>arr.map((b,k)=>{const dead=keep&&k<3;return cell(x+k*130,y,120,60,k===3?'byte thấp':'byte '+(3-k),'0x'+b,{hl:keep&&k===3,dead:dead,deadText:'0x'+b+' rơi mất'})}).join('');
+const sizes=[['u8 / i8',1],['u16',2],['u32 / i32',4],['char',4],['u64 / f64',8]];
+SIM.mount('ch03-sim1',{
+ title:'Mô phỏng 3-1 · Bên trong ngăn tủ', sub:'cỡ ngăn, bit và phép ép as',
+ W:600, H:300,
+ code:['let a: u8 = 200;','let b = a as i8;          // -56','let big: i32 = 300;','let c = big as u8;        // 44','let neg: i32 = -1;','let d = neg as u8;        // 255','let e = 3.99_f64 as i32;  // 3','let f = 300.0_f64 as u8;  // 255'],
+ steps:[
+  {l:[],t:'Cỡ ngăn',x:'Mỗi kiểu là một ngăn cỡ cố định. Đo thật bằng size_of trên PC 64-bit: mỗi ô dưới đây là 1 byte.',out:'u8=1 i8=1 u16=2 u32=4 i32=4 u64=8 u128=16 usize=8 f32=4 f64=8 bool=1 char=4',
+   d:()=>sizes.map((s,k)=>txt(20,58+k*52,s[0],{fs:14,w:600})+Array.from({length:s[1]},(_,j)=>rect(150+j*54,36+k*52,50,34,{stroke:k===3?'var(--blue)':'var(--acc)',fill:hlfill(k===3?'var(--blue)':'var(--acc)')})).join('')+txt(590,58+k*52,s[1]+' B',{a:'end',fs:14,c:'var(--mute)'})).join('')},
+  {l:1,t:'200 trong ngăn u8',x:'u8 có 8 bit, mỗi bit có trọng số 128, 64, … 1. 128 + 64 + 8 = 200.',
+   d:()=>txt(20,40,'a: u8 = 200',{fs:16,w:600})+bits(70,70,200,{w:W8})+txt(300,190,'128 + 64 + 8 = 200',{a:'middle',fs:18,w:600,c:'var(--acc)'})},
+  {l:2,t:'Cùng bit, đọc kiểu i8',x:'as i8 không đổi một bit nào. Nhưng với i8, bit cao nhất có trọng số -128 (bù 2). Kết quả: -128 + 64 + 8 = -56.',out:'200u8 as i8 = -56, -56i8 as u8 = 200',
+   d:()=>txt(20,40,'b: i8 = a as i8',{fs:16,w:600})+bits(70,70,200,{w:W8s,top:1})+txt(300,190,'-128 + 64 + 8 = -56',{a:'middle',fs:18,w:600,c:'var(--blue)'})+txt(300,230,'bit giữ nguyên 11001000, chỉ cách đọc thay đổi',{a:'middle',fs:13,c:'var(--mute)'})},
+  {l:3,t:'300 trong ngăn i32',x:'300 = 0x0000012C, chiếm 4 byte. Byte thấp là 0x2C.',
+   d:()=>txt(20,40,'big: i32 = 300',{fs:16,w:600})+bytes(40,70,['00','00','01','2C'],0)+txt(300,180,'0x0000012C = 300',{a:'middle',fs:18,w:600})},
+  {l:4,t:'Dốc sang ngăn u8',x:'as u8 chỉ giữ byte thấp, ba byte cao rơi mất. 0x2C = 44. Không có lỗi, không có cảnh báo: bạn đã ký tên bằng chữ as.',out:'[6] 300 as u8       = 44',
+   d:()=>txt(20,40,'c = big as u8',{fs:16,w:600})+bytes(40,70,['00','00','01','2C'],1)+line(490,134,490,190)+cell(430,196,120,60,'c: u8','44',{hl:1})},
+  {l:[5,6],t:'-1 thành 255',x:'-1 trong i32 là 0xFFFFFFFF (bù 2). Giữ byte thấp 0xFF, đọc theo u8 là 255.',out:'[6] -1 as u8        = 255',
+   d:()=>txt(20,40,'d = neg as u8',{fs:16,w:600})+bytes(40,70,['FF','FF','FF','FF'],1)+line(490,134,490,190)+cell(430,196,120,60,'d: u8','255',{hl:1})},
+  {l:[7,8],t:'Số thực: cắt và kẹp',x:'Float sang int: cắt bỏ phần thập phân (không làm tròn). Vượt phạm vi thì kẹp về MAX/MIN. Trong C, float vượt phạm vi sang int là undefined behavior.',out:'[6] 3.99 as i32     = 3\n[6] 300.0 as u8     = 255',
+   d:()=>cell(30,60,180,60,'3.99_f64','3.99',{c:'var(--blue)'})+arrow(210,90,360,90)+cell(360,60,200,60,'as i32 (cắt)','3',{hl:1})+cell(30,170,180,60,'300.0_f64','300.0',{c:'var(--blue)'})+arrow(210,200,360,200)+cell(360,170,200,60,'as u8 (kẹp về 255)','255',{hl:1})+txt(300,270,'u8 chỉ tới 255: 300.0 bị kẹp, không quay vòng',{a:'middle',fs:13,c:'var(--mute)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Giống C ở int, khác C ở float</div>
+  <p>Int sang int thì <code>as</code> làm y như cast của C. Nhưng <code>(uint8_t)300.0f</code> trong C là <b>undefined behavior</b>: mỗi compiler, mỗi chip ra một kiểu. Rust luôn kẹp và cho kết quả xác định. Muốn an toàn hơn nữa (báo lỗi thay vì cắt), Rust có <code>u8::try_from(x)</code>, học ở chương Xử lý lỗi.</p>
+ </div>
+
+ <h2 id="ch03-9"><small>3.9 <i>· bài 15</i></small>char: ngăn 4 byte cho cả thế giới</h2>
+ <p><b>Unicode</b> là bảng mã gán một con số duy nhất cho mọi ký tự của mọi hệ chữ: Latin, tiếng Việt, Hindi, Trung, ký hiệu toán, emoji. Con số đó gọi là <b>code point</b>, viết dạng <code>U+XXXX</code>, chạy từ 0 tới <code>0x10FFFF</code> nên vừa trong <code>u32</code>.</p>
+ <p><b>Unicode Scalar Value</b> (USV) là mọi code point <b>trừ</b> vùng surrogate <code>0xD800..=0xDFFF</code> (vùng dành riêng cho kỹ thuật mã hóa UTF-16, không phải ký tự thật). <code>char</code> của Rust lưu đúng <b>một USV</b> và luôn chiếm <b>4 byte</b>.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 620 180" role="img" aria-label="Trục USV: 0 đến D7FF hợp lệ, D800 đến DFFF surrogate cấm, E000 đến 10FFFF hợp lệ">
+  <rect x="20" y="60" width="60" height="40" fill="color-mix(in srgb,var(--acc) 30%,var(--bg))" stroke="var(--acc)" stroke-width="2"/>
+  <rect x="80" y="60" width="200" height="40" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/>
+  <rect x="280" y="60" width="70" height="40" fill="var(--tint)" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"/>
+  <rect x="350" y="60" width="250" height="40" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/>
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="13">
+   <text x="50" y="85" text-anchor="middle" fill="var(--ink)">ASCII</text>
+   <text x="180" y="85" text-anchor="middle" fill="var(--ink)">USV hợp lệ</text>
+   <text x="315" y="85" text-anchor="middle" fill="var(--mute)">✕</text>
+   <text x="475" y="85" text-anchor="middle" fill="var(--ink)">USV hợp lệ</text>
+   <text x="315" y="130" text-anchor="middle" fill="var(--mute)">surrogate</text>
+   <text x="315" y="148" text-anchor="middle" fill="var(--mute)">không phải char</text>
+   <text x="20" y="40" fill="var(--mute)">A=0x41 · a=0x61 · ®=0xAE · đ=0x111 · ∞=0x221E</text>
+  </g>
+  <g font-family="JetBrains Mono,monospace" font-size="12" fill="var(--mute)">
+   <text x="20" y="118">0x0</text><text x="80" y="118">0x7F</text><text x="234" y="118">D7FF</text><text x="282" y="172">D800–DFFF</text><text x="352" y="118">E000</text><text x="600" y="118" text-anchor="end">10FFFF</text>
+  </g>
+ </svg></div><figcaption><b>Hình 3-4.</b> Không phải số <code>u32</code> nào cũng là <code>char</code>. Vùng surrogate và mọi số lớn hơn <code>0x10FFFF</code> đều bị loại.</figcaption></figure>
+ <p>Biết số USV thì viết <code>'\u{HEX}'</code>: hệ 16, không có <code>0x</code>, không có <code>U+</code>. Compiler kiểm tra luôn lúc compile: <code>'\u{D800}'</code> và <code>'\u{110000}'</code> đều báo <code>error: invalid unicode character escape</code>. Còn <code>'ab'</code> báo <code>error: character literal may only contain one codepoint</code>.</p>
+ <div class="lcap">Listing 3-3 <span>trích từ projects/s03_15_char_bool/src/main.rs</span></div>
+<pre><code>let infinity_symbol = '\u{221E}';
+println!("[2] symbol = {infinity_symbol}, usv = {} = {:#X}",
+    infinity_symbol as u32, infinity_symbol as u32);
+let tm = '®';            // dán thẳng ký tự
+let tm2 = '\u{00AE}';    // hoặc dùng USV
+println!("[2] tm = {tm} (USV {:X}), tm2 = {tm2}, bằng nhau? {}", tm as i32, tm == tm2);
+let ka_in_kannada = '\u{C95}';
+let ka_in_hindi = '\u{915}';
+let ka_in_chinese = '\u{5f00}';
+println!("[2] {ka_in_kannada}\n    {ka_in_hindi}\n    {ka_in_chinese}");
+let d = 'đ';
+println!("[2] '{d}' = U+{:04X}", d as u32);</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s03_15_char_bool
+[1] 'A' = 65, 'a' = 97, '∞' = 8734 (size_of::&lt;char&gt;() = 4 byte)
+[2] symbol = ∞, usv = 8734 = 0x221E
+[2] tm = ® (USV AE), tm2 = ®, bằng nhau? true
+[2] ಕ
+    क
+    开
+[2] 'đ' = U+0111
+…</code></pre>
+ <p class="cap">Terminal Windows hiện <code>?</code> hoặc ô vuông thay cho ಕ, क? Đó là font của terminal thiếu ký tự, không phải lỗi code. Thử Windows Terminal với font Unicode tốt hơn.</p>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">® không phải "trademark"</div>
+  <p>Bài giảng gọi <code>®</code> là "trademark". Chính xác thì <code>®</code> (U+00AE) là <b>Registered sign</b>. Ký hiệu trademark là <code>™</code> (U+2122).</p>
+ </div>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Slide vẽ byte theo giá trị, RAM thì ngược lại</div>
+  <p>Slide vẽ <code>'∞'</code> trong bộ nhớ là <code>00 00 22 1E</code> cho dễ nhìn. Trên máy little-endian như x86 và ARM, thứ tự byte thật trong RAM là <code>1E 22 00 00</code>. Dân embedded đọc memory dump nhớ điểm này.</p>
+ </div>
+
+ <h3>u32 sang char: cấm as, dùng char::from_u32</h3>
+<pre><code>let usv_of_inf = 0x221e_u32;
+println!("{}", usv_of_inf as char);</code></pre>
+<pre class="err"><code><span class="e">error[E0604]</span>: only `u8` can be cast as `char`, not `u32`</code></pre>
+ <p><code>as</code> không bao giờ báo lỗi lúc chạy, mà không phải <code>u32</code> nào cũng là <code>char</code> hợp lệ, nên Rust cấm luôn. Cách đúng là <code>char::from_u32()</code>, trả về <code>Option&lt;char&gt;</code>: <code>Some(c)</code> nếu hợp lệ, <code>None</code> nếu không.</p>
+ <div class="lcap">Listing 3-4 <span>trích từ projects/s03_15_char_bool/src/main.rs</span></div>
+<pre><code>if let Some(inf_symbol) = char::from_u32(usv_of_inf) {
+    println!("[4] symbol = {inf_symbol}");
+} else {
+    println!("[4] Not a valid Unicode scalar value");
+}
+let bad = 0xD800_u32; // nằm trong vùng surrogate → không phải char
+match char::from_u32(bad) {
+    Some(c) =&gt; println!("[4] {bad:#X} → {c}"),
+    None =&gt; println!("[4] {bad:#X} → None (Not a valid Unicode scalar value)"),
+}</code></pre>
+<pre class="term"><code>[4] symbol = ∞
+<span class="hl">[4] 0xD800 → None (Not a valid Unicode scalar value)</span></code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Không thể quên kiểm tra</div>
+  <p>Trong C bạn sẽ viết <code>bool u32_to_char(uint32_t v, char32_t *out)</code>, rồi một ngày nào đó quên kiểm tra giá trị trả về và dùng <code>out</code> chứa rác. Với <code>Option</code>, Rust bắt bạn xử lý <code>None</code> thì mới lấy được <code>char</code> ra. (<code>Option</code>, <code>if let</code>, <code>match</code> học kỹ ở các chương sau.)</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th></th><th>C <code>char</code></th><th>Rust <code>char</code></th></tr>
+  <tr><td>Kích thước</td><td>1 byte</td><td>4 byte</td></tr>
+  <tr><td>Chứa được</td><td>1 byte (ASCII hoặc <i>một mảnh</i> của UTF-8)</td><td>1 ký tự Unicode trọn vẹn</td></tr>
+  <tr><td>Bản chất</td><td>số nguyên nhỏ (<code>'a' + 1</code> hợp lệ)</td><td>kiểu riêng; muốn số phải <code>as u32</code></td></tr>
+  <tr><td>Có dấu?</td><td>tùy compiler/chip (ARM thường unsigned, x86 thường signed)</td><td>không có khái niệm này</td></tr>
+  <tr><td>Tương đương bên kia</td><td>Rust <code>u8</code></td><td>C11 <code>char32_t</code></td></tr>
+ </table></div>
+ <p><code>String</code> và <code>&amp;str</code> <b>không phải</b> mảng <code>char</code>. Chúng lưu dạng UTF-8, mỗi ký tự 1 đến 4 byte. Chỉ khi lấy từng ký tự ra (<code>s.chars()</code>) mới thành <code>char</code> 4 byte. Nhờ vậy chuỗi tiếng Anh vẫn tiết kiệm như C.</p>
+<pre class="term"><code>[5] 'x'.is_alphabetic() = true, '7'.is_ascii_digit() = true, 'x'.to_ascii_uppercase() = 'X'
+[5] Số byte khi mã hóa UTF-8: 'A' = 1, 'đ' = 2, '∞' = 3, '😀' = 4</code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Byte hay ký tự?</div>
+  <p>Dữ liệu nhận từ UART hay gửi lên LCD 1602 là <b>byte</b>: dùng <code>u8</code> và <code>[u8; N]</code>. Chỉ dùng <code>char</code> khi thật sự xử lý ký tự Unicode, ví dụ hiển thị tiếng Việt trên màn hình đồ họa.</p>
+ </div>
+
+ <h2 id="ch03-10"><small>3.10 <i>· bài 15–16</i></small>bool: chỉ có true và false</h2>
+ <p><code>bool</code> có đúng hai giá trị <code>true</code>/<code>false</code> và chiếm 1 byte. Các phép so sánh (<code>== != &lt; &gt; &lt;= &gt;=</code>) và logic (<code>&amp;&amp; || !</code>) đều cho ra <code>bool</code>.</p>
+<pre><code>let is_raining = true;
+if is_raining {
+    println!("[6] Bring an umbrella!");
+} else {
+    println!("[6] Enjoy the sunshine!");
+}
+let temp = 32;
+let is_hot = temp &gt; 30 &amp;&amp; !is_raining;
+let flag = 1;
+println!("[6] flag != 0 = {}", flag != 0); // muốn "khác 0 là true" thì viết rõ</code></pre>
+<pre class="term"><code>[6] Bring an umbrella!
+[6] is_hot = false, size_of::&lt;bool&gt;() = 1 byte, true as i32 = 1
+[6] flag != 0 = true</code></pre>
+ <p>C coi mọi số khác 0 là true. Rust thì không: điều kiện <b>bắt buộc</b> là <code>bool</code>.</p>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>C</th><th>Rust</th></tr>
+  <tr><td><code>if (x)</code> với <code>x = 1</code></td><td>chạy</td><td><code>error[E0308]: mismatched types</code> (expected <code>bool</code>) → viết <code>if x != 0</code></td></tr>
+  <tr><td><code>if (x = 5)</code> (gõ nhầm <code>==</code>)</td><td>compile, bug kinh điển</td><td>lỗi: <code>x = 5</code> không phải <code>bool</code></td></tr>
+  <tr><td><code>1 as bool</code></td><td><code>(bool)1</code> được</td><td><code>error[E0054]: cannot cast `i32` as `bool`</code></td></tr>
+  <tr><td><code>true as i32</code></td><td>1</td><td>1 (chiều bool → số thì được)</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Kiểm tra bit thanh ghi</div>
+  <p>Trong C hay viết <code>if (reg &amp; MASK)</code>. Sang Rust phải viết <code>if reg &amp; MASK != 0</code>. Cùng một dòng nhưng nghĩa khác nhau giữa hai ngôn ngữ:</p>
+  <ul class="plain">
+   <li><b>C:</b> <code>!=</code> ưu tiên cao hơn <code>&amp;</code>, nên thành <code>reg &amp; (MASK != 0)</code> = <code>reg &amp; 1</code>. Bug kinh điển, phải viết <code>(reg &amp; MASK) != 0</code>.</li>
+   <li><b>Rust:</b> <code>&amp;</code> ưu tiên cao hơn <code>!=</code>, đúng ý <code>(reg &amp; MASK) != 0</code> (đã chạy thử).</li>
+  </ul>
+ </div>
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Bài 16 (Exercise-diy-4) chưa có đề</div>
+  <p>Repo khóa học và slide đều không có đề <code>exercise-diy-4</code>. Đề chỉ nằm trên trang Udemy bài 16, nên sách tạm bỏ qua. Phần Thử sức cuối chương có đủ bài để bạn luyện tay.</p>
+ </div>
+
+ <h2 id="ch03-11"><small>3.11 <i>· bài 17</i></small>Mảng: một dãy ngăn cùng cỡ</h2>
+ <p><b>Array</b> (mảng) chứa một số lượng phần tử <b>cố định</b>, cùng một kiểu. Kích thước phải biết lúc compile và không đổi lúc chạy. Cú pháp đầy đủ: <code>let tên: [kiểu; số_phần_tử] = [v1, v2, …];</code>. Phần kiểu là tùy chọn, nhưng đã ghi thì ghi cả size, ngăn cách bằng <code>;</code>.</p>
+ <div class="lcap">Listing 3-5 <span>trích từ projects/s03_17_arrays/src/main.rs</span></div>
+<pre><code>let my_array = [2.5, 4.0, 3.8];             // không ghi kiểu → [f64; 3]
+let my_array2: [f64; 3] = [2.5, 4.0, 3.8];  // ghi rõ → giống hệt
+let ops = ['+', '-'];                       // mảng char → [char; 2]
+let mixed = [1, 2, 3_u8, 67, 89];           // 1 phần tử là u8 → CẢ MẢNG là [u8; 5]</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s03_17_arrays
+[1] my_array  = [2.5, 4.0, 3.8]  : [f64; 3]
+[1] my_array2 = [2.5, 4.0, 3.8]  : [f64; 3]
+[1] ops       = ['+', '-']       : [char; 2]
+<span class="hl">[1] mixed     = [1, 2, 3, 67, 89] : [u8; 5]</span>
+…</code></pre>
+ <p><b>Số phần tử là một phần của kiểu</b>: <code>[f64; 3]</code> và <code>[f64; 4]</code> là hai kiểu khác nhau.</p>
+<pre><code>let my_array: [f64; 4] = [2.5, 4.0, 3.8];</code></pre>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+   expected an array with a size of 4, found one with a size of 3</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th>C</th><th>Rust</th></tr>
+  <tr><td>Khai báo</td><td><code>double a[3] = {2.5, 4.0, 3.8};</code></td><td><code>let a = [2.5, 4.0, 3.8];</code></td></tr>
+  <tr><td>Khởi tạo thiếu phần tử</td><td>phần tử cuối = 0, âm thầm</td><td>lỗi compile</td></tr>
+  <tr><td>Truyền vào hàm còn giữ size?</td><td>không: mảng "decay" thành con trỏ</td><td>có: <code>a.len()</code> dùng được mọi nơi</td></tr>
+  <tr><td>Bộ nhớ</td><td>liên tiếp, trên stack</td><td>y hệt: <code>[i32; 3]</code> = 12 byte liên tiếp</td></tr>
+ </table></div>
+
+ <h3>Size phải là hằng số</h3>
+<pre><code>let n = 4;
+let buf = [0_u8; n];        // ⛔ error[E0435]: attempt to use a non-constant value in a constant
+const BUF_SIZE: usize = 4;
+let buf = [0_u8; BUF_SIZE]; // ✅ const thì được</code></pre>
+ <p>Cần thay đổi kích thước lúc chạy thì dùng <b>Vector</b> (<code>Vec</code>): vỏ bọc quanh một mảng cấp phát động trên heap, có <code>push</code>, <code>pop</code>… <code>Vec</code> ≈ <code>std::vector</code> của C++ ≈ tự <code>malloc</code> + <code>realloc</code> trong C. Output thật: <code>[2] Vec có thể push: [1, 2, 3, 4]</code>.</p>
+
+ <h3>In mảng: phải dùng {:?}</h3>
+<pre><code>let my_array = [1, 2, 3];
+println!("{}", my_array);     // ⛔ error[E0277]: `[{integer}; 3]` doesn't implement `std::fmt::Display`
+println!("{:?}", my_array);   // ✅ [1, 2, 3]
+println!("{:#?}", my_array);  // ✅ pretty print: mỗi phần tử một dòng</code></pre>
+ <p>Mỗi placeholder gọi một trait: <code>{}</code> gọi <code>Display</code> (cho người dùng cuối), <code>{:?}</code>/<code>{:#?}</code> gọi <code>Debug</code> (cho lập trình viên). <code>i32</code> cài cả hai; mảng chỉ cài <code>Debug</code>. Tự kiểm tra bằng cách mở doc.rust-lang.org/std, tìm <code>array</code>, kéo xuống <i>Trait Implementations</i>.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bảng hàm có ô NULL</div>
+  <p>Hình dung theo kiểu C: mỗi kiểu có một "bảng hàm" chứa con trỏ <code>display_fmt</code> và <code>debug_fmt</code>. Mảng chỉ điền <code>debug_fmt</code>, còn <code>display_fmt</code> là <code>NULL</code>. Khác ở chỗ Rust phát hiện lúc compile, không đợi tới lúc crash. Mà C thì còn không in được mảng bằng một lệnh <code>printf</code>.</p>
+ </div>
+
+ <h3>Repeat expression: [V; N]</h3>
+<pre><code>let array2: [i32; 10] = [0; 10];  // 10 số 0
+let array3 = [5_u8; 4];           // [5, 5, 5, 5]
+let floats = [4.5; 10];           // 10 phần tử 4.5
+let buffer = [0_u8; 1024];        // buffer 1 KB, không cần gõ 1024 số 0!
+let buffer_i32 = [0; 1024];       // quên suffix → i32</code></pre>
+<pre class="term"><code>[4] array3 = [5, 5, 5, 5]
+[4] buffer: 1024 phần tử, 1024 byte, 8 phần tử đầu = [0, 0, 0, 0, 0, 0, 0, 0]
+<span class="hl">[4] [0; 1024] không suffix: 4096 byte</span></code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Quên _u8 là tốn gấp 4 RAM</div>
+  <p><code>[0; 1024]</code> không suffix thì mỗi phần tử là <code>i32</code> mặc định: 4096 byte chứ không phải 1 KB. Trên MCU 32 KB RAM, nhầm một chữ là mất 3 KB.</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th>Rust</th><th>C</th></tr>
+  <tr><td><code>[0_u8; 1024]</code></td><td><code>uint8_t buffer[1024] = {0};</code></td></tr>
+  <tr><td><code>[0xFF_u8; 16]</code></td><td><code>uint8_t buf[16]; memset(buf, 0xFF, sizeof buf);</code></td></tr>
+  <tr><td><code>[4.5; 10]</code></td><td>không có cú pháp ngắn, phải viết vòng <code>for</code></td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Buffer UART, DMA, SPI</div>
+  <p>Firmware thường tránh heap, nên <code>[u8; N]</code> là lựa chọn chính, giống <code>uint8_t buf[N]</code>: biết trước tốn bao nhiêu RAM ngay lúc compile. Khai báo quen thuộc: <code>let mut rx_buf = [0_u8; 256];</code>. Vì Rust bắt khởi tạo, không có chuyện buffer local chứa rác như <code>uint8_t buf[256];</code> trong C.</p>
+ </div>
+
+ <h2 id="ch03-12"><small>3.12 <i>· bài 17</i></small>Lấy đồ trong mảng và đi một vòng</h2>
+<pre><code>let array1 = [5, 4, 3, 2, 1];
+//  index:    0  1  2  3  4
+let element = array1[3];     // 2 (phần tử thứ 4)
+array1[3] = 10;              // ⛔ E0594
+let mut array2 = [5_u8; 5];  // muốn sửa → phải mut
+array2[4] = 10;              // ✅ [5, 5, 5, 5, 10]</code></pre>
+<pre class="err"><code><span class="e">error[E0594]</span>: cannot assign to `array1[_]`, as `array1` is not declared as mutable</code></pre>
+ <p>Trong C, phải là <code>const int a[]</code> mới không sửa được. Rust ngược lại: mặc định không sửa được.</p>
+ <h3>Chọc ra ngoài mảng (bổ sung)</h3>
+ <p>Bài giảng chưa nói tới, nhưng đây là khác biệt lớn nhất với C:</p>
+ <div class="scroll"><table>
+  <tr><th>Tình huống</th><th>C</th><th>Rust</th></tr>
+  <tr><td><code>array1[5]</code>, chỉ số là hằng</td><td>compile OK, chạy thì đọc rác / ghi đè (UB)</td><td>lỗi compile: <code>this operation will panic at runtime</code></td></tr>
+  <tr><td><code>array1[i]</code>, <code>i</code> tính lúc chạy</td><td>buffer overflow, lỗ hổng bảo mật</td><td><b>panic</b>: <code>index out of bounds: the len is 3 but the index is 5</code>, dừng an toàn</td></tr>
+  <tr><td>Tự xử lý</td><td>tự viết <code>if (i &lt; len)</code></td><td><code>array1.get(i)</code> → <code>Some(x)</code>/<code>None</code>, không panic</td></tr>
+ </table></div>
+<pre class="term"><code>[5] array1.get(5) = None (ngoài phạm vi, không crash)</code></pre>
+ <p>Đây chính là <b>bounds checking</b> (kiểm tra biên), một phần của memory safety ở Chương 1. Khi compiler chứng minh được chỉ số luôn hợp lệ (như trong <code>for e in arr</code>), nó bỏ phép kiểm tra đi nên gần như không tốn thêm chi phí. Chương 4 sẽ đào sâu vụ panic này.</p>
+
+ <h3>Duyệt mảng bằng for … in</h3>
+ <div class="lcap">Listing 3-6 <span>trích từ projects/s03_17_arrays/src/main.rs</span></div>
+<pre><code>let my_array = [10, -67, 88, -5, -2, 99, 132, 42]; // không sửa → không cần mut
+let mut sum = 0;                                    // cộng dồn → phải mut
+for e in my_array {      // "với mỗi phần tử e trong my_array"
+    sum += e;            // viết tắt của sum = sum + e;
+}
+println!("[6] sum = {sum}");</code></pre>
+<pre class="term"><code>[6] sum = 297</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Vòng</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr>
+  <tr><td><code>e</code></td><td>10</td><td>-67</td><td>88</td><td>-5</td><td>-2</td><td>99</td><td>132</td><td>42</td></tr>
+  <tr><td><code>sum</code></td><td>10</td><td>-57</td><td>31</td><td>26</td><td>24</td><td>123</td><td>255</td><td><b>297</b></td></tr>
+ </table></div>
+ <ul class="notes">
+  <li><code>e</code> là <b>loop variable</b>: mỗi vòng nhận bản copy của một phần tử. Đặt tên gì cũng được.</li>
+  <li>Kiểu của <code>e</code> là kiểu phần tử: mảng <code>[i32; 8]</code> nên <code>e: i32</code>, <code>sum: i32</code>. Cả đoạn không ghi một kiểu nào mà mọi thứ đều có kiểu rõ ràng.</li>
+  <li>Cần cả chỉ số: <code>for (index, value) in my_array.iter().enumerate()</code>. Duyệt kiểu C <code>for i in 0..my_array.len()</code> cũng được, nhưng Clippy nhắc <code>needless_range_loop</code>.</li>
+  <li>Gọn nhất: method có sẵn. Output thật: <code>sum() = 257, max() = Some(89), min() = Some(-67), contains(&amp;89) = true</code> (với mảng slide <code>[56, 78, -67, 56, 89, 45]</code>). <code>max()</code> trả <code>Option</code> vì mảng rỗng thì không có max.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Không có chỉ số để mà viết sai</div>
+<pre><code>for (size_t i = 0; i &lt; sizeof(my_array) / sizeof(my_array[0]); i++) {
+    sum += my_array[i];      /* viết nhầm &lt;= là tràn mảng */
+}</code></pre>
+  <p><code>for e in my_array</code> giống range-based <code>for (int e : my_array)</code> của C++11: không có chỉ số nên không bao giờ tràn.</p>
+ </div>
+ <p><b>Mảng 2 chiều</b> (bổ sung): <code>let matrix: [[u8; 3]; 2] = [[1, 2, 3], [4, 5, 6]];</code> tương đương <code>uint8_t matrix[2][3]</code> của C. Đọc kiểu từ ngoài vào: mảng 2 phần tử, mỗi phần tử là <code>[u8; 3]</code>. Output thật: <code>matrix[1][2] = 6</code>.</p>
+
+ <h2 id="ch03-13"><small>3.13 <i>· bài 18</i></small>Bài tập DIY-5: giây sang HH:MM:SS</h2>
+ <p>Đề: người dùng nhập số giây tính từ 0h (0 đến 86 399, tức 24 × 3600 − 1). In giờ dạng 24h <code>HH:MM:SS</code>, mỗi phần luôn 2 chữ số. Ví dụ <code>3661</code> → <code>01:01:01</code>.</p>
+ <p>Ý tưởng chỉ cần chia nguyên <code>/</code> và chia lấy dư <code>%</code>:</p>
+<pre class="term"><code>total   = 45296 giây
+hours   = 45296 / 3600 = 12
+còn lại = 45296 % 3600 = 2096
+minutes = 2096 / 60    = 34
+seconds = 2096 % 60    = 56        → 12:34:56</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Điểm cần chú ý</th><th>Giải thích</th></tr>
+  <tr><td>Chọn <code>u32</code></td><td>không âm; <code>u16</code> không đủ vì max 65 535 &lt; 86 399</td></tr>
+  <tr><td>Nhập <code>-5</code> hoặc <code>abc</code></td><td><code>parse::&lt;u32&gt;()</code> lỗi → <code>expect</code> dừng chương trình</td></tr>
+  <tr><td>Nhập từ 86400</td><td>tự kiểm tra rồi gọi <code>panic!</code></td></tr>
+  <tr><td>Luôn 2 chữ số</td><td><code>{:02}</code>, giống <code>printf("%02u", h)</code> (Chương 2)</td></tr>
+ </table></div>
+ <p>Lời giải đầy đủ ở phần Thử sức 3-1. <code>panic!</code> giống <code>assert()</code>/<code>abort()</code> của C: dừng chương trình, in thông báo kèm file:dòng. Cách xử lý lỗi đẹp hơn (<code>Result</code>) học sau.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Uptime ra đồng hồ</div>
+  <p>Đây đúng là bài đổi tick của RTC hay uptime (giây) ra giờ để hiển thị lên LCD.</p>
+ </div>
+
+ <h2 id="ch03-14"><small>3.14 <i>· bài 19</i></small>Toán tử số học và phép % quay vòng</h2>
+ <p>Năm toán tử <code>+ - * / %</code> giống hệt C. Với số nguyên, <code>/</code> <b>cắt về phía 0</b> (bỏ phần thập phân, không làm tròn): <code>7 / 2 = 3</code>, <code>-7 / 2 = -3</code> (không phải -4). Muốn kết quả thập phân thì dùng số thực.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s03_19_arithmetic
+[1] 17 + 5 = 22, 17 - 5 = 12, 17 * 5 = 85, 17 / 5 = 3, 17 % 5 = 2
+[2] (arg1 as i32) / arg2 = 0  (giống C: 5/30 = 0)
+[3] 7 / 2 = 3, -7 / 2 = -3
+[3] 7.0 / 2.0 = 3.5
+[4] 5 % 30 = 5
+[4] 30 % 30 = 0, 31 % 30 = 1
+[4] -7 % 3 = -1, (-7i32).rem_euclid(3) = 2
+…</code></pre>
+ <h3>Hai vế phải cùng kiểu</h3>
+<pre><code>let arg1: u8 = 5;
+let arg2: i32 = 30;
+let r = arg1 / arg2;          // ⛔
+let r = arg1 as i32 / arg2;   // ✅ tự ép cho cùng kiểu → 0</code></pre>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types — expected `u8`, found `i32`
+<span class="e">error[E0277]</span>: cannot divide `u8` by `i32`
+   help: the trait `Div&lt;i32&gt;` is not implemented for `u8`</code></pre>
+ <p>Giống mục 3.4: <code>/</code> là hàm của trait <code>Div</code>, mà <code>u8</code> chỉ cài <code>Div&lt;u8&gt;</code>. Áp dụng cho mọi toán tử <code>+ - * / %</code>.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Integer promotion: tiện mà nguy</div>
+<pre><code>uint32_t a = 1;
+int32_t  b = -1;
+if (b &lt; a) { ... }     /* FALSE! b bị đổi sang unsigned → 0xFFFFFFFF &gt; 1 */</code></pre>
+  <p>C tự "thăng hạng" kiểu nhỏ lên <code>int</code>, có dấu sang không dấu theo <i>usual arithmetic conversions</i>. Rust bắt viết rõ <code>as</code>, nên không có bất ngờ kiểu này.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Trong bài giảng: 5 % 30 không chịu chạy</div>
+  <p>Giảng viên phải bỏ chú thích kiểu <code>u8</code>/<code>i32</code> thì <code>5 % 30</code> mới compile, chính vì luật "hai vế cùng kiểu" ở trên. <code>%</code> với số âm (bổ sung): dấu kết quả theo số bị chia, giống C99: <code>-7 % 3 = -1</code>. Muốn luôn dương thì <code>(-7i32).rem_euclid(3) = 2</code>.</p>
+ </div>
+ <h3>% để quay về đầu mảng</h3>
+ <p>Ví dụ trong bài giảng: nháy LED theo pattern, <code>1</code> là sáng, <code>0</code> là tắt. Chỉ số <code>i</code> chạy tới cuối thì <code>%</code> kéo nó về 0, như kim đồng hồ qua số 12.</p>
+</section>
+
+<div class="sim" id="ch03-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const P=[1,0,1,1,0,0,1,0];
+const arr=(i,ghost)=>P.map((v,k)=>cell(30+k*62,60,56,56,'['+k+']',String(v),{hl:k===i})).join('')+(ghost?cell(30+8*62,60,56,56,'[8]','?',{c:'#d13b1a',hl:1,dash:1}):'');
+const ptr=(i,c)=>line(58+i*62,170,58+i*62,124,c||'var(--acc)')+txt(58+i*62,190,'i = '+i,{a:'middle',fs:14,w:600,c:c||'var(--acc)'});
+const led=(on)=>`<circle cx="530" cy="250" r="22" fill="${on?'#ffb400':'var(--tint)'}" stroke="var(--ink)" stroke-width="2"/>`+txt(470,256,on?'LED sáng':'LED tắt',{a:'end',fs:14});
+SIM.mount('ch03-sim2',{
+ title:'Mô phỏng 3-2 · % kéo chỉ số về đầu', sub:'LED chạy pattern 8 bước',
+ W:600, H:290,
+ code:['let patterns = [1, 0, 1, 1, 0, 0, 1, 0];','let mut i = 0;','for _ in 0..20 {','    control_light(patterns[i]);','    i += 1;','    i %= patterns.len();   // i = i % 8','}'],
+ bg:()=>region(20,40,570,90,'patterns: [i32; 8]'),
+ steps:[
+  {l:[1,2],t:'Chuẩn bị',x:'Mảng 8 phần tử, chỉ số i bắt đầu từ 0.',d:()=>arr(-1)+ptr(0)+led(0)},
+  {l:4,t:'Vòng 1',x:'patterns[0] = 1 → LED sáng, in ●.',out:'●',d:()=>arr(0)+ptr(0)+led(1)},
+  {l:[5,6],t:'Tăng i',x:'i += 1 → 1. 1 % 8 = 1, không đổi gì.',out:'●',d:()=>arr(-1)+ptr(1)+led(1)},
+  {l:4,t:'Vòng 2',x:'patterns[1] = 0 → LED tắt, in ○.',out:'●○',d:()=>arr(1)+ptr(1)+led(0)},
+  {l:4,t:'Vài vòng sau: i = 7',x:'Phần tử cuối cùng, patterns[7] = 0.',out:'●○●●○○●○',d:()=>arr(7)+ptr(7)+led(0)},
+  {l:5,t:'i += 1 → 8',x:'8 là chỉ số ngoài mảng. Nếu dùng patterns[8] ngay bây giờ, Rust sẽ panic: index out of bounds. C thì âm thầm đọc rác.',out:'●○●●○○●○',d:()=>arr(-1,1)+ptr(8,'#d13b1a')+led(0)},
+  {l:6,t:'i %= 8 → 0',x:'8 % 8 = 0: chỉ số quay về đầu mảng. i không bao giờ vượt quá 7.',out:'●○●●○○●○',d:()=>arr(-1)+ptr(0)+`<path d="M554 150 C 554 230 58 230 58 196" fill="none" stroke="var(--acc)" stroke-width="3" stroke-dasharray="6 5"/>`+led(0)},
+  {l:4,t:'Lại từ đầu',x:'patterns[0] = 1 → sáng. Chạy hết 20 vòng, output thật: ●○●●○○●○●○●●○○●○●○●●',out:'●○●●○○●○●',d:()=>arr(0)+ptr(0)+led(1)}
+ ]
+});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Ring buffer, FIFO, hiệu ứng LED</div>
+  <p>Đây chính là công thức của ring buffer UART RX, FIFO, lấy mẫu ADC xoay vòng: <code>head = (head + 1) % BUF_SIZE;</code>, viết y hệt ở C lẫn Rust. Khi <code>BUF_SIZE</code> là lũy thừa của 2, compiler tự đổi <code>% 8</code> thành <code>&amp; 7</code>, nhanh hơn hẳn trên MCU không có bộ chia phần cứng. Còn quên <code>%</code> thì Rust panic ngay, không để bạn đọc rác ngoài mảng.</p>
+ </div>
+
+ <h2 id="ch03-15"><small>3.15 <i>· bài 19</i></small>Viết tắt, không có ++, và đồng hồ công-tơ-mét</h2>
+ <p>Toán tử gán kết hợp dùng khi tính trên một biến rồi gán lại vào chính nó. Biến phải là <code>mut</code>.</p>
+<pre><code>let mut a = 5;
+a += 3;   // 8
+a -= 2;   // 6
+a *= 5;   // 30
+a /= 4;   // 7 (chia nguyên)
+a %= 4;   // 3</code></pre>
+<pre class="term"><code>[6] a += 3 → 8
+[6] a -= 2 → 6
+[6] a *= 5 → 30
+[6] a /= 4 → 7
+[6] a %= 4 → 3</code></pre>
+ <p><code>+=</code> gọi là <b>addition assignment operator</b>. Viết <code>sum = sum + i</code> thì Clippy nhắc dùng dạng tắt (lint <code>assign_op_pattern</code>).</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Không có ++ và --</div>
+  <p><code>i++;</code> báo <code>error: Rust has no postfix increment operator</code>. Dùng <code>i += 1;</code>. Rust cố ý bỏ <code>++</code>/<code>--</code> để khỏi có những dòng khó hiểu (và UB trong C) như <code>a[i] = i++;</code> hay <code>x = x++ + ++x;</code>.</p>
+ </div>
+
+ <h3>Tràn số và chia cho 0 (bổ sung)</h3>
+ <p>Ngăn <code>u8</code> chỉ chứa tới 255. Lấy 250 cộng 10 thì sao? Nếu giá trị biết lúc compile, Rust chặn luôn:</p>
+<pre class="err"><code><span class="e">error</span>: this arithmetic operation will overflow
+ --&gt; e3.rs:3:13
+  |
+3 |     let y = x + 10;
+  |             ^^^^^^ attempt to compute `250_u8 + 10_u8`, which would overflow
+  |
+  = note: `#[deny(arithmetic_overflow)]` on by default</code></pre>
+ <p>Nếu giá trị chỉ biết lúc chạy, hành vi phụ thuộc kiểu build. Xem từng bước:</p>
+</section>
+
+<div class="sim" id="ch03-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const bits=(x,y,v,n,o={})=>{let s='';for(let k=0;k<n;k++){const b=(v>>(n-1-k))&1;const carry=n===9&&k===0;s+=rect(x+k*52,y,48,42,{stroke:carry?'#d13b1a':'var(--acc)',sw:carry?3:2,dash:carry,fill:b?hlfill(carry?'#d13b1a':'var(--acc)'):'var(--bg)'})+txt(x+k*52+24,y+28,String(b),{a:'middle',fs:18,w:600})}return s};
+const scale=(m,c)=>rect(30,200,540,14,{fill:'var(--tint)',stroke:'var(--rule)',sw:1})+txt(30,236,'0',{fs:12,c:'var(--mute)'})+txt(570,236,'255',{a:'end',fs:12,c:'var(--mute)'})+(m!=null?line(30+m*540/255,186,30+m*540/255,214,c||'var(--acc)',{head:false,sw:4})+txt(30+m*540/255,180,String(m),{a:'middle',fs:14,w:600,c:c||'var(--acc)'}):'');
+SIM.mount('ch03-sim3',{
+ title:'Mô phỏng 3-3 · 250u8 + 10', sub:'công-tơ-mét 8 bit quay qua 255',
+ W:600, H:270,
+ code:['let x: u8 = 250;   // giá trị lúc chạy','let y = x + 10;','x.wrapping_add(10)      // 4','x.checked_add(10)       // None','x.saturating_add(10)    // 255','x.overflowing_add(10)   // (4, true)'],
+ steps:[
+  {l:1,t:'250 trong ngăn u8',x:'250 = 11111010. Còn 5 nấc nữa là kịch ngăn.',d:()=>txt(30,40,'x: u8 = 250',{fs:16,w:600})+bits(82,70,250,8)+scale(250)},
+  {l:2,t:'260 cần 9 bit',x:'250 + 10 = 260 = 1 0000 0100. Ngăn chỉ có 8 bit, bit thứ 9 (bit nhớ, carry) không có chỗ đứng.',d:()=>txt(30,40,'x + 10 = 260 ?',{fs:16,w:600})+bits(56,70,260,9)+txt(80,140,'bit 9: không vừa ngăn',{a:'middle',fs:12,c:'#d13b1a'})+scale(250)},
+  {l:2,t:'Bản debug: panic',x:'cargo build/run mặc định là debug: Rust kiểm tra tràn và dừng chương trình kèm vị trí. Không có kết quả sai nào lọt ra ngoài.',out:"thread 'main' panicked at r1.rs:4:13:\nattempt to add with overflow",d:()=>txt(300,110,'⛔ PANIC',{a:'middle',fs:30,w:600,c:'#d13b1a'})+txt(300,150,'attempt to add with overflow',{a:'middle',fs:15})+scale(250,'#d13b1a')},
+  {l:2,t:'Bản release: quay vòng',x:'Build -O (release) thì bỏ kiểm tra để chạy nhanh: bit 9 rơi mất, còn 0000 0100 = 4. Như công-tơ-mét quay qua 999999 về 000000.',out:'y = 4',d:()=>bits(82,70,4,8)+scale(4)+`<path d="M560 196 C 600 140 0 140 40 196" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5"/>`},
+  {l:3,t:'wrapping_add: cố ý quay vòng',x:'Muốn quay vòng ở mọi kiểu build thì nói rõ: wrapping_add. Hợp với bộ đếm tick, checksum.',out:'wrapping = 4',d:()=>cell(180,70,240,70,'x.wrapping_add(10)','4',{hl:1})+scale(4)},
+  {l:4,t:'checked_add: hỏi trước',x:'Tràn thì trả None, không tràn thì Some(kết quả). 250 + 5 = Some(255).',out:'checked = None\n[7] 250u8 + 5: checked = Some(255)',d:()=>cell(180,70,240,70,'x.checked_add(10)','None',{hl:1,c:'var(--blue)'})+scale(null)},
+  {l:5,t:'saturating_add: kẹp ở trần',x:'Kẹp ở 255, không nhảy về 4. Hợp với độ sáng PWM, âm lượng.',out:'saturating = 255',d:()=>cell(180,70,240,70,'x.saturating_add(10)','255',{hl:1})+scale(255)},
+  {l:6,t:'overflowing_add: kết quả + cờ',x:'Trả cả kết quả quay vòng lẫn cờ tràn, giống cờ Carry của CPU.',out:'[7] 250u8 + 10: wrapping = 4, checked = None, saturating = 255, overflowing = (4, true)',d:()=>cell(150,70,300,70,'x.overflowing_add(10)','(4, true)',{hl:1})+scale(4)}
+ ]
+});
+}</script>
+
+<section class="body">
+ <div class="scroll"><table>
+  <tr><th>Tình huống</th><th>C</th><th>Rust</th></tr>
+  <tr><td><code>uint8_t</code> 250 + 10, giá trị biết lúc compile</td><td>âm thầm quay vòng → 4</td><td>lỗi compile <code>this arithmetic operation will overflow</code></td></tr>
+  <tr><td>Như trên, tính lúc chạy</td><td>như trên</td><td>debug: panic <code>attempt to add with overflow</code> · release: quay vòng → 4</td></tr>
+  <tr><td>Số <b>có dấu</b> bị tràn</td><td><b>undefined behavior</b></td><td>như dòng trên, luôn xác định</td></tr>
+  <tr><td><code>5 / 0</code></td><td><b>undefined behavior</b> (thường HardFault trên ARM)</td><td>lúc compile: lỗi · lúc chạy: panic <code>attempt to divide by zero</code></td></tr>
+  <tr><td><code>5.0 / 0.0</code></td><td><code>inf</code></td><td><code>inf</code> (IEEE 754, giống C)</td></tr>
+ </table></div>
+<pre class="term"><code>[8] 5.checked_div(0) = None, 5.0 / 0.0 = inf</code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Tick của SysTick/FreeRTOS cố ý quay vòng</div>
+  <p>Bộ đếm tick tràn là chuyện bình thường, nên trong Rust hãy viết rõ <code>tick.wrapping_add(1)</code> và <code>now.wrapping_sub(start)</code> để tính khoảng thời gian. Còn độ sáng PWM thì dùng <code>saturating_add</code> để đèn không nhảy từ 255 về 4.</p>
+ </div>
+
+ <h2 id="ch03-16"><small>3.16 <i>· bài 20</i></small>Viết hàm: fn, tham số và tên</h2>
+<pre><code class="plain">fn  tên_hàm ( tham_số1: kiểu, tham_số2: kiểu ) -&gt; kiểu_trả_về {
+    // thân hàm
+}</code></pre>
+ <p>Từ khóa <code>fn</code>, tên hàm <code>snake_case</code>, tham số trong <code>( )</code>, thân trong <code>{ }</code>. <code>main()</code> cũng là một hàm: điểm bắt đầu chương trình. Hàm không tham số, không trả về thì không cần <code>void</code>:</p>
+<pre><code>fn main() {
+    say_todo();            // gọi TRƯỚC khi định nghĩa: vẫn OK
+}
+
+fn say_todo() {            // C: void say_todo(void) { ... }
+    println!("[1] TODO");
+}</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Không cần prototype, không cần .h</div>
+  <p>C cần <code>void say_todo(void);</code> phía trên (thường để trong file <code>.h</code>), thiếu thì báo <code>implicit declaration of function</code>. Rust compiler đọc hết cả module trước, nên hàm định nghĩa ở đâu trong module cũng gọi được.</p>
+ </div>
+ <h3>Tham số bắt buộc ghi kiểu</h3>
+<pre><code>fn print_kg(in_kg: f64) { println!("[2] in_kg = {in_kg}"); }
+fn print_kg(in_kg) { }   // ⛔ error: expected one of `:`, `@`, or `|`, found `)`
+
+print_kg(4);             // ⛔ error[E0308]: mismatched types — expected `f64`, found integer
+print_kg(4.0);           // ✅
+let kg = 4;
+print_kg(kg as f64);     // ✅ ép cho khớp</code></pre>
+<pre class="term"><code>[2] in_kg = 4
+[2] in_kg = 4</code></pre>
+ <p>Biến <code>let</code> được suy kiểu, còn tham số hàm thì không: chữ ký hàm là "hợp đồng" giữa người viết và người gọi, đọc chữ ký là biết cách dùng. Và Rust không bao giờ tự đổi <code>4</code> thành <code>4.0</code> như C. Thói quen tốt: luôn có một dấu cách sau dấu phẩy trong mọi danh sách.</p>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">4.0 in ra thành 4</div>
+  <p>Để ý output trên: <code>4.0_f64</code> in bằng <code>{}</code> ra <code>4</code>, không có <code>.0</code>. Muốn thấy <code>.0</code> thì dùng <code>{:?}</code> (in <code>4.0</code>) hoặc <code>{:.1}</code>.</p>
+ </div>
+ <h3>Không overloading, không tham số mặc định</h3>
+<pre><code>fn kg_to_grams(in_kg: f64) { ... }
+fn kg_to_grams(in_kg: i32) { ... }
+// ⛔ error[E0428]: the name `kg_to_grams` is defined multiple times</code></pre>
+ <p>C++ cho phép overloading, Rust thì không, giống C. Nhưng được trùng tên ở <b>module</b> khác nhau, gọi bằng đường dẫn <code>module::hàm</code> (giống <code>namespace</code> của C++; trong C thì phải tự thêm tiền tố <code>uart_init()</code>, <code>spi_init()</code>):</p>
+<pre><code>mod module_1 {
+    pub fn kg_to_grams(in_kg: f64) { ... }  // thiếu pub → error[E0603]: function `kg_to_grams` is private
+}
+mod module_2 {
+    pub fn kg_to_grams(in_kg: i32) { ... }
+}
+module_1::kg_to_grams(1.0);
+module_2::kg_to_grams(1);</code></pre>
+<pre class="term"><code>[5] module_1::kg_to_grams(1) = 1000
+[5] module_2::kg_to_grams(1) = 1000</code></pre>
+ <p>Cũng không có tham số mặc định: gọi hàm 2 tham số với 1 đối số báo <code>error[E0061]: this function takes 2 arguments but 1 argument was supplied</code>.</p>
+ <div class="scroll"><table>
+  <tr><th>Tên hàm</th><th>Hợp lệ?</th><th>Lý do</th></tr>
+  <tr><td><code>kg_to_grams</code></td><td>có</td><td>snake_case chuẩn</td></tr>
+  <tr><td><code>_helper</code></td><td>có</td><td>bắt đầu bằng <code>_</code> được</td></tr>
+  <tr><td><code>1function</code></td><td>không</td><td>bắt đầu bằng số</td></tr>
+  <tr><td><code>add-two-numbers</code></td><td>không</td><td><code>error: expected one of '-&gt;', '&lt;', 'where', or '{', found '-'</code></td></tr>
+  <tr><td><code>fn</code>, <code>my function</code></td><td>không</td><td>từ khóa / có khoảng trắng</td></tr>
+  <tr><td><code>print_hello_world!</code></td><td>không</td><td><code>!</code> dành cho macro, vd <code>println!</code></td></tr>
+  <tr><td><code>kgToGrams</code></td><td>cảnh báo</td><td><code>function `kgToGrams` should have a snake case name</code></td></tr>
+ </table></div>
+
+ <h2 id="ch03-17"><small>3.17 <i>· bài 20</i></small>Trả về giá trị: dòng cuối không có dấu chấm phẩy</h2>
+ <p>Kiểu trả về ghi sau mũi tên <code>-&gt;</code>. Ba cách viết, từ dài tới gọn:</p>
+ <div class="lcap">Listing 3-7 <span>trích từ projects/s03_20_functions/src/main.rs</span></div>
+<pre><code>// Cách 1: biến tạm + return (dài dòng)
+fn kg_to_grams_verbose(in_kg: f64) -&gt; f64 {
+    let grams = in_kg * 1000.0;
+    return grams;
+}
+// Cách 2: return thẳng biểu thức
+fn kg_to_grams_return(in_kg: f64) -&gt; f64 {
+    return in_kg * 1000.0;
+}
+// Cách 3 (chuẩn Rust): biểu thức cuối, KHÔNG return, KHÔNG ;
+fn kg_to_grams(in_kg: f64) -&gt; f64 {
+    in_kg * 1000.0
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s03_20_functions
+…
+[3] kg_to_grams_verbose(2.5) = 2500
+[3] kg_to_grams_return(2.5)  = 2500
+[3] kg_to_grams(2.5)         = 2500
+…</code></pre>
+ <p>Cách 1 và 2 bị Clippy cảnh báo <code>needless_return</code>, repo phải kèm <code>#[allow]</code> để giữ lại so sánh. <code>return</code> vẫn cần khi <b>thoát sớm</b> giữa hàm: <code>if x &lt; 0 { return 0; }</code>. Các lỗi gặp trong bài giảng:</p>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>Kết quả</th><th>Lý do</th></tr>
+  <tr><td><code>in_kg * 1000</code></td><td><code>error[E0277]: cannot multiply `f64` by `{integer}`</code></td><td>không trộn float với int; sửa <code>1000.0</code></td></tr>
+  <tr><td><code>return (in_kg * 1000.0);</code></td><td><code>warning: unnecessary parentheses around `return` value</code></td><td>ngoặc thừa</td></tr>
+  <tr><td><code>in_kg * 1000.0;</code> (cách 3 thêm <code>;</code>)</td><td><code>error[E0308]: mismatched types</code> — expected <code>f64</code>, found <code>()</code> · <code>help: remove this semicolon to return this value</code></td><td>thêm <code>;</code> biến expression thành statement</td></tr>
+ </table></div>
+ <h3>Statement và expression</h3>
+ <p>Chìa khóa để hiểu cách 3. <b>Statement</b> (câu lệnh) <i>làm</i> một việc và kết thúc bằng <code>;</code>. <b>Expression</b> (biểu thức) <i>tính ra</i> một giá trị và không có <code>;</code> ở cuối. Một khối <code>{ }</code>, kể cả thân hàm, có giá trị bằng <b>expression cuối cùng</b> trong khối.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 620 220" role="img" aria-label="Khối có expression cuối trả về 4; thêm dấu chấm phẩy thì khối trả về unit">
+  <g font-family="JetBrains Mono,monospace" font-size="14">
+   <rect x="20" y="20" width="270" height="130" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="34" y="46" fill="var(--ink)">let y = {</text>
+   <text x="54" y="76" fill="var(--mute)">let x = 3;   // statement</text>
+   <rect x="48" y="88" width="64" height="26" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="2"/>
+   <text x="54" y="106" fill="var(--ink)">x + 1</text>
+   <text x="34" y="136" fill="var(--ink)">};</text>
+   <text x="160" y="106" fill="var(--acc)">không ;</text>
+   <rect x="330" y="20" width="270" height="130" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="344" y="46" fill="var(--ink)">fn f(x: f64) -&gt; f64 {</text>
+   <rect x="358" y="62" width="130" height="26" fill="var(--tint)" stroke="#d13b1a" stroke-width="2" stroke-dasharray="6 5"/>
+   <text x="364" y="80" fill="var(--ink)">x * 1000.0;</text>
+   <text x="344" y="136" fill="var(--ink)">}</text>
+   <text x="500" y="80" fill="#d13b1a">có ;</text>
+  </g>
+  <path d="M112 101 C 160 160 140 190 120 190" fill="none" stroke="var(--acc)" stroke-width="3"/>
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="14">
+   <text x="34" y="196" fill="var(--acc)" font-weight="700">y = 4</text>
+   <text x="344" y="180" fill="#d13b1a" font-weight="700">thân hàm = ()  ≠  f64</text>
+   <text x="344" y="202" fill="var(--mute)">→ E0308, "remove this semicolon"</text>
+  </g>
+ </svg></div><figcaption><b>Hình 3-5.</b> Expression cuối (không <code>;</code>) "chảy" ra ngoài thành giá trị của khối. Thêm <code>;</code> là chặn dòng chảy: khối chỉ còn <code>()</code>. Output thật: <code>[4] y = 4</code>.</figcaption></figure>
+ <p>Hàm không trả gì thực ra trả về <code>()</code>, đọc là <b>unit</b>, gần giống <code>void</code> của C. Output thật: <code>[4] say_nothing() trả về ()</code>.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">if cũng là expression, khỏi cần ?:</div>
+  <p>Trong C, <code>if</code> là statement, muốn lấy giá trị phải dùng toán tử ba ngôi <code>a &gt; b ? a : b</code>. Trong Rust <code>if</code> là expression: <code>let max = if a &gt; b { a } else { b };</code>. Rust không có toán tử ba ngôi, vì không cần.</p>
+ </div>
+ <h3>Vài hàm nữa từ slide</h3>
+<pre><code>fn greet_string(name: &amp;str) -&gt; String {
+    format!("Hello, {}!", name)             // format! trả về String, không ;
+}
+fn concatenate_strings(first: &amp;str, second: &amp;str) -&gt; String {
+    first.to_string() + second              // &amp;str → String, rồi + &amp;str
+}
+fn add_ten(mut x: i32) -&gt; i32 {            // mut ở tham số: sửa bản COPY
+    x += 10;
+    x
+}</code></pre>
+<pre class="term"><code>[6] concatenate_strings = Hello, Rust!
+[6] greet_string = Hello, Ram!
+[7] find_biggest_string = watermelon
+[8] add_ten(5) = 15, n vẫn = 5</code></pre>
+ <p><code>add_ten</code> nhận bản copy của <code>n</code> (truyền tham trị như C), nên <code>n</code> vẫn là 5. Muốn sửa biến gốc phải truyền <code>&amp;mut</code>, giống truyền con trỏ trong C, học ở Chương 6.</p>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Trả về &amp;str: gặp lifetime sớm</div>
+<pre><code>fn find_biggest_string(first: &amp;str, second: &amp;str) -&gt; &amp;str {
+    if first.len() &gt; second.len() { first } else { second }
+}
+// ⛔ error[E0106]: missing lifetime specifier</code></pre>
+  <p>Hàm trả về một tham chiếu, nhưng compiler không biết nó trỏ vào <code>first</code> hay <code>second</code>, nên không kiểm được tham chiếu sống bao lâu (chống dangling pointer). Bản sửa trong repo dùng lifetime: <code>fn find_biggest_string&lt;'a&gt;(first: &amp;'a str, second: &amp;'a str) -&gt; &amp;'a str</code>. Chương Lifetime sẽ giải thích.</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th></th><th>C</th><th>Rust</th></tr>
+  <tr><td>Từ khóa</td><td>(không có)</td><td><code>fn</code></td></tr>
+  <tr><td>Kiểu trả về</td><td>đứng trước: <code>double f()</code></td><td>đứng sau: <code>fn f() -&gt; f64</code></td></tr>
+  <tr><td>Không trả về</td><td><code>void</code></td><td>bỏ trống (thật ra là <code>()</code>)</td></tr>
+  <tr><td>Prototype / header</td><td>cần</td><td>không cần</td></tr>
+  <tr><td>Tự đổi kiểu đối số</td><td>có</td><td>không</td></tr>
+  <tr><td>Overloading / tham số mặc định</td><td>không (C++ có)</td><td>không (dùng module)</td></tr>
+  <tr><td>Trả về</td><td>bắt buộc <code>return x;</code></td><td>expression cuối, hoặc <code>return</code></td></tr>
+ </table></div>
+
+ <h2 id="ch03-18"><small>3.18</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 3-1: Đồng hồ từ số giây (DIY-5)</div>
+  <p style="margin:6px 0 0">Đọc số giây (0..86 399) từ bàn phím, in <code>HH:MM:SS</code>. Nhập 86 400 trở lên thì <code>panic!</code>.</p>
+  <div class="sol">Lời giải</div>
+  <div class="lcap">exercises/s03_18_diy5_time/src/main.rs</div>
+<pre><code>use std::io;
+
+fn main() {
+    let mut input = String::new();
+    println!("Enter the time of the day in seconds(0 to 86,399):");
+    io::stdin()
+        .read_line(&amp;mut input)
+        .expect("Failed to read line");
+    // u32: không âm, đủ chứa 86_399 (u16 thì không: max 65_535)
+    let total_seconds: u32 = input
+        .trim()
+        .parse()
+        .expect("Input number only without any sign!");
+
+    if total_seconds &gt; 86_399 {
+        panic!("Your input should be between 0 to 86,399");
+    }
+
+    let hours = total_seconds / 3600;
+    let remaining_seconds = total_seconds % 3600;
+    let minutes = remaining_seconds / 60;
+    let seconds = remaining_seconds % 60;
+    println!("Time in 24hr format is: {hours:02}:{minutes:02}:{seconds:02}");
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> echo 45296 | cargo run -q -p s03_18_diy5_time
+Enter the time of the day in seconds(0 to 86,399):
+Time in 24hr format is: 12:34:56
+<span class="pr">$</span> echo 86400 | cargo run -q -p s03_18_diy5_time
+thread 'main' panicked at exercises\s03_18_diy5_time\src\main.rs:28:9:
+Your input should be between 0 to 86,399
+<span class="pr">$</span> echo abc | cargo run -q -p s03_18_diy5_time
+thread 'main' panicked at exercises\s03_18_diy5_time\src\main.rs:25:10:
+Input number only without any sign!: ParseIntError { kind: InvalidDigit }</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 3-2: Đoán trước khi chạy</div>
+  <p style="margin:6px 0 0">Không chạy máy, đoán kết quả: <code>300_i32 as u8</code>, <code>-1_i32 as u8</code>, <code>3.99_f64 as i32</code>, <code>300.0_f64 as u8</code>, <code>-5.0_f64 as u8</code>, <code>f64::NAN as i32</code>. Rồi chạy để kiểm.</p>
+  <div class="sol">Lời giải</div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s03_14_as_ascii
+…
+[6] 300 as u8       = 44
+[6] -1 as u8        = 255
+[6] 3.99 as i32     = 3
+[6] 300.0 as u8     = 255
+[6] -5.0 as u8      = 0
+[6] f64::NAN as i32 = 0</code></pre>
+  <p style="margin:6px 0 0">Int sang int: giữ bit thấp (0x12C → 0x2C; 0xFFFFFFFF → 0xFF). Float sang int: cắt phần thập phân, vượt phạm vi thì kẹp, NaN thành 0.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 3-3: Hàm đổi ADC sang millivolt</div>
+  <p style="margin:6px 0 0">ADC 12-bit (0..4095), Vref 3300 mV. Viết <code>fn adc_to_mv(raw: u16) -&gt; u32</code> theo kiểu chuẩn Rust (không <code>return</code>). Chú ý: <code>raw * 3300</code> trong <code>u16</code> sẽ tràn.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn adc_to_mv(raw: u16) -&gt; u32 {
+    raw as u32 * 3300 / 4095      // ép lên u32 TRƯỚC khi nhân
+}
+
+fn main() {
+    for raw in [0_u16, 2048, 4095] {
+        println!("raw = {raw:4} -&gt; {} mV", adc_to_mv(raw));
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> rustc t4.rs &amp;&amp; ./t4
+raw =    0 -&gt; 0 mV
+raw = 2048 -&gt; 1650 mV
+raw = 4095 -&gt; 3300 mV</code></pre>
+  <p style="margin:6px 0 0">4095 × 3300 = 13 513 500, vượt xa <code>u16::MAX</code> = 65 535. Phải <code>as u32</code> trước. Hai vế phép nhân lúc đó cùng là <code>u32</code> nên compiler vui vẻ. (Chạy bằng file rời với <code>rustc</code>.)</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 3-4: Ring buffer 4 byte</div>
+  <p style="margin:6px 0 0">Ghi lần lượt 6 byte <code>b'A'</code>…<code>b'F'</code> vào <code>rx_buf: [u8; 4]</code>, chỉ số <code>head</code> quay vòng bằng <code>%</code>. Đoán nội dung buffer và <code>head</code> cuối cùng.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let mut rx_buf = [0_u8; 4];
+    let mut head = 0;
+    for byte in [b'A', b'B', b'C', b'D', b'E', b'F'] {
+        rx_buf[head] = byte;
+        head = (head + 1) % rx_buf.len();
+    }
+    println!("rx_buf = {rx_buf:?}, head = {head}");
+    println!("rx_buf[0] as char = '{}'", rx_buf[0] as char);
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> rustc t5.rs &amp;&amp; ./t5
+rx_buf = [69, 70, 67, 68], head = 2
+rx_buf[0] as char = 'E'</code></pre>
+  <p style="margin:6px 0 0">'E' (69) và 'F' (70) ghi đè lên 'A', 'B' ở ô 0, 1. <code>head</code> đi 6 bước trên vòng 4 ô: 6 % 4 = 2. <code>{:?}</code> in <code>u8</code> dưới dạng số, muốn thấy chữ thì <code>as char</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 3-5: Chọn đúng kiểu cộng</div>
+  <p style="margin:6px 0 0">Với <code>x: u8 = 250</code>, cộng 10 bằng 4 cách <code>wrapping_add</code>, <code>checked_add</code>, <code>saturating_add</code>, <code>overflowing_add</code>. Cách nào cho bộ đếm tick, cách nào cho độ sáng PWM?</p>
+  <div class="sol">Lời giải</div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s03_19_arithmetic
+…
+[7] 250u8 + 10: wrapping = 4, checked = None, saturating = 255, overflowing = (4, true)
+[7] 250u8 + 5: checked = Some(255)</code></pre>
+  <p style="margin:6px 0 0">Tick: <code>wrapping_add</code> (cố ý quay vòng). PWM: <code>saturating_add</code> (kẹp ở 255). Cần báo lỗi: <code>checked_add</code>. Cần cờ carry: <code>overflowing_add</code>.</p>
+ </div>
+
+ <h2 id="ch03-19"><small>3.19</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>let x = 5;</code> và <code>let y = 2.0;</code> có kiểu gì? <span class="o">A. i32, f32 · B. i32, f64 · C. u8, f64</span></li>
+  <li><code>let n = 10; n = 20;</code> có compile không? <span class="o">A. Có · B. Không, lỗi E0384</span></li>
+  <li><code>let a: i32 = 5; let b: u8 = a;</code> thì sao? <span class="o">A. b = 5 · B. Lỗi E0308, phải viết a as u8</span></li>
+  <li><code>200_u8 as i8</code> bằng bao nhiêu? <span class="o">A. 127 · B. -56 · C. 200</span></li>
+  <li><code>size_of::&lt;char&gt;()</code> bằng bao nhiêu? <span class="o">A. 1 · B. 2 · C. 4</span></li>
+  <li><code>0x221e_u32 as char</code> có compile không? <span class="o">A. Có, ra ∞ · B. Không, E0604; dùng char::from_u32</span></li>
+  <li><code>[0; 1024]</code> chiếm bao nhiêu byte? <span class="o">A. 1024 · B. 4096 · C. 8192</span></li>
+  <li><code>let i: u8 = 255; i + 1</code> (giá trị lúc chạy) trong bản debug? <span class="o">A. 0 · B. 256 · C. panic: attempt to add with overflow</span></li>
+  <li><code>if 1 { }</code> trong Rust? <span class="o">A. Chạy như C · B. Lỗi E0308, cần bool</span></li>
+  <li>Hàm <code>fn f(x: f64) -&gt; f64 { x * 2.0; }</code> bị gì? <span class="o">A. Chạy bình thường · B. E0308: dấu ; biến expression thành statement, thân hàm trả ()</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Mặc định số nguyên là <code>i32</code>, số thực là <code>f64</code></td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Biến mặc định immutable, cần <code>let mut</code></td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Rust không bao giờ tự đổi kiểu, kể cả khi giá trị vừa</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Bit 11001000 giữ nguyên, đọc kiểu bù 2: -128 + 64 + 8</td></tr>
+  <tr><td>5</td><td><b>C</b></td><td><code>char</code> chứa một Unicode Scalar Value, luôn 4 byte</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Chỉ <code>u8 → char</code> được dùng <code>as</code></td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Không suffix thì phần tử là <code>i32</code>: 1024 × 4</td></tr>
+  <tr><td>8</td><td><b>C</b></td><td>Debug kiểm tra tràn; release mới quay vòng về 0</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Điều kiện phải là <code>bool</code>; viết <code>if x != 0</code></td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Bỏ <code>;</code> cuối, compiler cũng gợi ý "remove this semicolon"</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li><code>let</code> là immutable mặc định, muốn sửa phải <code>let mut</code>; biến phải khởi tạo trước khi dùng.</li>
+   <li><code>i8..i128</code>, <code>u8..u128</code>, <code>isize/usize</code>, <code>f32/f64</code>; mặc định <code>i32</code>/<code>f64</code>; type inference theo ngữ cảnh.</li>
+   <li>Không bao giờ tự ép kiểu, kể cả giữa hai vế phép toán: dùng <code>as</code>, và nhớ <code>as</code> có thể cắt bit hoặc kẹp float.</li>
+   <li>Literal: <code>100_u8</code>, <code>1_000_000</code>, <code>b'A'</code> (u8), <code>b"AT\r\n"</code>. <code>char</code> là 4 byte Unicode; <code>char</code> của C ≈ <code>u8</code>.</li>
+   <li><code>bool</code> 1 byte; <code>if</code> chỉ nhận <code>bool</code>, không nhận số.</li>
+   <li>Mảng <code>[T; N]</code>: N là hằng và là một phần của kiểu, in bằng <code>{:?}</code>, có kiểm tra biên (panic thay vì UB), duyệt bằng <code>for e in arr</code>.</li>
+   <li><code>/</code> cắt về 0, <code>%</code> để quay vòng, không có <code>++</code>; tràn số: panic (debug), hoặc chọn <code>wrapping_</code>/<code>checked_</code>/<code>saturating_</code>.</li>
+   <li>Hàm: tham số bắt buộc ghi kiểu, không prototype, không overloading, không tham số mặc định; expression cuối (không <code>;</code>) là giá trị trả về.</li>
+   <li>Toán tử và <code>{}</code>/<code>{:?}</code> đều là gọi hàm của trait (<code>Mul</code>, <code>Div</code>, <code>Display</code>, <code>Debug</code>). Nhiều UB của C thành lỗi compile hoặc panic có thông báo.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 3</span><span>Tiếp theo: An toàn bộ nhớ (tiếp): buffer overflow, data race · Udemy bài 21–22</span></div>
+</div></div>
+</section>

@@ -1,0 +1,951 @@
+<section class="chapter" id="ch04" data-title="An toàn bộ nhớ (phần 2)">
+<div class="band"><div class="page">
+<div class="head"><span>Phần I · Làm quen với Rust</span><span>Udemy bài 21–22</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 4</div>
+  <h1>Ông bảo vệ khó tính của khu nhà trọ</h1>
+  <p class="orig">What does Rust's memory safety mean? (contd.) · Part-2 và Part-3</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Ghi lố ra ngoài mảng: C im lặng làm hỏng hàng xóm, Rust dừng lại và báo đúng dòng</li>
+    <li>Panic không phải crash: Rust dọn dẹp (unwinding) trước khi dừng, thậm chí bắt lại được</li>
+    <li>Memory leak: Rust làm cho hiếm, nhưng không cấm tuyệt đối</li>
+    <li>Data race và thread mượn đồ của <code>main</code>: lỗi compile thay vì bug lúc 2 giờ sáng</li>
+    <li>Không có giá trị rác, không có <code>void*</code> nhầm kiểu, không có ép kiểu ngầm</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Dãy 5 phòng trọ đánh số 0 đến 4, bảo vệ đứng chắn trước cửa số 5 không tồn tại">
+   <text x="20" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">DÃY TRỌ buffer · 5 PHÒNG</text>
+   <rect x="20" y="40" width="420" height="150" fill="var(--tint)"/>
+   <g font-family="JetBrains Mono,monospace" font-size="18" font-weight="700" text-anchor="middle" fill="var(--ink)">
+    <rect x="34" y="70" width="58" height="80" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="63" y="118">0</text>
+    <rect x="98" y="70" width="58" height="80" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="127" y="118">1</text>
+    <rect x="162" y="70" width="58" height="80" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="191" y="118">2</text>
+    <rect x="226" y="70" width="58" height="80" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="255" y="118">3</text>
+    <rect x="290" y="70" width="58" height="80" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="319" y="118">4</text>
+   </g>
+   <rect x="356" y="70" width="70" height="80" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"/>
+   <text x="391" y="106" text-anchor="middle" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">nhà</text>
+   <text x="391" y="124" text-anchor="middle" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">hàng xóm</text>
+   <rect x="350" y="58" width="8" height="104" fill="var(--acc)"/>
+   <circle cx="380" cy="222" r="16" fill="var(--acc)"/>
+   <rect x="364" y="240" width="32" height="40" rx="6" fill="var(--acc)"/>
+   <rect x="366" y="210" width="28" height="6" fill="var(--ink)"/>
+   <path d="M396 250 L420 236" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/>
+   <rect x="120" y="212" width="226" height="56" rx="8" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/>
+   <text x="134" y="236" font-size="14" font-weight="700" font-family="Be Vietnam Pro,sans-serif" fill="var(--acc)">"Phòng số 5? Không có!"</text>
+   <text x="134" y="256" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--mute)">len is 5, index is 5 → panic</text>
+  </svg>
+  <figcaption><b>Hình 4-1.</b> Rust như ông bảo vệ khu trọ: ai gõ cửa phòng không tồn tại là bị chặn ngay ở cổng, chứ không được lẻn sang nhà hàng xóm.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Chương 1 đã điểm danh một loạt "tội danh" của C: null pointer, use-after-free, double free… Chương này đi tiếp phần còn lại, và lần này ta xem tận mắt Rust bắt từng tội thế nào. Có tội bị bắt lúc chạy (panic), nhưng phần lớn bị bắt ngay lúc compile, trước khi firmware kịp lên board.</p>
+ <p>Hình ảnh xuyên suốt chương: <b>khu nhà trọ có ông bảo vệ khó tính</b>. Mỗi biến là một phòng. Ông bảo vệ (compiler và runtime của Rust) kiểm tra số phòng trước khi cho vào, không cho hai người cùng sửa một phòng mà không xin chìa, không cho ai ở phòng chưa dọn, và không cho ai mạo danh người thuê khác. Trong C thì… khu trọ không có bảo vệ.</p>
+
+ <div class="scroll"><table>
+  <tr><th>Lỗi</th><th>C/C++</th><th>Rust (safe)</th><th>Bài</th></tr>
+  <tr><td>Buffer overflow</td><td>Undefined behavior</td><td><b>Panic</b> lúc chạy (hoặc lỗi compile)</td><td>21</td></tr>
+  <tr><td>Memory leak</td><td>Dễ xảy ra (quên <code>free</code>)</td><td><b>Hiếm</b>: chỉ khi vòng <code>Rc</code> hoặc cố ý</td><td>21</td></tr>
+  <tr><td>Data race</td><td>Lập trình viên tự lo</td><td><b>Lỗi compile</b></td><td>22</td></tr>
+  <tr><td>Dangling reference giữa các thread</td><td>Undefined behavior</td><td><b>Lỗi compile</b></td><td>22</td></tr>
+  <tr><td>Đọc bộ nhớ chưa khởi tạo</td><td>Giá trị rác</td><td><b>Lỗi compile</b></td><td>22</td></tr>
+  <tr><td>Type confusion</td><td><code>void*</code> + ép kiểu thoải mái</td><td><b>Lỗi compile</b></td><td>22</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Section này không có slide</div>
+  <p>Slide của Section 4 không nằm trong 3 file PDF của khóa. Nội dung chương soạn từ transcript, còn code được viết lại theo mô tả của giảng viên và <b>đã chạy thật</b>. Hai crate của chương: <code>s04_21_buffer_overflow_leak</code> và <code>s04_22_data_race_type_safety</code>.</p>
+ </div>
+
+ <h2 id="ch04-1"><small>4.1 <i>· bài 21</i></small>Buffer overflow: gõ nhầm cửa phòng hàng xóm</h2>
+ <p><b>Buffer overflow</b> (tràn bộ đệm) là khi chương trình <b>ghi nhiều dữ liệu hơn</b> kích thước vùng nhớ đã cấp cho buffer. Phần ghi lố không biến mất: nó rơi vào vùng nhớ ngay bên cạnh, thường là một biến khác hoặc địa chỉ trả về của hàm.</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 640 200" role="img" aria-label="Mảng 5 phần tử, sau đó là biến khác và return address. Ghi buf[5] đè lên biến khác">
+  <g font-family="JetBrains Mono,monospace" font-size="14" text-anchor="middle" fill="var(--ink)">
+   <rect x="20" y="60" width="70" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="55" y="94">1</text>
+   <rect x="90" y="60" width="70" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="125" y="94">2</text>
+   <rect x="160" y="60" width="70" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="195" y="94">3</text>
+   <rect x="230" y="60" width="70" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="265" y="94">4</text>
+   <rect x="300" y="60" width="70" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="335" y="94">5</text>
+   <rect x="380" y="60" width="110" height="56" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/><text x="435" y="94">biến khác</text>
+   <rect x="490" y="60" width="130" height="56" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="555" y="94">return addr</text>
+   <g fill="var(--mute)" font-size="12"><text x="55" y="136">0</text><text x="125" y="136">1</text><text x="195" y="136">2</text><text x="265" y="136">3</text><text x="335" y="136">4</text><text x="435" y="136">5 ← lố!</text></g>
+  </g>
+  <text x="20" y="40" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">buffer[5] (của bạn)</text>
+  <text x="380" y="40" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--acc)">của người khác</text>
+  <line x1="375" y1="50" x2="375" y2="126" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4"/>
+  <path d="M435 180 C435 160 435 150 435 128" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M428 138 435 124 442 138Z" fill="var(--acc)"/>
+  <text x="450" y="182" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--acc)">ghi buffer[5] = ĐÈ lên biến khác</text>
+ </svg></div><figcaption><b>Hình 4-2.</b> Mảng 5 phần tử chỉ có index 0 đến 4. Index 5 đã là "nhà hàng xóm". Thứ tự các biến trên stack tùy compiler, hình chỉ là minh họa.</figcaption></figure>
+
+ <h3>Trong C/C++: undefined behavior</h3>
+ <ul class="notes">
+  <li>Chuẩn C/C++ <b>không định nghĩa</b> chuyện gì xảy ra khi ghi ra ngoài mảng. Chuẩn gọi thẳng tên: <b>undefined behavior</b> (UB, hành vi không xác định).</li>
+  <li>GCC <b>có thể cảnh báo</b> lúc compile nếu phân tích được, nhưng <b>không ngăn</b> chương trình ghi bậy lúc chạy.</li>
+  <li>Hậu quả không đoán trước: đè biến bên cạnh (<b>data corruption</b>), segmentation fault trên PC, <b>HardFault</b> trên Cortex-M, treo, ra kết quả sai.</li>
+  <li>Tệ nhất: chương trình <b>có vẻ chạy đúng</b>, rồi hỏng ngẫu nhiên vào lúc khác.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Vòng lặp lố một nhịp, compiler vẫn vui vẻ</div>
+<pre><code>int buf[5];
+int limit = 100;
+for (int i = 0; i &lt;= 5; i++) {   /* &lt;= thay vì &lt;: lỗi off-by-one kinh điển */
+    buf[i] = 0;                   /* i = 5: ghi vào ô nhớ KHÔNG thuộc buf */
+}
+/* limit có thể đã thành 0, hoặc không. Tùy compiler, tùy cờ -O. */</code></pre>
+  <p>Không lỗi compile, không thông báo lúc chạy. Bug lặng lẽ nằm đó chờ ngày demo cho khách.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Nguồn gốc của bug "lúc được lúc không"</div>
+  <p>Buffer UART nhận lố vài byte, đè lên biến toàn cục nằm cạnh nó trong <code>.bss</code>. Hoặc mảng cục bộ trong task FreeRTOS tràn, làm hỏng stack của chính task đó. Triệu chứng xuất hiện ở một chỗ hoàn toàn khác chỗ gây lỗi, nên thường mất cả ngày mới tìm ra.</p>
+ </div>
+
+ <h3>Trong Rust: kiểm tra biên rồi panic</h3>
+ <p>Rust <b>kiểm tra biên</b> (bounds checking) mỗi lần truy cập mảng bằng index. Thấy index sai là <b>panic</b> ngay, <b>không bao giờ</b> đọc hay ghi ra ngoài. Ông bảo vệ đếm phòng trước khi mở cửa.</p>
+ <div class="lcap">Listing 4-1 <span>trích từ projects/s04_21_buffer_overflow_leak/src/main.rs</span></div>
+<pre><code>fn demo_buffer_overflow() {
+    let buffer = [1, 2, 3, 4, 5]; // 5 phần tử: index hợp lệ 0..=4
+    let n = buffer.len() * 2; // 10: tính lúc chạy (hằng số thì compiler bắt ngay lúc compile)
+    #[allow(clippy::needless_range_loop)] // cố ý duyệt bằng index để gây tràn
+    for i in 0..n {
+        println!("buffer[{i}] = {}", buffer[i]); // i = 5 → panic: index out of bounds
+    }
+}</code></pre>
+ <p class="run">Chạy thử (tham số <code>panic</code> chạy đúng demo của bài giảng):</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s04_21_buffer_overflow_leak -- panic
+buffer[0] = 1
+buffer[1] = 2
+buffer[2] = 3
+buffer[3] = 4
+buffer[4] = 5
+
+<span class="hl">thread 'main' (26616) panicked at projects\s04_21_buffer_overflow_leak\src\main.rs:34:38:</span>
+<span class="hl">index out of bounds: the len is 5 but the index is 5</span>
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=101</code></pre>
+ <p class="cap">Dòng <code>exit=101</code> là exit code của tiến trình, do người soạn in thêm khi chạy. 101 là mã Rust dùng khi chương trình kết thúc vì panic.</p>
+ <ul class="notes">
+  <li>Chương trình in đủ tới phần tử hợp lệ cuối cùng (<code>buffer[4]</code>) rồi dừng <b>an toàn</b>, kèm <b>file:dòng:cột</b> và lý do.</li>
+  <li>Nếu index là <b>hằng số</b> (<code>buffer[5]</code>), compiler bắt luôn lúc compile (xem Chương 3, bài 17). Ở đây <code>i</code> chỉ biết lúc chạy nên được kiểm tra lúc chạy.</li>
+ </ul>
+ <p>Bấm từng bước để so sánh hai thế giới: cùng một vòng lặp lố, C và Rust phản ứng thế nào.</p>
+</section>
+
+<div class="sim" id="ch04-sim1"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const RED='#d13b1a';
+const row=(vals,o={})=>{let s='';const names=['buf[0]','buf[1]','buf[2]','buf[3]','buf[4]'];
+ for(let k=0;k<5;k++){s+=cell(20+k*78,70,72,62,names[k],vals[k],{hl:o.hl===k,c:o.hlc||'var(--acc)',vfs:15})+txt(56+k*78,150,'0x'+(0x100+k*4).toString(16).toUpperCase(),{a:'middle',fs:12,c:'var(--mute)'});}
+ return s;};
+const neigh=(lim,lr,o={})=>cell(410,70,82,62,'limit',lim,{hl:o.lim,c:RED,vc:o.lim?RED:'var(--ink)',vfs:15})+txt(451,150,'0x114',{a:'middle',fs:12,c:'var(--mute)'})+cell(500,70,90,62,'saved LR',lr,{hl:o.lr,c:RED,vc:o.lr?RED:'var(--ink)',vfs:14})+txt(545,150,'0x118',{a:'middle',fs:12,c:'var(--mute)'});
+const fence=()=>rect(404,56,5,92,{fill:'var(--ok)',stroke:'var(--ok)',sw:1})+txt(406,48,'len = 5',{a:'middle',fs:12,c:'var(--ok)',w:600});
+const note=(s,c)=>txt(20,200,s,{fs:14,w:600,c:c||'var(--ink)'});
+const note2=(s,c)=>txt(20,224,s,{fs:13,c:c||'var(--mute)'});
+const OUT5='buffer[0] = 1\nbuffer[1] = 2\nbuffer[2] = 3\nbuffer[3] = 4\nbuffer[4] = 5';
+SIM.mount('ch04-sim1',{
+ title:'Mô phỏng 4-1 · Ghi lố một ô: C và Rust',sub:'địa chỉ là minh họa (RAM 0x2000_0xxx rút gọn)',
+ W:600,H:270,
+ code:['// ---- C ----','int buf[5]; int limit = 100;','for (i = 0; i < 10; i++) buf[i] = 0;','// ---- Rust ----','let buffer = [1, 2, 3, 4, 5];','for i in 0..n { buffer[i] }   // n = 10','// panic → unwinding → exit 101'],
+ bg:(s,i)=>region(14,34,580,128,i<4?'STACK CỦA HÀM (C) · minh họa':'STACK CỦA HÀM (Rust) · minh họa'),
+ steps:[
+  {l:2,t:'Bố trí bộ nhớ',x:'buf chiếm 5 ô liên tiếp. Ngay sau nó (trong ví dụ minh họa này) là biến limit và địa chỉ trả về của hàm. C không lưu độ dài mảng ở đâu cả.',
+   d:()=>row(['?','?','?','?','?'])+neigh('100','0x0800_1A2C')+note('C: mảng chỉ là địa chỉ ô đầu tiên, không có hàng rào.')},
+  {l:3,t:'i = 0..4: ghi đúng chỗ',x:'Năm lần ghi đầu hợp lệ. Mọi thứ trông bình thường.',
+   d:()=>row(['0','0','0','0','0'],{hl:4})+neigh('100','0x0800_1A2C')+note('i = 4: ô cuối cùng của buf. Vẫn ổn.')},
+  {l:3,t:'i = 5: đè lên limit',x:'buf[5] tính ra địa chỉ 0x114, đúng chỗ của limit. C ghi luôn, không hỏi. limit từ 100 thành 0 mà không ai hay.',
+   d:()=>row(['0','0','0','0','0'])+neigh('0','0x0800_1A2C',{lim:1})+note('limit = 0 ?! Không lỗi, không cảnh báo.',RED)+note2('Data corruption: triệu chứng sẽ hiện ra ở chỗ khác.')},
+  {l:3,t:'i = 6, 7…: đè địa chỉ trả về',x:'Ghi tiếp đè lên saved LR. Khi hàm return, CPU nhảy tới địa chỉ 0x0 → HardFault (Cortex-M) hoặc segfault (PC). Đây là undefined behavior.',
+   d:()=>row(['0','0','0','0','0'])+neigh('0','0x0000_0000',{lim:1,lr:1})+note('return → nhảy về 0x0 → HardFault 💥',RED)+note2('Hoặc tệ hơn: vẫn chạy tiếp với bộ nhớ đã hỏng.')},
+  {l:5,t:'Rust: mảng biết độ dài của mình',x:'Cùng bố trí đó, nhưng compiler biết buffer có kiểu [i32; 5]. Mỗi lần truy cập buffer[i] đều kèm phép so sánh i < 5. Đó là hàng rào màu xanh.',
+   d:()=>row(['1','2','3','4','5'])+fence()+neigh('100','0x0800_1A2C')+note('Ông bảo vệ đứng ở cột "len = 5".','var(--ok)')},
+  {l:6,t:'i = 0..4: đọc bình thường',x:'Năm lần đầu qua được kiểm tra, in ra 1 đến 5.',out:OUT5,
+   d:()=>row(['1','2','3','4','5'],{hl:4})+fence()+neigh('100','0x0800_1A2C')+note('kiểm tra 4 < 5 → cho qua')},
+  {l:6,t:'i = 5: bị chặn ở cổng',x:'Kiểm tra 5 < 5 sai → panic NGAY, trước khi chạm vào ô 0x114. limit và LR còn nguyên vẹn.',
+   out:OUT5+"\n\nthread 'main' panicked at ...main.rs:34:38:\nindex out of bounds: the len is 5 but the index is 5",
+   d:()=>row(['1','2','3','4','5'])+fence()+neigh('100','0x0800_1A2C')+line(470,190,410,104,RED)+txt(476,196,'✕ 5 < 5 sai',{fs:14,w:600,c:RED})+note('panic: hàng xóm không bị đụng tới.','var(--ok)')},
+  {l:7,t:'Unwinding rồi dừng có kiểm soát',x:'Rust đi ngược lên từng stack frame, gọi drop() cho mọi biến còn sống, rồi kết thúc với exit code 101. Không có bước nào chạy tiếp với bộ nhớ hỏng.',
+   out:OUT5+"\n\nthread 'main' panicked at ...main.rs:34:38:\nindex out of bounds: the len is 5 but the index is 5\nexit=101",
+   d:()=>cell(40,60,240,46,null,'demo_buffer_overflow()',{vfs:14,dash:1})+cell(40,116,240,46,null,'main()',{vfs:14})+line(300,132,300,72,'var(--ok)')+txt(312,92,'unwinding: drop từng frame',{fs:13,c:'var(--ok)'})+txt(312,112,'(ngược thứ tự lúc tạo)',{fs:12,c:'var(--mute)'})+note('Dừng gọn gàng, có file:dòng, exit 101.','var(--ok)')}
+ ]});
+}</script>
+
+<section class="body">
+ <h2 id="ch04-2"><small>4.2 <i>· bài 21</i></small>Panic không phải crash: sơ tán có trật tự</h2>
+ <p>Nghe chữ "panic" dễ tưởng là "crash kiểu Rust". Không phải. Crash giống cháy nổ: mọi người bỏ chạy, đồ đạc bỏ lại. Panic giống <b>diễn tập sơ tán</b>: ông bảo vệ đi từng phòng, tắt điện, khóa gas, rồi mới đóng cổng.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Crash (C/C++)</th><th>Panic (Rust)</th></tr>
+  <tr><td>Cách dừng</td><td>Đột ngột (segfault, HardFault)</td><td><b>Có kiểm soát</b> (graceful termination)</td></tr>
+  <tr><td>Dọn tài nguyên</td><td>Không</td><td><b>Stack unwinding</b>: gọi <code>drop()</code> cho mọi biến trên stack</td></tr>
+  <tr><td>Thông báo</td><td>Thường không có, hoặc chỉ "Segmentation fault"</td><td>Có <b>file:dòng</b> và lý do</td></tr>
+  <tr><td>Lỗi có lan ra không</td><td>Có thể chạy tiếp với bộ nhớ hỏng</td><td><b>Không bao giờ</b> chạy tiếp với truy cập bộ nhớ sai</td></tr>
+ </table></div>
+ <p><b>Stack unwinding</b> (tháo ngăn xếp): khi panic, Rust đi ngược lên từng stack frame và gọi <code>drop()</code> cho mọi giá trị còn sống (bộ nhớ heap, file đang mở…), theo <b>thứ tự ngược</b> lúc tạo. Đây chính là RAII bạn đã gặp ở Chương 1. Dọn xong mới kết thúc, nên không leak, không UB.</p>
+ <div class="lcap">Listing 4-2 <span>trích từ projects/s04_21_buffer_overflow_leak/src/main.rs</span></div>
+<pre><code>struct Resource(&amp;'static str);
+
+impl Drop for Resource {
+    fn drop(&amp;mut self) {
+        println!("[3] 🧹 drop(): giải phóng {}", self.0);
+    }
+}
+
+fn demo_unwinding_drop() {
+    println!("── [3] stack unwinding ──");
+    panic::set_hook(Box::new(|_| {})); // tắt thông báo panic cho gọn output
+    let _ = panic::catch_unwind(|| {
+        let _file = Resource("file log.txt");
+        let _heap = Box::new(Resource("buffer trên heap"));
+        println!("[3] Đã cấp phát 2 tài nguyên, giờ panic...");
+        panic!("lỗi giả lập");
+    });
+    let _ = panic::take_hook();
+    println!("[3] Unwinding xong: cả 2 tài nguyên đã được drop (thứ tự ngược lại)");
+}</code></pre>
+<pre class="term"><code>── [3] stack unwinding ──
+[3] Đã cấp phát 2 tài nguyên, giờ panic...
+<span class="hl">[3] 🧹 drop(): giải phóng buffer trên heap</span>
+<span class="hl">[3] 🧹 drop(): giải phóng file log.txt</span>
+[3] Unwinding xong: cả 2 tài nguyên đã được drop (thứ tự ngược lại)</code></pre>
+ <p class="cap">Trích output thật của <code>cargo run -q -p s04_21_buffer_overflow_leak</code>. <code>_heap</code> tạo sau nên được dọn trước.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Trên MCU: panic = "abort" và #[panic_handler]</div>
+  <p>Firmware <code>#![no_std]</code> thường cấu hình <code>panic = "abort"</code>: <b>không unwinding</b> (tiết kiệm flash), mà nhảy thẳng vào hàm <code>#[panic_handler]</code> do bạn viết: tắt motor, ghi log ra UART, rồi reset chip. Nghe giống <code>HardFault_Handler</code> trong C, nhưng khác ở chỗ quan trọng: nó được gọi <b>có chủ đích</b>, <b>trước</b> khi bộ nhớ bị hỏng, và có thông tin lỗi rõ ràng (file, dòng, lý do).</p>
+ </div>
+
+ <h2 id="ch04-3"><small>4.3 <i>· bài 21</i></small>Panic hook và catch_unwind: bắt panic, chạy tiếp</h2>
+ <p>Panic không nhất thiết phải kết thúc chương trình. Thư viện chuẩn cho bạn hai công cụ:</p>
+ <div class="scroll"><table>
+  <tr><th>Công cụ</th><th>Tác dụng</th></tr>
+  <tr><td><code>std::panic::set_hook(...)</code></td><td>Cài <b>hàm tự viết</b> chạy <b>ngay khi</b> có panic (thay cho thông báo mặc định)</td></tr>
+  <tr><td><code>std::panic::catch_unwind(|| { ... })</code></td><td>Bọc đoạn code <b>có thể panic</b>. Panic bên trong không làm dừng chương trình, mà trả về <code>Err</code></td></tr>
+ </table></div>
+ <p>Ví dụ trong bài giảng: khi panic thì bật cờ toàn cục <code>FAIL_SAFE_MODE</code>, rồi chương trình vẫn chạy tiếp. Cú pháp <code>|| { ... }</code> là một <b>closure</b> (hàm ẩn danh), sẽ học kỹ ở Chương 19. <code>AtomicBool</code> là biến bool an toàn khi nhiều thread cùng dùng.</p>
+ <div class="lcap">Listing 4-3 <span>trích từ projects/s04_21_buffer_overflow_leak/src/main.rs</span></div>
+<pre><code>/// Biến toàn cục: bật khi có panic (giống cờ fail-safe trong firmware)
+static FAIL_SAFE_MODE: AtomicBool = AtomicBool::new(false);
+
+fn demo_panic_hook_catch_unwind() {
+    println!("── [2] panic hook + catch_unwind ──");
+
+    // Cài hook: chạy NGAY khi có panic (thay cho thông báo mặc định)
+    panic::set_hook(Box::new(|info| {
+        FAIL_SAFE_MODE.store(true, Ordering::SeqCst);
+        eprintln!("⚠️  [hook] Panic bắt được: {info}");
+        eprintln!("⚠️  [hook] → Chuyển sang FAIL-SAFE MODE");
+    }));
+
+    // Bọc đoạn code có thể panic trong catch_unwind (nhận vào 1 closure: || { ... })
+    let result = panic::catch_unwind(|| {
+        demo_buffer_overflow();
+    });
+
+    println!(
+        "[2] catch_unwind trả về: {}",
+        if result.is_err() {
+            "Err (đã panic)"
+        } else {
+            "Ok"
+        }
+    );
+    println!(
+        "[2] FAIL_SAFE_MODE = {} → chương trình VẪN CHẠY TIẾP ✅",
+        FAIL_SAFE_MODE.load(Ordering::SeqCst)
+    );
+
+    let _ = panic::take_hook(); // gỡ hook, trả về hook mặc định
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s04_21_buffer_overflow_leak
+── [2] panic hook + catch_unwind ──
+buffer[0] = 1
+buffer[1] = 2
+buffer[2] = 3
+buffer[3] = 4
+buffer[4] = 5
+<span class="hl">⚠️  [hook] Panic bắt được: panicked at projects\s04_21_buffer_overflow_leak\src\main.rs:34:38:</span>
+<span class="hl">index out of bounds: the len is 5 but the index is 5</span>
+<span class="hl">⚠️  [hook] → Chuyển sang FAIL-SAFE MODE</span>
+[2] catch_unwind trả về: Err (đã panic)
+[2] FAIL_SAFE_MODE = true → chương trình VẪN CHẠY TIẾP ✅</code></pre>
+ <p class="cap">Phần đầu output thật (đã gộp stdout và stderr; các dòng của hook đi qua <code>eprintln!</code>, tức stderr).</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 680 190" role="img" aria-label="Luồng: catch_unwind gọi buffer[5], panic, hook chạy, unwinding, catch_unwind trả Err, main chạy tiếp">
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="13" font-weight="700" text-anchor="middle">
+   <rect x="10" y="30" width="110" height="50" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="65" y="60" fill="var(--ink)">catch_unwind</text>
+   <rect x="150" y="30" width="100" height="50" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="200" y="60" fill="var(--ink)">buffer[5]</text>
+   <rect x="280" y="30" width="90" height="50" rx="6" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/><text x="325" y="60" fill="var(--acc)">PANIC</text>
+   <rect x="410" y="6" width="250" height="40" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="535" y="31" fill="var(--blue)">① hook: FAIL_SAFE_MODE = true</text>
+   <rect x="410" y="56" width="250" height="40" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="535" y="81" fill="var(--blue)">② unwinding: drop() các biến</text>
+   <rect x="410" y="106" width="250" height="40" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="535" y="131" fill="var(--blue)">③ catch_unwind trả về Err</text>
+   <rect x="150" y="120" width="220" height="50" rx="6" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="3"/><text x="260" y="150" fill="var(--ok)">④ main chạy tiếp ✅</text>
+  </g>
+  <g fill="none" stroke="var(--ink)" stroke-width="2"><path d="M120 55H146"/><path d="M250 55H276"/><path d="M370 55 C390 55 390 26 406 26"/><path d="M535 46V52"/><path d="M535 96V102"/><path d="M410 126 C390 126 390 145 374 145"/></g>
+ </svg></div><figcaption><b>Hình 4-3.</b> Đường đi của một panic bị bắt: hook chạy trước, rồi unwinding, rồi <code>catch_unwind</code> trả <code>Err</code> và <code>main</code> sống tiếp.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Gần giống try/catch của C++, nhưng đừng dùng như vậy</div>
+  <p><code>catch_unwind</code> gần giống <code>try { } catch (...) { }</code> của C++, còn <code>set_hook</code> gần giống <code>std::set_terminate()</code>. Nhưng trong Rust, <code>catch_unwind</code> <b>không phải</b> cách xử lý lỗi thông thường. Đó là việc của <code>Result</code> (Chương 15). <code>catch_unwind</code> dành cho tình huống đặc biệt: giữ server hoặc các thread khác sống khi một phần bị lỗi.</p>
+ </div>
+
+ <h2 id="ch04-4"><small>4.4 <i>· bài 21</i></small>Memory leak: phòng khóa mà mất chìa</h2>
+ <p><b>Memory leak</b> (rò rỉ bộ nhớ) là vùng nhớ đã cấp phát, <b>không còn ai truy cập được</b>, nhưng <b>chưa được giải phóng</b>. Giống căn phòng khóa trái mà chìa đã rơi xuống cống: không ai ở được, cũng không ai cho thuê lại được.</p>
+ <ul class="notes">
+  <li>Leak <b>không phải</b> memory corruption hay UB: chương trình vẫn đúng.</li>
+  <li>Nhưng nếu lặp lại trong chương trình <b>chạy lâu dài</b> (server, firmware chạy hàng tháng) thì sớm muộn cũng <b>cạn bộ nhớ</b>.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Leak trong C dễ như ăn kẹo</div>
+<pre><code>uint8_t *frame = malloc(256);
+if (read_sensor(frame) != OK) {
+    return -1;          /* return sớm, quên free → leak 256 byte mỗi lần lỗi */
+}
+free(frame);</code></pre>
+ </div>
+
+ <p><b>Rust giảm leak bằng ba cách:</b></p>
+ <ol class="plain">
+  <li><b>Ownership</b>: mỗi giá trị có một chủ. Chủ ra khỏi scope là tự <code>drop</code> (Chương 1).</li>
+  <li><b>Smart pointer</b> (<code>Box</code>, <code>Rc</code>, <code>Vec</code>, <code>String</code>…) quản lý heap, hết scope là tự giải phóng.</li>
+  <li><b>Safe Rust không cho dùng raw pointer</b> để tự <code>malloc</code>/<code>free</code>.</li>
+ </ol>
+ <p>Nhưng <b>không ngôn ngữ nào chặn được 100% leak</b>. Rust vẫn leak trong hai trường hợp.</p>
+
+ <h3>a) Vòng tham chiếu Rc</h3>
+ <p><code>Rc</code> là con trỏ đếm số người đang giữ (strong count); count về 0 thì dữ liệu được drop. Nếu A giữ B và B giữ A, mỗi bên luôn còn ít nhất 1 người giữ: hai người thuê giữ chìa phòng của nhau rồi cùng bỏ đi.</p>
+ <div class="lcap">Listing 4-4 <span>trích từ projects/s04_21_buffer_overflow_leak/src/main.rs</span></div>
+<pre><code>struct Node {
+    name: &amp;'static str,
+    next: RefCell&lt;Option&lt;Rc&lt;Node&gt;&gt;&gt;, // Rc = con trỏ đếm tham chiếu (strong)
+}
+
+// 4a. Vòng tham chiếu Rc: A → B → A → không bao giờ về 0 → LEAK
+{
+    let a = Rc::new(Node {
+        name: "A",
+        next: RefCell::new(None),
+    });
+    let b = Rc::new(Node {
+        name: "B",
+        next: RefCell::new(Some(Rc::clone(&amp;a))),
+    });
+    *a.next.borrow_mut() = Some(Rc::clone(&amp;b)); // khép vòng
+    println!(
+        "[4a] Rc cycle: strong(A) = {}, strong(B) = {}",
+        Rc::strong_count(&amp;a),
+        Rc::strong_count(&amp;b)
+    );
+} // a, b ra khỏi scope: count 2 → 1, KHÔNG về 0 → không có dòng "drop Node" nào!
+println!("[4a] Ra khỏi scope nhưng A, B KHÔNG được drop → memory leak 💧");</code></pre>
+<pre class="term"><code>[4a] Rc cycle: strong(A) = 2, strong(B) = 2
+<span class="hl">[4a] Ra khỏi scope nhưng A, B KHÔNG được drop → memory leak 💧</span>
+[4b] Weak: strong(A) = 1, weak(A) = 1
+[4] 🧹 drop WeakNode B
+[4] 🧹 drop WeakNode A
+[4b] Dùng Weak → không leak ✅</code></pre>
+ <p>Để ý: <code>Node</code> có <code>impl Drop</code> in ra "drop Node", nhưng <b>không có dòng nào như vậy</b>. Cách sửa: cho một chiều dùng <b><code>Weak</code></b> (con trỏ yếu, không tăng strong count). Count về 0, drop chạy bình thường, như phần <code>[4b]</code> ở trên.</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 640 200" role="img" aria-label="Trái: A và B trỏ nhau bằng Rc, strong 2 và 2, leak. Phải: B trỏ A bằng Weak nét đứt, strong 1, drop được">
+  <text x="20" y="24" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--acc)">Rc ⇄ Rc: LEAK</text>
+  <text x="350" y="24" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--ok)">Rc + Weak: drop bình thường</text>
+  <g font-family="JetBrains Mono,monospace" font-size="16" font-weight="700" text-anchor="middle">
+   <rect x="30" y="60" width="90" height="70" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="75" y="102" fill="var(--ink)">A</text>
+   <rect x="200" y="60" width="90" height="70" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="245" y="102" fill="var(--ink)">B</text>
+   <rect x="360" y="60" width="90" height="70" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="405" y="102" fill="var(--ink)">A</text>
+   <rect x="530" y="60" width="90" height="70" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="575" y="102" fill="var(--ink)">B</text>
+  </g>
+  <path d="M120 78 H190" stroke="var(--acc)" stroke-width="3"/><path d="M186 71 200 78 186 85Z" fill="var(--acc)"/>
+  <path d="M200 112 H130" stroke="var(--acc)" stroke-width="3"/><path d="M134 105 120 112 134 119Z" fill="var(--acc)"/>
+  <path d="M450 78 H520" stroke="var(--ok)" stroke-width="3" stroke-dasharray="6 5"/><path d="M516 71 530 78 516 85Z" fill="var(--ok)"/>
+  <path d="M530 112 H460" stroke="var(--ok)" stroke-width="3" stroke-dasharray="6 5"/><path d="M464 105 450 112 464 119Z" fill="var(--ok)"/>
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="12" fill="var(--mute)">
+   <text x="160" y="70" text-anchor="middle">Rc</text><text x="160" y="132" text-anchor="middle">Rc</text>
+   <text x="490" y="70" text-anchor="middle">Weak</text><text x="490" y="132" text-anchor="middle">Weak</text>
+   <text x="30" y="160">strong(A) = 2, strong(B) = 2</text>
+   <text x="30" y="180">ra scope: 2 → 1, không bao giờ về 0</text>
+   <text x="360" y="160">strong(A) = 1, weak(A) = 1</text>
+   <text x="360" y="180">ra scope: 1 → 0 → drop B, drop A</text>
+  </g>
+ </svg></div><figcaption><b>Hình 4-4.</b> Vòng <code>Rc</code> giữ nhau mãi mãi. Đổi một chiều sang <code>Weak</code> (nét đứt) là vòng bị phá. Số liệu lấy từ output thật.</figcaption></figure>
+
+ <h3>b) Leak có chủ đích</h3>
+ <div class="scroll"><table>
+  <tr><th>Hàm</th><th>Tác dụng</th><th>Dùng khi</th></tr>
+  <tr><td><code>std::mem::forget(x)</code></td><td>Bảo Rust <b>đừng gọi <code>drop()</code></b> cho <code>x</code></td><td>Chuyển quyền quản lý cho code C (FFI)</td></tr>
+  <tr><td><code>Box::leak(Box::new(x))</code></td><td>Cố ý leak, nhận về <code>&amp;'static mut</code> (sống mãi)</td><td>Dữ liệu cấu hình sống suốt chương trình</td></tr>
+ </table></div>
+<pre><code>let forgotten = Resource("Resource bị mem::forget");
+std::mem::forget(forgotten); // bảo Rust: đừng gọi drop() → không có dòng "drop()" nào
+let leaked: &amp;'static mut [u8; 4] = Box::leak(Box::new([0xDE, 0xAD, 0xBE, 0xEF]));
+println!("[4c] mem::forget: không drop · Box::leak → &amp;'static: {leaked:02X?}");</code></pre>
+<pre class="term"><code>[4c] mem::forget: không drop · Box::leak → &amp;'static: [DE, AD, BE, EF]</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">"Leak" vô hại trong firmware</div>
+  <p><code>Box::leak</code> hoặc <code>static</code> hay được dùng để tạo buffer DMA, driver hay cấu hình <b>sống suốt chương trình</b>, giống biến <code>static</code> toàn cục trong C. Firmware có <code>loop {}</code> không bao giờ kết thúc, nên "leak" một lần lúc khởi động là cố ý và vô hại. Thứ cần sợ là leak <b>lặp lại</b> trong vòng lặp chính.</p>
+ </div>
+
+ <h2 id="ch04-5"><small>4.5 <i>· bài 22</i></small>Data race: hai người cùng sửa một tấm bảng</h2>
+ <p>Sang bài 22. <b>Data race</b> (tranh chấp dữ liệu) xảy ra khi <b>đủ cả 3 điều kiện</b> cùng lúc:</p>
+ <ol class="plain">
+  <li><b>Hai thread trở lên</b> truy cập <b>cùng một vùng nhớ</b> cùng lúc;</li>
+  <li><b>Ít nhất một</b> thread đang <b>ghi</b>;</li>
+  <li><b>Không có đồng bộ</b> (mutex, lock, atomic).</li>
+ </ol>
+ <p>Hậu quả: dữ liệu hỏng, kết quả sai và <b>không lặp lại được</b> (nondeterministic): chạy 10 lần ra 10 kết quả. Thủ phạm là câu <code>counter++</code> trông như một lệnh, nhưng CPU làm ba bước: đọc, cộng, ghi. Bấm từng bước để xem một lần cộng "bốc hơi" thế nào.</p>
+</section>
+
+<div class="sim" id="ch04-sim2"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const RED='#d13b1a';
+const lane=(y,name,c)=>txt(20,y-10,name,{cls:'lab',fs:13})+line(20,y+22,392,y+22,'var(--rule)',{head:false,sw:2})+txt(392,y+40,'thời gian →',{a:'end',fs:12,c:'var(--mute)'});
+const ev=(k,y,label,c)=>{if(!label)return '';const p=label.split('|');const x=24+k*61;
+ return rect(x,y,56,44,{rx:4,fill:hlfill(c),stroke:c})+(p.length>1?txt(x+28,y+18,p[0],{a:'middle',fs:12,w:600})+txt(x+28,y+36,p[1],{a:'middle',fs:12,w:600}):txt(x+28,y+27,p[0],{a:'middle',fs:12,w:600}));};
+const scene=(A,B,a,b,c,o={})=>lane(50,'THREAD A (hoặc main loop)')+lane(170,'THREAD B (hoặc ISR / task khác)')+A.map((e,k)=>ev(k,50,e,'var(--acc)')).join('')+B.map((e,k)=>ev(k,170,e,'var(--blue)')).join('')
+ +cell(420,36,160,58,'r0 của A',a,{c:'var(--acc)',hl:o.ha})+cell(420,108,160,62,'counter (RAM)',c,{hl:o.hc,c:o.cc||'var(--ink)',vc:o.cc||'var(--ink)',vfs:20})+cell(420,184,160,58,'r0 của B',b,{c:'var(--blue)',hl:o.hb})
+ +(o.note?txt(20,280,o.note,{fs:14,w:600,c:o.nc||'var(--ink)'}):'');
+SIM.mount('ch04-sim2',{
+ title:'Mô phỏng 4-2 · Một lần cộng bị mất',sub:'counter++ = 3 lệnh máy; đúng ra 5 + 1 + 1 = 7',
+ W:600,H:300,
+ code:['// counter++ trên Cortex-M là 3 lệnh:','LDR  r0, [counter]   ; đọc','ADDS r0, r0, #1      ; cộng','STR  r0, [counter]   ; ghi','// Rust + Mutex:','*c.lock().unwrap() += 1;'],
+ steps:[
+  {l:1,t:'Ban đầu',x:'counter = 5. Hai thread (hoặc main loop và một ISR) đều muốn cộng 1. Mỗi bên có thanh ghi r0 riêng.',
+   d:()=>scene([],[],'—','—','5',{note:'Mong đợi: 7'})},
+  {l:2,t:'A đọc 5',x:'Thread A nạp counter vào r0 của nó: r0 = 5.',
+   d:()=>scene(['đọc 5'],[],'5','—','5',{ha:1})},
+  {l:2,t:'B chen vào, cũng đọc 5',x:'Scheduler chuyển sang B (hoặc ngắt xảy ra). B đọc counter, vẫn là 5 vì A chưa ghi gì.',
+   d:()=>scene(['đọc 5'],['','đọc 5'],'5','5','5',{hb:1})},
+  {l:3,t:'A cộng: 6',x:'A cộng trong thanh ghi của mình. RAM chưa đổi.',
+   d:()=>scene(['đọc 5','','+1→6'],['','đọc 5'],'6','5','5',{ha:1})},
+  {l:3,t:'B cộng: cũng 6',x:'B cộng trên bản sao cũ của nó: 5 + 1 = 6.',
+   d:()=>scene(['đọc 5','','+1→6'],['','đọc 5','','+1→6'],'6','6','5',{hb:1})},
+  {l:4,t:'A ghi 6',x:'A ghi 6 xuống RAM.',
+   d:()=>scene(['đọc 5','','+1→6','','ghi 6'],['','đọc 5','','+1→6'],'6','6','6',{hc:1,cc:'var(--acc)'})},
+  {l:4,t:'B ghi đè 6: mất một lần cộng',x:'B ghi 6 đè lên. Kết quả 6, đúng ra phải 7. Chạy lại có thể ra 7, có thể ra 6: tùy thời điểm chuyển thread. Đây là data race.',
+   d:()=>scene(['đọc 5','','+1→6','','ghi 6'],['','đọc 5','','+1→6','','ghi 6'],'6','6','6',{hc:1,cc:RED,note:'Kết quả 6 ≠ 7 ❌ (và không lặp lại được)',nc:RED})},
+  {l:[5,6],t:'Có Mutex: xếp hàng',x:'Với Mutex, A phải lock trước. B gọi lock() lúc A đang giữ khóa nên phải chờ. A đọc-cộng-ghi xong mới unlock; B mới vào, đọc được 6, ghi 7.',
+   d:()=>scene(['lock','đọc 5','+1→6','ghi 6|unlock'],['chờ','chờ','chờ','chờ','lock|đọc 6','+1|ghi 7'],'6','7','7',{hc:1,cc:'var(--ok)',note:'Kết quả 7 ✅ lần nào cũng vậy',nc:'var(--ok)'})}
+ ]});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">ISR và main loop: data race không cần hệ điều hành</div>
+  <p>Bạn không cần hai thread để gặp data race. Một biến <code>volatile uint32_t g_ticks</code> mà ISR cộng còn main loop đọc-sửa-ghi là đủ. Hai task FreeRTOS cùng sửa một biến toàn cục cũng vậy. Trong C bạn phải tự nhớ bọc bằng <code>taskENTER_CRITICAL()</code>, <code>xSemaphoreTake()</code> hay <code>__disable_irq()</code>. Quên một chỗ là có bug, và compiler không nói gì.</p>
+ </div>
+
+ <div class="scroll"><table>
+  <tr><th></th><th>C/C++</th><th>Rust (safe)</th></tr>
+  <tr><td>Ai đảm bảo không race?</td><td><b>Lập trình viên</b> tự dùng mutex/lock/atomic</td><td><b>Compiler</b> kiểm tra</td></tr>
+  <tr><td>Quên đồng bộ</td><td>Compile OK, bug lúc chạy</td><td><b>Lỗi compile</b></td></tr>
+  <tr><td>Kết luận</td><td>Rất dễ vô tình tạo data race</td><td><b>Không thể</b> tạo data race (by design)</td></tr>
+ </table></div>
+
+ <h2 id="ch04-6"><small>4.6 <i>· bài 22</i></small>Thread mượn đồ của main: E0373</h2>
+ <p>Ví dụ trong bài giảng nhìn qua thì hoàn hảo: <code>main</code> sở hữu một chuỗi immutable, hai thread chỉ <b>đọc</b>. Không ai ghi, sao mà race được?</p>
+<pre><code>let data = String::from("...");                 // main thread SỞ HỮU data (immutable)
+let h1 = thread::spawn(|| println!("{data}"));  // thread 1 chỉ ĐỌC
+let h2 = thread::spawn(|| println!("{data}"));  // thread 2 chỉ ĐỌC</code></pre>
+ <p>Có 3 thread: <code>main</code> và 2 thread được tạo (<b>spawn</b>). Mỗi thread chạy một closure. Vậy mà compiler từ chối. Đây là lỗi thật khi build đoạn tương tự (một thread cho gọn):</p>
+<pre class="err"><code><span class="e">error[E0373]</span>: closure may outlive the current function, but it borrows `data`, which is owned by the current function
+ --&gt; src\bin\e0373.rs:4:28
+  |
+4 |     let h1 = thread::spawn(|| println!("{data}"));
+  |                            ^^            ---- `data` is borrowed here
+  |                            |
+  |                            may outlive borrowed value `data`
+  |
+note: function requires argument type to outlive `'static`
+ --&gt; src\bin\e0373.rs:4:14
+  |
+4 |     let h1 = thread::spawn(|| println!("{data}"));
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: to force the closure to take ownership of `data` (and any other referenced variables), use the `move` keyword
+  |
+4 |     let h1 = thread::spawn(move || println!("{data}"));
+  |                            ++++</code></pre>
+ <p><b>Vì sao?</b> Thread <b>mượn</b> (giữ tham chiếu tới) <code>data</code> của <code>main</code>. Mà thread có thể sống <b>lâu hơn</b> hàm tạo ra nó. Tới lúc thread thật sự chạy, <code>data</code> có thể <b>đã bị hủy</b>: đó là <b>dangling reference</b> (tham chiếu treo). Giống người khách hẹn "mai qua lấy đồ" trong khi chủ phòng đã trả phòng tối nay.</p>
+</section>
+
+<div class="sim" id="ch04-sim3"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const RED='#d13b1a';
+const lanes=()=>txt(20,40,'MAIN',{cls:'lab',fs:13})+line(20,90,580,90,'var(--rule)',{head:false,sw:2})+txt(20,150,'THREAD T1',{cls:'lab',fs:13})+line(20,200,580,200,'var(--rule)',{head:false,sw:2})+txt(580,224,'thời gian →',{a:'end',fs:12,c:'var(--mute)'});
+const mark=(x,y,s,c)=>rect(x,y,124,36,{rx:4,fill:hlfill(c),stroke:c})+txt(x+62,y+23,s,{a:'middle',fs:12,w:600});
+SIM.mount('ch04-sim3',{
+ title:'Mô phỏng 4-3 · Thread mượn đồ của main',sub:'vì sao E0373, và move sửa thế nào',
+ W:600,H:290,
+ code:['let data = String::from("...");','let h1 = thread::spawn(|| println!("{data}"));','}   // main hết hàm → drop data','// ✅ sửa:','let h1 = thread::spawn(move || println!("{data}"));','h1.join().unwrap();'],
+ bg:()=>lanes(),
+ steps:[
+  {l:1,t:'main tạo data',x:'data là String do main sở hữu, sống tới cuối hàm main.',
+   d:()=>mark(30,50,'tạo data','var(--acc)')+cell(400,40,170,50,'data (main)','"..."',{hl:1,vfs:14})},
+  {l:2,t:'spawn T1 với một tham chiếu',x:'Closure không có move nên chỉ MƯỢN data: T1 cầm &data. T1 được tạo nhưng chưa chắc đã chạy ngay, OS quyết định lúc nào.',
+   d:()=>mark(30,50,'tạo data','var(--acc)')+mark(170,50,'spawn T1','var(--acc)')+mark(170,160,'(chưa chạy)','var(--mute)')+cell(400,40,170,50,'data (main)','"..."',{vfs:14})+line(300,178,400,70,'var(--blue)',{dash:1})+txt(312,140,'&data',{fs:13,c:'var(--blue)'})},
+  {l:3,t:'main kết thúc, data bị drop',x:'Nếu main chạy xong trước, data bị hủy. Tham chiếu T1 đang cầm giờ trỏ vào vùng nhớ đã trả lại.',
+   d:()=>mark(30,50,'tạo data','var(--acc)')+mark(170,50,'spawn T1','var(--acc)')+mark(310,50,'drop data ✝','var(--mute)')+mark(170,160,'(chưa chạy)','var(--mute)')+cell(400,40,170,50,'data (main)','"..."',{dead:1,deadText:'đã drop'})+line(300,178,400,70,'var(--blue)',{dash:1})},
+  {l:2,t:'Nếu là C: T1 đọc rác',x:'T1 cuối cùng cũng chạy và đọc qua tham chiếu treo: undefined behavior. Lúc được lúc không, tùy OS chuyển thread thế nào.',
+   d:()=>mark(30,50,'tạo data','var(--acc)')+mark(170,50,'spawn T1','var(--acc)')+mark(310,50,'drop data ✝','var(--mute)')+mark(440,160,'đọc data 💥',RED)+cell(400,40,170,50,'data (main)','"..."',{dead:1,deadText:'đã drop'})+line(500,160,480,94,RED)+txt(20,260,'C/C++: compile OK, UB lúc chạy.',{fs:14,w:600,c:RED})},
+  {l:2,t:'Rust: chặn từ lúc compile',x:'Borrow checker thấy T1 có thể sống lâu hơn data, nên báo error[E0373] và gợi ý dùng move. Kịch bản 💥 ở bước trước không bao giờ được build ra.',
+   d:()=>mark(30,50,'tạo data','var(--acc)')+mark(170,50,'spawn T1','var(--acc)')+cell(400,40,170,50,'data (main)','"..."',{vfs:14})+txt(300,140,'✕ error[E0373]',{a:'middle',fs:18,w:600,c:RED})+txt(300,166,'closure may outlive the current function',{a:'middle',fs:12,c:'var(--mute)'})},
+  {l:[5,6],t:'Sửa bằng move',x:'move chuyển quyền sở hữu data vào T1. Giờ T1 là chủ, data sống chừng nào T1 còn cần. main hết hàm cũng không ảnh hưởng.',out:'thread đọc: ...',
+   d:()=>mark(30,50,'tạo data','var(--acc)')+mark(170,50,'spawn (move)','var(--acc)')+mark(310,160,'đọc data ✅','var(--ok)')+mark(440,50,'join','var(--acc)')+cell(30,230,170,50,'data (main)','—',{dead:1,deadText:'đã move vào T1'})+cell(400,226,170,54,'data (T1 sở hữu)','"..."',{hl:1,c:'var(--ok)',vfs:14})}
+ ]});
+}</script>
+
+<section class="body">
+ <p><b>Borrow checker</b> phân tích lifetime của <code>data</code> và của thread, thấy thread <b>có thể sống lâu hơn</b> thì từ chối compile. Trong C/C++, đoạn tương tự với <code>pthread_create</code> và một con trỏ tới biến cục bộ vẫn compile bình thường, rồi thành UB lúc chạy.</p>
+
+ <h3>Cách sửa (bổ sung, học kỹ ở phần concurrency)</h3>
+ <div class="scroll"><table>
+  <tr><th>Cách</th><th>Ý tưởng</th></tr>
+  <tr><td><code>Arc</code> + <code>move</code></td><td>Mỗi thread <b>giữ một phần quyền sở hữu</b> (<code>Arc</code> = <code>Rc</code> an toàn đa luồng). Dữ liệu chỉ bị hủy khi thread cuối cùng dùng xong</td></tr>
+  <tr><td><code>thread::scope</code></td><td>Compiler <b>biết chắc</b> mọi thread kết thúc <b>trước</b> khi ra khỏi scope, nên cho mượn được</td></tr>
+ </table></div>
+ <div class="lcap">Listing 4-5 <span>trích từ projects/s04_22_data_race_type_safety/src/main.rs</span></div>
+<pre><code>// ✅ Cách sửa 1: `move` + Arc — mỗi thread GIỮ một phần quyền sở hữu
+let shared = Arc::new(data);
+let mut handles = vec![];
+for id in 1..=2 {
+    let d = Arc::clone(&amp;shared);
+    handles.push(thread::spawn(move || {
+        println!("[1] thread {id} (Arc): {d}");
+    }));
+}
+for h in handles {
+    h.join().unwrap(); // đợi thread chạy xong theo thứ tự
+}
+
+// ✅ Cách sửa 2: thread::scope — compiler biết chắc thread kết thúc TRƯỚC khi ra khỏi scope
+thread::scope(|s| {
+    s.spawn(|| println!("[1] thread trong scope đọc: {shared}"));
+});</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s04_22_data_race_type_safety
+── [1] Thread đọc dữ liệu của main ──
+[1] thread 1 (Arc): dữ liệu của main thread
+[1] thread 2 (Arc): dữ liệu của main thread
+[1] thread trong scope đọc: dữ liệu của main thread</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Không race ≠ có thứ tự</div>
+  <p>Chạy nhiều lần, thứ tự <code>thread 1</code> / <code>thread 2</code> có thể <b>đổi chỗ</b>. Đó là bình thường: hệ điều hành quyết định thread nào chạy trước. Rust đảm bảo <b>không có data race</b>, chứ không đảm bảo thứ tự.</p>
+ </div>
+
+ <h3>Khi nhiều thread cùng ghi: E0499</h3>
+ <p>Giờ thử đúng kịch bản của Mô phỏng 4-2: hai thread cùng <code>counter += 1</code>. Rust không cho hai người cùng cầm <code>&amp;mut</code> một biến:</p>
+<pre><code>let mut counter = 0;
+thread::scope(|s| {
+    s.spawn(|| counter += 1);
+    s.spawn(|| counter += 1);
+});</code></pre>
+<pre class="err"><code><span class="e">error[E0499]</span>: cannot borrow `counter` as mutable more than once at a time
+   --&gt; src\bin\e0499.rs:6:17
+    |
+  4 |     thread::scope(|s| {
+    |                    - has type `&amp;'1 Scope&lt;'1, '_&gt;`
+  5 |         s.spawn(|| counter += 1);
+    |         ------------------------
+    |         |       |  |
+    |         |       |  first borrow occurs due to use of `counter` in closure
+    |         |       first mutable borrow occurs here
+    |         argument requires that `counter` is borrowed for `'1`
+  6 |         s.spawn(|| counter += 1);
+    |                 ^^ ------- second borrow occurs due to use of `counter` in closure
+    |                 |
+    |                 second mutable borrow occurs here</code></pre>
+ <p class="cap">Lỗi thật (bỏ phần note trỏ vào mã nguồn thư viện chuẩn).</p>
+ <p>Muốn nhiều thread cùng ghi thì phải dùng <b><code>Mutex</code></b> (lock trước khi sửa) hoặc <b>Atomic</b> (lệnh nguyên tử, không cần lock):</p>
+ <div class="lcap">Listing 4-6 <span>trích từ projects/s04_22_data_race_type_safety/src/main.rs</span></div>
+<pre><code>// ✅ Mutex: muốn đọc/ghi phải lock() trước
+let counter = Arc::new(Mutex::new(0));
+let mut handles = vec![];
+for _ in 0..10 {
+    let c = Arc::clone(&amp;counter);
+    handles.push(thread::spawn(move || {
+        for _ in 0..1000 {
+            *c.lock().unwrap() += 1; // lock → sửa → tự unlock khi hết câu lệnh
+        }
+    }));
+}
+for h in handles {
+    h.join().unwrap();
+}
+println!(
+    "[2] Mutex  : 10 thread × 1000 lần += 1 → {}",
+    *counter.lock().unwrap()
+);
+
+// ✅ Atomic: cho biến đơn giản, không cần lock
+let atomic = AtomicU32::new(0);
+thread::scope(|s| {
+    for _ in 0..10 {
+        s.spawn(|| {
+            for _ in 0..1000 {
+                atomic.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+    }
+});
+println!(
+    "[2] Atomic : 10 thread × 1000 lần += 1 → {}",
+    atomic.load(Ordering::Relaxed)
+);</code></pre>
+<pre class="term"><code>── [2] Data race → phải đồng bộ ──
+<span class="hl">[2] Mutex  : 10 thread × 1000 lần += 1 → 10000</span>
+<span class="hl">[2] Atomic : 10 thread × 1000 lần += 1 → 10000</span></code></pre>
+ <p>Lần nào cũng đúng 10000. Để ý: với <code>Mutex</code>, bạn <b>không thể</b> chạm vào số bên trong mà không <code>lock()</code>, vì dữ liệu nằm <i>bên trong</i> khóa. Không có chuyện "quên lock".</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Trong C, khóa và dữ liệu là hai thứ rời nhau</div>
+<pre><code>static SemaphoreHandle_t g_lock;
+static uint32_t g_counter;        /* không có gì buộc phải lock trước khi sửa */
+
+void task_a(void *p) {
+    xSemaphoreTake(g_lock, portMAX_DELAY);
+    g_counter++;
+    xSemaphoreGive(g_lock);
+}
+void task_b(void *p) {
+    g_counter++;                  /* quên lock: compile vẫn OK */
+}</code></pre>
+  <p><code>Mutex&lt;u32&gt;</code> của Rust gói số vào trong khóa: muốn tới số thì phải đi qua cửa <code>lock()</code>. Trên Cortex-M, <code>AtomicU32::fetch_add</code> tương ứng với cặp lệnh <code>LDREX/STREX</code> (Cortex-M3 trở lên), thay cho việc tắt ngắt.</p>
+ </div>
+
+ <h2 id="ch04-7"><small>4.7 <i>· bài 22</i></small>Không có phòng chưa dọn: bộ nhớ chưa khởi tạo</h2>
+ <p>Safe Rust <b>không có giá trị rác</b>. Compiler bắt buộc biến phải được gán trước khi đọc (đã gặp ở Chương 3, bài 13):</p>
+<pre><code>let x: i32;
+println!("{x}");</code></pre>
+<pre class="err"><code><span class="e">error[E0381]</span>: used binding `x` isn't initialized
+ --&gt; src\bin\e0381.rs:3:16
+  |
+2 |     let x: i32;
+  |         - binding declared here but left uninitialized
+3 |     println!("{x}");
+  |                ^ `x` used here but it isn't initialized
+  |
+help: consider assigning a value
+  |
+2 |     let x: i32 = 42;
+  |                ++++</code></pre>
+ <p>Khai báo trước, gán sau thì vẫn được, miễn là <b>gán trước khi đọc</b>:</p>
+<pre><code>let x: i32; // khai báo trước, gán sau: được, miễn là gán TRƯỚC khi đọc
+x = 42;
+println!("[3] x = {x}  (Rust không có giá trị rác)");</code></pre>
+<pre class="term"><code>── [3] Uninitialized memory ──
+[3] x = 42  (Rust không có giá trị rác)</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">int x; printf("%d", x);</div>
+  <p>C in ra bất cứ thứ gì còn sót trên stack (UB). Trên MCU, đó có thể là giá trị của lần gọi hàm trước, nên bug chỉ hiện ra khi thứ tự gọi hàm thay đổi. Rust không cho build.</p>
+ </div>
+
+ <h2 id="ch04-8"><small>4.8 <i>· bài 22</i></small>Type confusion: mạo danh người thuê phòng</h2>
+ <p><b>Type confusion</b> (nhầm kiểu) là khi chương trình <b>đọc một vùng nhớ như thể nó chứa kiểu khác</b> với kiểu thật đã lưu. Giống bảo vệ cho người lạ vào phòng chỉ vì người đó <i>nói</i> mình là chủ phòng. Đây là code C trong bài giảng:</p>
+<pre><code>struct Point  { int x;   int y; };
+struct Circle { float radius; float area; };
+
+void print_shape(void *shape, int type) {        // void* nhận MỌI loại con trỏ, mất thông tin kiểu
+    if (type == 1) {
+        struct Circle *c = (struct Circle *)shape;   // ép thành Circle*...
+        printf("%f %f\n", c-&gt;radius, c-&gt;area);
+    } else { ... }
+}
+
+int main(void) {
+    struct Point p = {10, 20};
+    print_shape(&amp;p, 1);                          // ❌ truyền Point nhưng bảo là Circle
+}</code></pre>
+ <p>Vùng nhớ chứa <b>2 số <code>int</code></b> nhưng bị đọc như <b>2 số <code>float</code></b>. <code>int</code> và <code>float</code> cùng 4 byte, nhưng cách biểu diễn bit khác hẳn. C compiler không kiểm tra vì <code>void*</code> đã xóa thông tin kiểu.</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 640 210" role="img" aria-label="Bit của int 10 là 0x0000000A, đọc như float ra 1.4e-44; bit của float 10.0 là 0x41200000">
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="13" font-weight="700" fill="var(--mute)">
+   <text x="20" y="34">int 10 (Point.x)</text><text x="20" y="114">float 10.0</text>
+  </g>
+  <g font-family="JetBrains Mono,monospace" font-size="16" font-weight="700" text-anchor="middle">
+   <rect x="160" y="12" width="80" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="200" y="35" fill="var(--ink)">00</text>
+   <rect x="240" y="12" width="80" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="280" y="35" fill="var(--ink)">00</text>
+   <rect x="320" y="12" width="80" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="360" y="35" fill="var(--ink)">00</text>
+   <rect x="400" y="12" width="80" height="34" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="2"/><text x="440" y="35" fill="var(--acc)">0A</text>
+   <rect x="160" y="92" width="80" height="34" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="200" y="115" fill="var(--blue)">41</text>
+   <rect x="240" y="92" width="80" height="34" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="280" y="115" fill="var(--blue)">20</text>
+   <rect x="320" y="92" width="80" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="360" y="115" fill="var(--ink)">00</text>
+   <rect x="400" y="92" width="80" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="440" y="115" fill="var(--ink)">00</text>
+  </g>
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="13" fill="var(--ink)">
+   <text x="496" y="26">= 0x0000000A</text><text x="496" y="44" fill="var(--acc)">đọc như float: 1.4e-44</text>
+   <text x="496" y="106">= 0x41200000</text><text x="496" y="124" fill="var(--blue)">= 10.0 thật</text>
+   <text x="20" y="170">Cùng 4 byte, khác hẳn nhau. Point{10, 20} đọc như Circle ra radius = 1.4e-44, area = 2.8e-44.</text>
+   <text x="20" y="192" fill="var(--mute)">(Thứ tự byte vẽ theo kiểu đọc số hex, không phải thứ tự little-endian trong RAM.)</text>
+  </g>
+ </svg></div><figcaption><b>Hình 4-5.</b> Cùng một con số 10, hai cách biểu diễn bit. Đọc nhầm kiểu là ra số vô nghĩa. Các giá trị lấy từ output thật bên dưới.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">void* ở khắp nơi trong C embedded</div>
+  <p><code>void *pvParameters</code> của task FreeRTOS, <code>void *user_data</code> trong callback của ESP-IDF hay nRF SDK, <code>memcpy</code>… Truyền nhầm struct vào <code>xTaskCreate</code> là đúng loại bug này: compile sạch, chạy ra số liệu cảm biến kỳ quặc.</p>
+ </div>
+
+ <p><b>Rust:</b> mỗi kiểu một hàm riêng, compiler kiểm tra từng lời gọi.</p>
+ <div class="lcap">Listing 4-7 <span>trích từ projects/s04_22_data_race_type_safety/src/main.rs</span></div>
+<pre><code>#[derive(Debug)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+#[derive(Debug)]
+struct Circle {
+    radius: f32,
+    area: f32,
+}
+
+fn print_shape_point(p: &amp;Point) {
+    println!("[4] Point  {{ x: {}, y: {} }}", p.x, p.y);
+}
+
+fn print_shape_circle(c: &amp;Circle) {
+    println!("[4] Circle {{ radius: {}, area: {} }}", c.radius, c.area);
+}</code></pre>
+ <p>Thử truyền nhầm <code>&amp;point</code> vào hàm của <code>Circle</code>:</p>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+ --&gt; src\bin\e0308b.rs:6:24
+  |
+6 |     print_shape_circle(&amp;point);
+  |     ------------------ ^^^^^^ expected `&amp;Circle`, found `&amp;Point`
+  |     |
+  |     arguments to this function are incorrect
+  |
+  = note: expected reference `&amp;Circle`
+             found reference `&amp;Point`</code></pre>
+ <p>Còn cố ép kiểu bằng <code>as</code> như C?</p>
+<pre class="err"><code><span class="e">error[E0605]</span>: non-primitive cast: `&amp;Point` as `&amp;Circle`
+ --&gt; src\bin\e0605.rs:6:24
+  |
+6 |     print_shape_circle(&amp;point as &amp;Circle);
+  |                        ^^^^^^^^^^^^^^^^^ an `as` expression can only be used to convert between primitive types or to coerce to a specific trait object</code></pre>
+ <p><code>as</code> <b>chỉ dùng cho kiểu nguyên thủy</b> (số, <code>char</code>, <code>bool</code>…), không ép được giữa các struct hay tham chiếu tới struct.</p>
+ <p>Muốn thấy C sẽ in ra gì, code mẫu dùng <code>f32::from_bits()</code> để <b>cố ý và an toàn</b> đọc bit của <code>i32</code> như <code>f32</code>:</p>
+<pre><code>println!(
+    "[4] Nếu đọc nhầm Point{{10, 20}} thành Circle (như C): radius = {:e}, area = {:e}",
+    f32::from_bits(point.x as u32),
+    f32::from_bits(point.y as u32)
+);
+println!(
+    "[4] Bit của 10_i32 = {:#010X}, bit của 10.0_f32 = {:#010X} → cùng 4 byte, khác hẳn nhau",
+    10_i32,
+    10.0_f32.to_bits()
+);</code></pre>
+<pre class="term"><code>── [4] Type confusion ──
+[4] Point  { x: 10, y: 20 }
+[4] Circle { radius: 1.5, area: 7.07 }
+<span class="hl">[4] Nếu đọc nhầm Point{10, 20} thành Circle (như C): radius = 1.4e-44, area = 2.8e-44</span>
+[4] Bit của 10_i32 = 0x0000000A, bit của 10.0_f32 = 0x41200000 → cùng 4 byte, khác hẳn nhau</code></pre>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Đọc bit kiểu khác? Phải gọi tên</div>
+  <p>Trong Rust, muốn "đọc bit như kiểu khác" phải gọi một hàm <b>có tên rõ ràng</b> như <code>f32::from_bits</code> hay <code>u32::from_le_bytes</code>. Không thể vô tình xảy ra. Khi parse frame nhị phân từ cảm biến (vd giá trị float IEEE-754 gửi qua UART), đây chính là các hàm bạn sẽ dùng.</p>
+ </div>
+
+ <h2 id="ch04-9"><small>4.9 <i>· bài 22</i></small>u8 không tự thành u32</h2>
+ <p>Nghiêm đến mức này: <code>u8</code> (1 byte) <b>chắc chắn vừa</b> trong <code>u32</code> (4 byte), vậy mà Rust vẫn không tự đổi.</p>
+<pre><code>fn process(value: u32) { ... }
+
+let data: u8 = 42;
+process(data);</code></pre>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+ --&gt; src\bin\e0308.rs:4:13
+  |
+4 |     process(data);
+  |     ------- ^^^^ expected `u32`, found `u8`
+  |     |
+  |     arguments to this function are incorrect
+  |
+note: function defined here
+ --&gt; src\bin\e0308.rs:1:4
+  |
+1 | fn process(value: u32) { println!("{value}"); }
+  |    ^^^^^^^ ----------
+help: you can convert a `u8` to a `u32`
+  |
+4 |     process(data.into());
+  |                 +++++++</code></pre>
+ <p>Phải viết rõ ý định của bạn:</p>
+<pre><code>process(data as u32); // ✅ ép kiểu tường minh
+process(u32::from(data)); // ✅ cách "chuẩn" hơn: From — chỉ có khi đổi kiểu không mất dữ liệu</code></pre>
+<pre class="term"><code>── [5] Strict typing ──
+[5] process(42)
+[5] process(42)</code></pre>
+ <ul class="notes">
+  <li><code>u32::from</code> (bổ sung) chỉ tồn tại khi đổi kiểu <b>không mất dữ liệu</b>: <code>u8 → u32</code> có, <code>u32 → u8</code> không. Compiler còn gợi ý <code>data.into()</code>, là cùng cơ chế đó viết ngược lại.</li>
+  <li>Đây là <b>quyết định thiết kế cốt lõi</b> của ngôn ngữ, <b>không phải lint</b>, nên không tắt được bằng <code>#[allow(...)]</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Ép kiểu ngầm: thuận tay, dễ cắt bit</div>
+<pre><code>uint32_t adc_sum = 70000;
+uint16_t avg = adc_sum;     /* ngầm cắt còn 16 bit: 70000 → 4464, không cảnh báo mặc định */
+int8_t  t = 200;            /* tràn: thành -56 */</code></pre>
+  <p>C cho phép ngầm đổi giữa các kiểu số nguyên, nên dễ dính bug <b>cắt bit</b> (truncation) hoặc <b>tràn số</b>. Ở Rust, mọi chuyển đổi đều phải viết ra, nên lúc review code bạn nhìn thấy ngay chỗ nào có thể mất dữ liệu.</p>
+ </div>
+
+ <h2 id="ch04-10"><small>4.10 <i>· bài 21–22</i></small>Bảng tổng kết: ông bảo vệ bắt gì, lúc nào</h2>
+ <div class="scroll"><table>
+  <tr><th>Lỗi</th><th>Rust chặn bằng</th><th>Khi nào phát hiện</th></tr>
+  <tr><td>Buffer overflow</td><td>Bounds checking → panic</td><td>Compile (index hằng số) / Runtime</td></tr>
+  <tr><td>Memory leak</td><td>Ownership + <code>drop</code> tự động · <code>Weak</code> để phá vòng</td><td>Không chặn 100%: <code>Rc</code> cycle, <code>mem::forget</code>, <code>Box::leak</code></td></tr>
+  <tr><td>Dangling reference giữa thread</td><td>Borrow checker (<code>E0373</code>)</td><td>Compile</td></tr>
+  <tr><td>Data race</td><td>Borrow checker (<code>E0499</code>) + bắt buộc <code>Mutex</code> / Atomic</td><td>Compile</td></tr>
+  <tr><td>Uninitialized memory</td><td>Bắt buộc khởi tạo (<code>E0381</code>)</td><td>Compile</td></tr>
+  <tr><td>Type confusion</td><td>Hệ thống kiểu nghiêm ngặt (<code>E0308</code>, <code>E0605</code>)</td><td>Compile</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Kiểm tra biên có làm chậm không? (bỏ qua cũng được)</div>
+  <p>Mỗi lần <code>buffer[i]</code> tốn thêm một phép so sánh và một lệnh nhảy. Trong thực tế chi phí này nhỏ, và thường biến mất hẳn: khi bạn duyệt bằng <code>for x in buffer.iter()</code> hoặc khi compiler chứng minh được <code>i</code> luôn nhỏ hơn độ dài, nó tự bỏ phép kiểm tra. Đó là lý do Clippy hay gợi ý <code>needless_range_loop</code>: duyệt bằng iterator thay vì index. Còn khi index thật sự đến từ bên ngoài (byte độ dài trong frame UART chẳng hạn), dùng <code>.get(i)</code> để nhận <code>Option</code> thay vì panic (xem Thử sức 4-1).</p>
+ </div>
+
+ <h2 id="ch04-11"><small>4.11 <i>· luyện tập</i></small>Thử sức</h2>
+ <p>Các lời giải dưới đây đều đã build và chạy thật trên máy người soạn.</p>
+ <div class="try"><div class="t">✎ Thử sức 4-1: Đọc frame mà không panic</div>
+  <p style="margin:6px 0 0">Cho <code>let rx_buf = [0x55u8, 0xAA, 0x01, 0x02];</code>. Duyệt <code>i</code> từ 2 đến 5, in từng byte dạng hex. Index nằm ngoài biên thì in thông báo thay vì panic. Gợi ý: <code>rx_buf.get(i)</code> trả về <code>Option</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let rx_buf = [0x55u8, 0xAA, 0x01, 0x02];
+    for i in 2..6 {
+        match rx_buf.get(i) {
+            Some(b) =&gt; println!("rx_buf[{i}] = {b:#04X}"),
+            None =&gt; println!("rx_buf[{i}] → None (ngoài biên, không panic)"),
+        }
+    }
+}</code></pre>
+<pre class="term"><code>rx_buf[2] = 0x01
+rx_buf[3] = 0x02
+rx_buf[4] → None (ngoài biên, không panic)
+rx_buf[5] → None (ngoài biên, không panic)</code></pre>
+  <p style="margin:6px 0 0"><code>match</code> và <code>Option</code> sẽ học kỹ ở Chương 7 và 13; ở đây chỉ cần thấy: <code>.get()</code> để bạn tự quyết cách xử lý thay vì dừng chương trình.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 4-2: Tắt đèn khi sơ tán</div>
+  <p style="margin:6px 0 0">Viết <code>struct Led(&amp;'static str)</code> có <code>impl Drop</code> in "tắt …". Trong <code>catch_unwind</code>, tạo 3 LED đỏ, xanh, lam rồi <code>panic!</code>. Dự đoán thứ tự các dòng "tắt" trước khi chạy.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>use std::panic;
+struct Led(&amp;'static str);
+impl Drop for Led {
+    fn drop(&amp;mut self) {
+        println!("tắt {}", self.0);
+    }
+}
+fn main() {
+    panic::set_hook(Box::new(|_| {}));
+    let r = panic::catch_unwind(|| {
+        let _red = Led("LED đỏ");
+        let _green = Led("LED xanh");
+        let _blue = Led("LED lam");
+        panic!("cảm biến hỏng");
+    });
+    println!("catch_unwind: is_err = {}", r.is_err());
+}</code></pre>
+<pre class="term"><code>tắt LED lam
+tắt LED xanh
+tắt LED đỏ
+catch_unwind: is_err = true</code></pre>
+  <p style="margin:6px 0 0">Unwinding drop theo thứ tự <b>ngược</b> lúc tạo: lam, xanh, đỏ.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 4-3: Sửa E0373 bằng move</div>
+  <p style="margin:6px 0 0">Sửa đoạn <code>thread::spawn(|| println!("{data}"))</code> để compile được. Cho thread trả về độ dài chuỗi, và <code>main</code> nhận lại qua <code>join()</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>use std::thread;
+fn main() {
+    let data = String::from("sensor-01");
+    let h = thread::spawn(move || {
+        println!("thread đọc: {data}");
+        data.len()
+    });
+    let n = h.join().unwrap();
+    println!("main nhận lại độ dài = {n}");
+}</code></pre>
+<pre class="term"><code>thread đọc: sensor-01
+main nhận lại độ dài = 9</code></pre>
+  <p style="margin:6px 0 0">Sau <code>move</code>, <code>main</code> không dùng <code>data</code> được nữa (nó đã thuộc về thread), nhưng vẫn nhận được kết quả qua <code>join()</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 4-4: Bộ đếm tick không race</div>
+  <p style="margin:6px 0 0">Dùng <code>AtomicU32</code> và <code>thread::scope</code>: 4 thread, mỗi thread cộng 500 lần. In tổng.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>use std::sync::atomic::{AtomicU32, Ordering};
+use std::thread;
+fn main() {
+    let ticks = AtomicU32::new(0);
+    thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                for _ in 0..500 {
+                    ticks.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+        }
+    });
+    println!("ticks = {}", ticks.load(Ordering::Relaxed));
+}</code></pre>
+<pre class="term"><code>ticks = 2000</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 4-5: Đổi kiểu số có chủ đích</div>
+  <p style="margin:6px 0 0">Cộng hai số <code>u8</code> 200 và 100 thành <code>u32</code> mà không tràn. Sau đó thử đổi <code>300u32</code> về <code>u8</code> bằng <code>u8::try_from</code> và bằng <code>as</code>. So sánh.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let a: u8 = 200;
+    let b: u8 = 100;
+    let sum: u32 = u32::from(a) + u32::from(b);
+    println!("sum = {sum}");
+    println!("u8::try_from(300u32) = {:?}", u8::try_from(300u32));
+    println!("u8::try_from(42u32)  = {:?}", u8::try_from(42u32));
+    println!("300u32 as u8 = {}", 300u32 as u8);
+}</code></pre>
+<pre class="term"><code>sum = 300
+u8::try_from(300u32) = Err(TryFromIntError(PosOverflow))
+u8::try_from(42u32)  = Ok(42)
+300u32 as u8 = 44</code></pre>
+  <p style="margin:6px 0 0"><code>try_from</code> báo lỗi khi không vừa. <code>as</code> thì lặng lẽ cắt bit: 300 = 0x12C, giữ byte thấp 0x2C = 44. Rust không cấm <code>as</code>, nhưng bắt bạn phải <i>viết</i> nó ra.</p>
+ </div>
+
+ <h2 id="ch04-12"><small>4.12 <i>· ôn tập</i></small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Trong C, ghi <code>buf[5]</code> với <code>int buf[5]</code> là gì theo chuẩn? <span class="o">A. Lỗi compile · B. Undefined behavior · C. Luôn segfault</span></li>
+  <li><code>let b = [1, 2, 3]; let i = b.len(); b[i];</code> chuyện gì xảy ra lúc chạy? <span class="o">A. Đọc rác · B. Panic "index out of bounds" · C. Trả về 0</span></li>
+  <li>Khi panic (mặc định trên PC), các biến trên stack có được <code>drop()</code> không? <span class="o">A. Không · B. Có, theo thứ tự tạo · C. Có, theo thứ tự ngược lúc tạo</span></li>
+  <li><code>catch_unwind</code> có nên dùng thay cho <code>Result</code> để xử lý lỗi thường ngày? <span class="o">A. Có · B. Không</span></li>
+  <li>Hai <code>Rc</code> trỏ vòng vào nhau thì sao? <span class="o">A. Lỗi compile · B. Panic · C. Memory leak</span></li>
+  <li>Data race cần đủ những điều kiện nào? <span class="o">A. ≥2 thread cùng vùng nhớ, ≥1 ghi, không đồng bộ · B. ≥2 thread cùng đọc · C. Chỉ cần 1 thread ghi</span></li>
+  <li><code>thread::spawn(|| println!("{data}"))</code> với <code>data</code> là biến cục bộ báo lỗi gì? <span class="o">A. E0499 · B. E0373 · C. E0381</span></li>
+  <li><code>let x: i32; x = 5; println!("{x}");</code> có compile không? <span class="o">A. Có · B. Không, E0381</span></li>
+  <li><code>&amp;point as &amp;Circle</code> báo lỗi gì? <span class="o">A. E0308 · B. E0605 · C. Không lỗi</span></li>
+  <li><code>#[allow(...)]</code> có tắt được lỗi <code>expected u32, found u8</code> không? <span class="o">A. Có · B. Không</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Chuẩn không định nghĩa; có thể đè biến khác, crash, hoặc "có vẻ chạy đúng"</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Index hợp lệ là 0..=2; <code>i = 3</code> chỉ biết lúc chạy nên bị kiểm tra lúc chạy</td></tr>
+  <tr><td>3</td><td><b>C</b></td><td>Stack unwinding drop ngược thứ tự tạo (Thử sức 4-2: lam, xanh, đỏ)</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Xử lý lỗi thường ngày dùng <code>Result</code>; <code>catch_unwind</code> cho tình huống đặc biệt</td></tr>
+  <tr><td>5</td><td><b>C</b></td><td>Strong count không về 0; sửa bằng <code>Weak</code></td></tr>
+  <tr><td>6</td><td><b>A</b></td><td>Đủ cả 3 điều kiện mới là data race</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Closure có thể sống lâu hơn hàm đang sở hữu <code>data</code>; sửa bằng <code>move</code></td></tr>
+  <tr><td>8</td><td><b>A</b></td><td>Gán trước khi đọc là được</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td><code>as</code> chỉ đổi giữa kiểu nguyên thủy: non-primitive cast</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Đây là quy tắc của hệ thống kiểu, không phải lint</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Ghi/đọc ngoài mảng: C là UB, Rust kiểm tra biên và <b>panic</b> (index hằng số thì lỗi compile).</li>
+   <li><b>Panic ≠ crash</b>: Rust unwinding, gọi <code>drop()</code> ngược thứ tự tạo, rồi dừng với exit 101. Bắt lại được bằng <code>set_hook</code> + <code>catch_unwind</code>. Trên MCU thường là <code>panic = "abort"</code> + <code>#[panic_handler]</code>.</li>
+   <li>Leak hiếm nhưng vẫn có: vòng <code>Rc</code> (sửa bằng <code>Weak</code>), <code>mem::forget</code>, <code>Box::leak</code> (cố ý).</li>
+   <li>Thread mượn biến cục bộ: <code>E0373</code> → dùng <code>move</code>/<code>Arc</code> hoặc <code>thread::scope</code>. Nhiều thread cùng ghi: <code>E0499</code> → <code>Mutex</code> hoặc Atomic.</li>
+   <li>Không có giá trị rác (<code>E0381</code>), không nhầm kiểu (<code>E0308</code>, <code>E0605</code>), không ép kiểu ngầm, kể cả <code>u8 → u32</code>.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 4</span><span>Tiếp theo: Viết unit test ngay từ đầu · Udemy bài 23–26</span></div>
+</div></div>
+</section>

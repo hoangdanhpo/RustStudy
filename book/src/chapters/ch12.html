@@ -1,0 +1,1129 @@
+<section class="chapter" id="ch12" data-title="Struct: tự tạo kiểu dữ liệu">
+<div class="band"><div class="page">
+<div class="head"><span>Phần III · Tự tạo kiểu dữ liệu</span><span>Udemy bài 61–68</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 12</div>
+  <h1>Struct: hộp linh kiện có ngăn dán nhãn</h1>
+  <p class="orig">Structs</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Định nghĩa, khởi tạo struct, và vì sao không có <code>mut</code> cho từng field</li>
+    <li>Padding, <code>#[repr(C)]</code> và chuyện map thanh ghi</li>
+    <li>Struct là move hay copy? <code>Copy</code>, <code>Clone</code>, partial move</li>
+    <li><code>Default</code>, struct update syntax và cái bẫy move ẩn trong <code>..other</code></li>
+    <li>Tuple struct, newtype chống nhầm đơn vị, unit struct 0 byte</li>
+    <li>Method <code>&amp;self</code> / <code>&amp;mut self</code> / <code>self</code>, constructor <code>new</code>, pattern với <code>ref</code> và <code>@</code></li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Hộp linh kiện tên Person có ba ngăn dán nhãn name, age, address">
+   <rect x="40" y="40" width="380" height="36" rx="6" fill="var(--ink)"/>
+   <text x="230" y="64" text-anchor="middle" font-size="17" font-weight="800" style="fill:var(--bg);font-family:Be Vietnam Pro,sans-serif">struct Person</text>
+   <rect x="40" y="76" width="380" height="190" fill="var(--tint)" stroke="var(--ink)" stroke-width="3"/>
+   <rect x="58" y="96" width="160" height="150" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <rect x="232" y="96" width="70" height="150" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <rect x="316" y="96" width="86" height="150" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <rect x="72" y="106" width="132" height="24" rx="3" fill="var(--acc)"/>
+   <text x="138" y="123" text-anchor="middle" font-size="14" font-weight="700" style="fill:#fff;font-family:JetBrains Mono,monospace">name</text>
+   <rect x="238" y="106" width="58" height="24" rx="3" fill="var(--blue)"/>
+   <text x="267" y="123" text-anchor="middle" font-size="14" font-weight="700" style="fill:#fff;font-family:JetBrains Mono,monospace">age</text>
+   <rect x="322" y="106" width="74" height="24" rx="3" fill="var(--acc)"/>
+   <text x="359" y="123" text-anchor="middle" font-size="13" font-weight="700" style="fill:#fff;font-family:JetBrains Mono,monospace">address</text>
+   <text x="138" y="185" text-anchor="middle" font-size="17" style="fill:var(--ink);font-family:JetBrains Mono,monospace">"Alice"</text>
+   <text x="267" y="185" text-anchor="middle" font-size="20" font-weight="700" style="fill:var(--ink);font-family:JetBrains Mono,monospace">25</text>
+   <text x="359" y="180" text-anchor="middle" font-size="13" style="fill:var(--ink);font-family:JetBrains Mono,monospace">"123</text>
+   <text x="359" y="198" text-anchor="middle" font-size="13" style="fill:var(--ink);font-family:JetBrains Mono,monospace">Main St"</text>
+   <text x="138" y="230" text-anchor="middle" font-size="12" style="fill:var(--mute);font-family:Be Vietnam Pro,sans-serif">String</text>
+   <text x="267" y="230" text-anchor="middle" font-size="12" style="fill:var(--mute);font-family:Be Vietnam Pro,sans-serif">u32</text>
+   <text x="359" y="230" text-anchor="middle" font-size="12" style="fill:var(--mute);font-family:Be Vietnam Pro,sans-serif">String</text>
+   <text x="230" y="290" text-anchor="middle" font-size="13" style="fill:var(--mute);font-family:Be Vietnam Pro,sans-serif">mỗi ngăn: một nhãn (tên field) + một kích cỡ (kiểu)</text>
+  </svg>
+  <figcaption><b>Hình 12-1.</b> Struct giống hộp linh kiện trên bàn lab: mỗi ngăn có nhãn và kích cỡ riêng, cả hộp mang một cái tên.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trên bàn lab của dân embedded luôn có một cái hộp nhựa chia ngăn: ngăn điện trở, ngăn tụ, ngăn header. Bạn không ném hết vào một túi, vì lúc cần tìm con 10 kΩ thì ai cũng phát điên. Dữ liệu trong chương trình cũng vậy: tên, tuổi, địa chỉ của một người; id, nhiệt độ, thời điểm của một lần đo. Những thứ đi chung với nhau thì nên nằm chung một hộp.</p>
+ <p>Hộp đó trong Rust gọi là <b>struct</b>. Cả chương sẽ dùng đúng một hình ảnh: <b>hộp linh kiện có ngăn dán nhãn</b>. Nhãn là tên field, kích cỡ ngăn là kiểu. Rồi ta sẽ thấy: giữa các ngăn có khi phải chèn miếng xốp (padding), chép hộp thì linh kiện rẻ được nhân đôi còn linh kiện "độc bản" thì bị chuyển đi (move), và mỗi người thợ đụng vào hộp phải nói rõ mình chỉ <i>nhìn</i>, <i>sửa</i>, hay <i>mang hộp đi luôn</i>.</p>
+
+ <h2 id="ch12-1"><small>12.1 <i>· bài 61</i></small>Làm cái hộp đầu tiên</h2>
+ <p><b>Struct</b> là kiểu dữ liệu <b>do bạn tự định nghĩa</b>: gom nhiều dữ liệu liên quan, có thể khác kiểu, thành một đơn vị, và truy cập từng phần qua <b>tên field</b> (tên ngăn). Rust có ba loại struct:</p>
+</section>
+
+<section class="body">
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 210" role="img" aria-label="Ba loại struct: named struct có tên field, tuple struct field đánh số, unit struct không có field và nặng 0 byte">
+   <g font-family="Be Vietnam Pro,sans-serif">
+    <text x="20" y="24" font-size="15" font-weight="800" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--ink)">Named struct</text>
+    <text x="20" y="42" font-size="12" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--mute)">bài 61 · field có tên</text>
+    <text x="240" y="24" font-size="15" font-weight="800" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--ink)">Tuple struct</text>
+    <text x="240" y="42" font-size="12" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--mute)">bài 64 · field đánh số</text>
+    <text x="470" y="24" font-size="15" font-weight="800" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--ink)">Unit struct</text>
+    <text x="470" y="42" font-size="12" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--mute)">bài 64 · không có field</text>
+   </g>
+   <g font-family="JetBrains Mono,monospace" font-size="13">
+    <rect x="20" y="56" width="190" height="110" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+    <rect x="30" y="66" width="80" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="70" y="91" text-anchor="middle" style="fill:var(--ink)">x</text>
+    <rect x="120" y="66" width="80" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="160" y="91" text-anchor="middle" style="fill:var(--ink)">y</text>
+    <text x="115" y="140" text-anchor="middle" style="fill:var(--acc)">p.x · p.y</text>
+    <rect x="240" y="56" width="190" height="110" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+    <rect x="250" y="66" width="80" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="290" y="91" text-anchor="middle" style="fill:var(--ink)">0</text>
+    <rect x="340" y="66" width="80" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="380" y="91" text-anchor="middle" style="fill:var(--ink)">1</text>
+    <text x="335" y="140" text-anchor="middle" style="fill:var(--blue)">p.0 · p.1</text>
+    <rect x="470" y="56" width="150" height="110" fill="var(--tint)" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="545" y="105" text-anchor="middle" font-size="22" font-weight="700" style="fill:var(--mute)">0 byte</text>
+    <text x="545" y="140" text-anchor="middle" style="fill:var(--mute)">chỉ là một cái tên</text>
+    <text x="20" y="196" style="fill:var(--ink)">struct P { x: i32, y: i32 }</text>
+    <text x="240" y="196" style="fill:var(--ink)">struct P(i32, i32);</text>
+    <text x="470" y="196" style="fill:var(--ink)">struct Marker;</text>
+   </g>
+  </svg></div>
+  <figcaption><b>Hình 12-2.</b> Ba loại struct. Chương này đi kỹ named struct, rồi tới tuple struct và unit struct ở mục 12.5.</figcaption>
+ </figure>
+
+ <p>Định nghĩa một hộp tên <code>Person</code>:</p>
+ <div class="lcap">Listing 12-1 <span>trích từ projects/s12_61_struct_basics/src/main.rs</span></div>
+<pre><code>struct Person {
+    name: String,      // tên: kiểu,
+    age: u32,
+    address: String,   // dấu phẩy sau field cuối: được phép (rustfmt luôn thêm)
+}                      // KHÔNG có ; sau dấu }</code></pre>
+ <p>Bốn luật nhỏ, mỗi luật kèm thứ compiler sẽ nói nếu bạn phạm (đã chạy thử):</p>
+ <div class="scroll"><table>
+  <tr><th>Luật</th><th>Phạm luật thì sao</th></tr>
+  <tr><td>Kiểu của field <b>bắt buộc</b>, không suy luận</td><td><code>struct Person { name, age: u32 }</code> → <code>error: expected `:`, found `,`</code></td></tr>
+  <tr><td>Không có <code>;</code> sau <code>}</code></td><td><code>struct Person { age: u32 };</code> → <code>error: expected item, found `;`</code></td></tr>
+  <tr><td>Tên struct: <b>UpperCamelCase</b> (<code>SensorData</code>)</td><td><code>struct sensor_data</code> → cảnh báo <code>should have an upper camel case name</code></td></tr>
+  <tr><td>Tên field: <b>snake_case</b></td><td><code>Temperature: f32</code> → cảnh báo <code>should have a snake case name</code></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Không cần typedef, không cần dấu chấm phẩy</div>
+<pre><code>struct Person {          typedef struct {      // muốn bỏ chữ struct khi dùng
+    char name[32];           ...               // thì phải typedef
+    uint32_t age;        } Person;
+};                       // ← C CẦN dấu ;</code></pre>
+  <p>Trong Rust, tên struct <b>chính là</b> tên kiểu, khỏi <code>typedef</code>. Còn dấu <code>;</code> sau <code>}</code> mà tay bạn quen gõ thì compiler sẽ nhắc bỏ.</p>
+ </div>
+
+ <p><b>Tạo một instance</b> (một cái hộp thật, đã bỏ linh kiện vào) và lấy đồ ra bằng dấu chấm:</p>
+ <div class="lcap">Listing 12-2 <span>trích từ projects/s12_61_struct_basics/src/main.rs</span></div>
+<pre><code>let person = Person {
+    name: String::from("Alice"),
+    age: 25,
+    address: String::from("123 Main St"),
+};
+println!("[3] Name: {}", person.name);
+
+let user = Person {            // thứ tự field khi khởi tạo: tùy bạn
+    age: 36,
+    address: String::from("Bengaluru"),
+    name: "Kiran".to_string(),
+};
+println!("[3] {} ({} tuổi) — {}", user.name, user.age, user.address);
+
+let mut user = user;           // let mut → MỌI field đều sửa được
+user.age += 1;
+println!("[4] Sinh nhật: {} tuổi", user.age);</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s12_61_struct_basics
+[3] Name: Alice
+[3] Age: 25
+[3] Address: 123 Main St
+[3] Kiran (36 tuổi) — Bengaluru
+[4] Sinh nhật: 37 tuổi
+[5] sensor #3 = 26.5 °C @ 120000 ms
+[6] {u8, u32, u8}: Rust = 8 byte, #[repr(C)] = 12 byte (align 4)
+[6] size_of::&lt;Person&gt;() = 56 byte (2 String × 24 + u32 + padding)
+[6] size_of::&lt;SensorData&gt;() = 12 byte</code></pre>
+ <ul class="notes">
+  <li><b>Phải lấp đủ mọi ngăn.</b> Quên <code>address</code> là ăn ngay <code>error[E0063]: missing field `address` in initializer of `Person`</code>.</li>
+  <li><b>Phải ghi nhãn.</b> Viết kiểu C <code>Person { String::from("A"), 25, ... }</code> thì bị <code>error: expected one of `,`, `:`, or `}`</code>. Không có khởi tạo theo vị trí.</li>
+  <li><b>Thứ tự không quan trọng</b>, vì đã có nhãn rồi.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C cho phép thiếu, Rust thì không</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>Rust</th></tr>
+   <tr><td>Khởi tạo theo vị trí</td><td><code>struct Person p = {"Alice", 25};</code></td><td>không có</td></tr>
+   <tr><td>Khởi tạo theo tên</td><td><code>{.age = 25, .name = "Alice"}</code> (C99)</td><td><code>Person { age: 25, name: ... }</code>: luôn luôn là cách này</td></tr>
+   <tr><td>Thiếu field</td><td>compile được, field còn lại = 0 (hoặc rác nếu là biến local)</td><td><b>lỗi compile</b> E0063</td></tr>
+  </table></div>
+  <p>Cái "rác nếu là biến local" chính là nguồn gốc của cả tá bug "lúc chạy lúc không" mà bạn từng gặp.</p>
+ </div>
+
+ <p><b>Mutability theo cả hộp.</b> Hoặc cả hộp mở nắp (<code>let mut</code>), hoặc cả hộp đóng. Không có ngăn nào được dán nhãn "riêng ngăn này sửa được":</p>
+<pre class="err"><code>let p = Person { .. }; p.age = 2;
+<span class="e">error[E0594]</span>: cannot assign to `p.age`, as `p` is not declared as mutable
+
+struct Person { mut age: u32 }
+<span class="e">error</span>: expected `(`, found `age`</code></pre>
+ <p class="cap">Hai dòng lỗi thật, trích từ note Section 12.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Không có const cho từng field</div>
+  <p>C cho phép <code>struct { const int id; int value; }</code>. Rust không: mutability thuộc về <b>biến</b>, không thuộc về field. Muốn một field "chỉ đọc" với bên ngoài, Rust dùng cách khác: để field private và chỉ cho method đọc (chương module).</p>
+ </div>
+
+ <p>À, còn <code>println!("{}", person)</code>? Chưa được: struct chưa biết tự in. Ta sẽ gắn <code>#[derive(Debug)]</code> ở mục 12.3.</p>
+
+ <h2 id="ch12-2"><small>12.2 <i>· bài 61 (bổ sung)</i></small>Miếng xốp giữa các ngăn: padding và #[repr(C)]</h2>
+ <p>Phần này bài giảng không nói, nhưng dân embedded thì bắt buộc phải biết. CPU đọc một <code>u32</code> nhanh nhất (và trên nhiều lõi ARM, <i>chỉ đọc được</i>) khi địa chỉ chia hết cho 4. Đó là <b>alignment</b> (căn chỉnh). Để mỗi field nằm đúng chỗ, compiler chèn những byte trống gọi là <b>padding</b>, giống miếng xốp nhét giữa các ngăn hộp.</p>
+ <div class="lcap">Listing 12-3 <span>trích từ projects/s12_61_struct_basics/src/main.rs</span></div>
+<pre><code>struct LayoutRust { a: u8, b: u32, c: u8 }
+
+#[repr(C)] // bố cục GIỐNG HỆT struct C: dùng cho FFI, map thanh ghi
+struct LayoutC    { a: u8, b: u32, c: u8 }
+
+println!(
+    "[6] {{u8, u32, u8}}: Rust = {} byte, #[repr(C)] = {} byte (align {})",
+    size_of::&lt;LayoutRust&gt;(), size_of::&lt;LayoutC&gt;(), align_of::&lt;LayoutC&gt;()
+);</code></pre>
+<pre class="term"><code>[6] {u8, u32, u8}: Rust = <span class="hl">8</span> byte, #[repr(C)] = <span class="hl">12</span> byte (align 4)</code></pre>
+ <p>Cùng ba field, mà một bên 8 byte, một bên 12 byte. Bấm từng bước để xem compiler xếp hộp thế nào.</p>
+</section>
+
+<div class="sim" id="ch12-sim1"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+ const X0=40, CW=44, Y1=80, Y2=220;
+ const ticks=(y,n)=>{let s='';for(let k=0;k<n;k++)s+=txt(X0+k*CW+CW/2,y-8,String(k),{fs:12,a:'middle',c:'var(--mute)'});return s;};
+ const fld=(y,off,len,lab,c,hl)=>rect(X0+off*CW,y,len*CW,50,{fill:hl?hlfill(c):'var(--bg)',stroke:c,sw:hl?3:2})+txt(X0+off*CW+len*CW/2,y+31,lab,{a:'middle',fs:15,w:600});
+ const pad=(y,off,len,hl)=>rect(X0+off*CW,y,len*CW,50,{fill:hl?hlfill('var(--mute)'):'var(--tint)',stroke:'var(--mute)',dash:1,sw:hl?2:1})+txt(X0+off*CW+len*CW/2,y+31,'pad',{a:'middle',fs:13,c:'var(--mute)'});
+ const top=(n)=>txt(20,44,'#[repr(C)] LayoutC · offset tính bằng byte',{cls:'lab',fs:13})+ticks(Y1,12)+rect(X0,Y1,12*CW,50,{fill:'none',stroke:'var(--rule)',sw:1});
+ const bot=()=>txt(20,184,'LayoutRust · Rust tự xếp (thứ tự minh họa)',{cls:'lab',fs:13})+ticks(Y2,8);
+ const A='var(--acc)', B='var(--blue)', C='var(--ok)';
+ SIM.mount('ch12-sim1',{
+  title:'Mô phỏng 12-1 · Xếp field vào hộp', sub:'u8, u32, u8 trên máy 64-bit',
+  W:620, H:300,
+  code:['#[repr(C)]','struct LayoutC    { a: u8, b: u32, c: u8 }','struct LayoutRust { a: u8, b: u32, c: u8 }','','size_of::<LayoutC>()     // 12','size_of::<LayoutRust>()  // 8'],
+  steps:[
+   {l:[1,2],t:'Ngăn a: u8',x:'#[repr(C)] buộc compiler giữ đúng thứ tự khai báo, như C. Field a nặng 1 byte, nằm ở offset 0.',
+    d:()=>top()+fld(Y1,0,1,'a',A,1)},
+   {l:2,t:'Ngăn b: u32 cần căn 4',x:'Offset kế tiếp là 1, không chia hết cho 4. Compiler nhét 3 byte padding (offset 1..3), rồi đặt b ở offset 4..7.',
+    d:()=>top()+fld(Y1,0,1,'a',A)+pad(Y1,1,3,1)+fld(Y1,4,4,'b: u32',B,1)},
+   {l:2,t:'Ngăn c: u8',x:'c nặng 1 byte, đặt ngay ở offset 8. Tới đây mới dùng 9 byte.',
+    d:()=>top()+fld(Y1,0,1,'a',A)+pad(Y1,1,3)+fld(Y1,4,4,'b: u32',B)+fld(Y1,8,1,'c',C,1)},
+   {l:[2,5],t:'Padding đuôi',x:'Kích thước struct phải là bội số của alignment (4), để mảng [LayoutC; N] phần tử nào cũng căn đúng. Thêm 3 byte cuối: tổng 12 byte, trong đó 6 byte là xốp.',out:'[6] ... #[repr(C)] = 12 byte (align 4)',
+    d:()=>top()+fld(Y1,0,1,'a',A)+pad(Y1,1,3)+fld(Y1,4,4,'b: u32',B)+fld(Y1,8,1,'c',C)+pad(Y1,9,3,1)+txt(X0+12*CW+6,Y1+31,'= 12',{fs:15,w:600})},
+   {l:[3,6],t:'Rust được phép xếp lại',x:'Không có #[repr(C)], Rust tự đổi thứ tự field để bớt xốp: b trước, rồi a, c, thêm 2 byte padding. Tổng 8 byte. (Kích thước 8 là đo thật; thứ tự cụ thể là minh họa, compiler không hứa thứ tự nào.)',out:'[6] {u8, u32, u8}: Rust = 8 byte, #[repr(C)] = 12 byte (align 4)',
+    d:()=>top()+fld(Y1,0,1,'a',A)+pad(Y1,1,3)+fld(Y1,4,4,'b: u32',B)+fld(Y1,8,1,'c',C)+pad(Y1,9,3)+txt(X0+12*CW+6,Y1+31,'= 12',{fs:15,w:600})
+      +bot()+fld(Y2,0,4,'b: u32',B,1)+fld(Y2,4,1,'a',A,1)+fld(Y2,5,1,'c',C,1)+pad(Y2,6,2,1)+txt(X0+8*CW+6,Y2+31,'= 8',{fs:15,w:600})},
+   {l:[1,2],t:'Vậy khi nào cần repr(C)?',x:'Khi bố cục phải khớp một thứ ở NGOÀI Rust: thanh ghi ngoại vi theo datasheet, header gói tin, struct truyền qua FFI sang C, buffer DMA. Còn lại cứ để Rust tự xếp cho gọn.',
+    d:()=>top()+fld(Y1,0,1,'a',A)+pad(Y1,1,3)+fld(Y1,4,4,'b: u32',B)+fld(Y1,8,1,'c',C)+pad(Y1,9,3)+txt(X0+12*CW+6,Y1+31,'= 12',{fs:15,w:600})
+      +bot()+fld(Y2,0,4,'b: u32',B)+fld(Y2,4,1,'a',A)+fld(Y2,5,1,'c',C)+pad(Y2,6,2)+txt(X0+8*CW+6,Y2+31,'= 8',{fs:15,w:600})
+      +txt(400,262,'xốp: 6 byte  vs  2 byte',{fs:14,w:600,c:'var(--acc)'})}
+  ]});
+}</script>
+
+<section class="body">
+ <ul class="notes">
+  <li><code>Person</code> (2 <code>String</code> + <code>u32</code>) nặng 56 byte: 24 + 24 + 4 + 4 byte padding. Mỗi <code>String</code> là 24 byte phần đầu (ptr, len, cap); chuỗi ký tự thật nằm trên heap.</li>
+  <li><code>SensorData { id: u8, temperature: f32, timestamp: u32 }</code> nặng 12 byte.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Map thanh ghi thì bắt buộc #[repr(C)]</div>
+  <p>Khi struct phải <b>khớp chính xác</b> một bố cục bên ngoài (khối thanh ghi ngoại vi, header gói tin, hàm C gọi qua FFI, dữ liệu đẩy qua DMA), thiếu <code>#[repr(C)]</code> thì compiler có thể đổi thứ tự field và offset sẽ lệch datasheet. Lỗi kiểu này không báo gì lúc compile, chỉ có thanh ghi bị ghi sai chỗ.</p>
+  <p>Một ví dụ: header 5 byte <code>struct Packet { len: u8, crc: u32 }</code>. Mặc định nó không phải 5 byte. Thêm <code>#[repr(C)]</code> thì thành <code>len</code> + 3 pad + <code>crc</code> = 8 byte, vẫn chưa khớp. Muốn khớp tuyệt đối phải <code>#[repr(C, packed)]</code>, hoặc an toàn hơn: đọc từng byte rồi ghép bằng <code>u32::from_le_bytes(...)</code>.</p>
+ </div>
+
+ <h2 id="ch12-3"><small>12.3 <i>· bài 62</i></small>Chép hộp: move hay copy?</h2>
+ <p>Trước khi trả lời câu hỏi lớn, có hai tiện ích nhỏ.</p>
+ <p><b>Field init shorthand.</b> Khi tên biến trùng tên field, viết một lần là đủ:</p>
+ <div class="lcap">Listing 12-4 <span>trích từ projects/s12_62_struct_move_copy/src/main.rs</span></div>
+<pre><code>let temp_name = String::from("Alice");
+let p1 = Person {
+    name: temp_name, // tên biến khác tên field → phải ghi name: temp_name
+    age: 25,
+    address: String::from("123 Main St"),
+};
+let name = String::from("Bob");
+let age = 30;
+let address = String::from("42 Rust Rd");
+let p2 = Person { name, age, address }; // shorthand
+
+fn create_point(x: i32, y: i32) -> Point {
+    Point { x, y } // thay cho Point { x: x, y: y }
+}</code></pre>
+ <p><b>In cả hộp ra.</b> <code>{}</code> cần trait <code>Display</code> (phải tự viết), còn <code>{:?}</code> cần trait <code>Debug</code>, mà <code>Debug</code> thì compiler tự sinh cho bạn nếu gắn <code>#[derive(Debug)]</code>. <b>derive</b> là attribute bảo compiler "tự viết code cài trait này giùm tôi". Có thể liệt kê nhiều: <code>#[derive(Debug, Clone, Copy, PartialEq, Default)]</code>.</p>
+<pre class="err"><code>println!("{}", p1);
+<span class="e">error[E0277]</span>: `Person` doesn't implement `std::fmt::Display`
+
+println!("{:?}", p1);   // chưa derive Debug
+<span class="e">error[E0277]</span>: `Person` doesn't implement `Debug`
+help: consider annotating `Person` with `#[derive(Debug)]`</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s12_62_struct_move_copy
+[1] Alice / Bob
+[1] create_point(3, 4) = Point { x: 3, y: 4 }
+[2] {:?}  → Person { name: "Alice", age: 25, address: "123 Main St" }
+[2] {:#?} → Person {
+    name: "Alice",
+    age: 25,
+    address: "123 Main St",
+}</code></pre>
+ <p class="cap"><code>{:?}</code> in trên một dòng; <code>{:#?}</code> in đẹp, mỗi field một dòng.</p>
+
+ <p>Giờ tới câu hỏi lớn. Struct chỉ gồm hai <code>i32</code>, mà <code>i32</code> là Copy. Vậy gán struct thì copy chứ?</p>
+<pre><code>#[derive(Debug)]
+struct PointMove { x: i32, y: i32 }   // mọi field là i32 (Copy)...
+
+let a = PointMove { x: 1, y: 2 };
+let b = a;                            // ...nhưng vẫn là MOVE
+println!("{:?}", a);</code></pre>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `a`
+   move occurs because `a` has type `PointMove`, which does not implement the `Copy` trait</code></pre>
+ <p>Không! Struct <b>không tự động</b> là Copy, kể cả khi mọi field đều Copy. Bạn phải chủ động xin:</p>
+<pre><code>#[derive(Debug, Clone, Copy)] // Copy BẮT BUỘC đi kèm Clone
+struct Point { x: i32, y: i32 }
+
+let pt1 = Point { x: 10, y: 20 };
+let pt2 = pt1;                // COPY (bitwise), pt1 vẫn dùng được
+let pt3 = pt1.clone();        // Clone tường minh — với i32 thì kết quả như Copy</code></pre>
+<pre class="term"><code>[4] PointMove: chỉ còn b = PointMove { x: 1, y: 2 }
+[5] pt1 = Point { x: 10, y: 20 }, pt2 = Point { x: 10, y: 20 }, pt3 = Point { x: 10, y: 20 }</code></pre>
+ <p>Ba cách xin sai, và ba lời từ chối của compiler (đã chạy thử):</p>
+ <div class="scroll"><table>
+  <tr><th>Thử</th><th>Kết quả</th></tr>
+  <tr><td><code>#[derive(Debug, Copy)]</code> (thiếu Clone)</td><td><code>error[E0277]: the trait bound `Point: Clone` is not satisfied</code>: Clone là <b>supertrait</b> của Copy</td></tr>
+  <tr><td><code>#[derive(Clone, Copy)]</code> trên struct có <code>String</code></td><td><code>error[E0204]: the trait `Copy` cannot be implemented for this type</code></td></tr>
+  <tr><td><code>p1.clone()</code> khi chưa derive Clone</td><td><code>error[E0599]: no method named `clone` found for struct `Person`</code></td></tr>
+ </table></div>
+
+ <h3>Copy và Clone khác nhau chỗ nào?</h3>
+ <div class="scroll"><table>
+  <tr><th></th><th>Copy</th><th>Clone</th></tr>
+  <tr><td>Xảy ra khi</td><td><b>Ngầm</b>, mỗi lần gán hoặc truyền tham số</td><td><b>Tường minh</b>: gọi <code>.clone()</code></td></tr>
+  <tr><td>Làm gì</td><td>Chép từng bit (memcpy)</td><td>Chạy code tùy ý; với <code>String</code> là cấp phát heap mới (deep copy)</td></tr>
+  <tr><td>Tự viết lại được?</td><td>Không, luôn là bitwise</td><td>Được</td></tr>
+  <tr><td>Áp dụng cho</td><td>Chỉ kiểu mà <b>mọi field</b> đều Copy</td><td>Hầu hết kiểu</td></tr>
+ </table></div>
+ <p>Với hộp chỉ chứa <code>i32</code>, <code>clone()</code> và Copy cho cùng kết quả. Với <code>Person</code>, <code>.clone()</code> tạo <code>String</code> mới ở <b>địa chỉ heap khác</b>:</p>
+<pre class="term"><code>[6] p1.name ở 0x11b50ffca60, user.name ở 0x11b50fff300 → 2 vùng heap khác nhau
+[6] moved = Alice (p1 đã bị move)</code></pre>
+ <p class="cap">Địa chỉ heap đổi mỗi lần chạy. Clippy sẽ nhắc <code>clone_on_copy</code> nếu bạn gọi <code>.clone()</code> trên kiểu Copy ("không cần"); code mẫu tắt cảnh báo đó để minh họa.</p>
+
+ <h3>Partial move: rút một linh kiện ra khỏi hộp</h3>
+ <p>Lấy riêng field <code>name</code> ra thì sao? <code>String</code> không Copy, nên nó bị <b>move</b> ra khỏi hộp. Hộp giờ "thủng một ngăn":</p>
+<pre><code>let n = p1.name;            // String bị MOVE ra khỏi p1
+println!("{}", p1.age);     // ✅ field Copy còn dùng được
+println!("{:?}", p1);</code></pre>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of partially moved value: `p1`
+note: partial move occurs because `p1.name` has type `String`, which does not implement the `Copy` trait</code></pre>
+</section>
+
+<section class="body">
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 230" role="img" aria-label="Partial move: p1.name bị chuyển sang n, ngăn name của p1 bị gạch, age và address vẫn dùng được">
+   <g font-family="Be Vietnam Pro,sans-serif">
+    <text x="20" y="22" font-size="13" font-weight="800" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--mute)">STACK</text>
+    <text x="440" y="22" font-size="13" font-weight="800" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--mute)">HEAP</text>
+   </g>
+   <g font-family="JetBrains Mono,monospace">
+    <text x="20" y="52" font-size="14" style="fill:var(--ink)">p1: Person  (partially moved)</text>
+    <rect x="20" y="62" width="120" height="56" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/>
+    <path d="M28 70 132 110" stroke="var(--mute)" stroke-width="2" opacity=".6"/>
+    <text x="32" y="84" font-size="13" style="fill:var(--mute)">name</text>
+    <text x="32" y="108" font-size="12" style="fill:var(--mute)">(đã move)</text>
+    <rect x="146" y="62" width="90" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="158" y="84" font-size="13" style="fill:var(--ink)">age</text>
+    <text x="158" y="108" font-size="16" font-weight="700" style="fill:var(--ok)">25 ✓</text>
+    <rect x="242" y="62" width="130" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+    <text x="254" y="84" font-size="13" style="fill:var(--ink)">address</text>
+    <text x="254" y="108" font-size="14" font-weight="700" style="fill:var(--ok)">ptr ✓</text>
+    <text x="20" y="168" font-size="14" style="fill:var(--ink)">n: String</text>
+    <rect x="20" y="178" width="160" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+    <text x="32" y="204" font-size="14" font-weight="700" style="fill:var(--acc)">ptr · len · cap</text>
+    <rect x="440" y="62" width="180" height="44" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/>
+    <text x="530" y="90" text-anchor="middle" font-size="15" style="fill:var(--ink)">"123 Main St"</text>
+    <rect x="440" y="168" width="180" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+    <text x="530" y="196" text-anchor="middle" font-size="15" style="fill:var(--ink)">"Alice"</text>
+   </g>
+   <path d="M372 90 C410 90 410 84 432 84" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M428 77 440 84 428 91Z" fill="var(--blue)"/>
+   <path d="M180 198 C300 198 330 190 432 190" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M428 183 440 190 428 197Z" fill="var(--acc)"/>
+   <text x="300" y="150" text-anchor="middle" font-size="13" style="fill:var(--mute);font-family:Be Vietnam Pro,sans-serif">let n = p1.name;  →  chỉ phần đầu 24 byte đổi chủ</text>
+  </svg></div>
+  <figcaption><b>Hình 12-3.</b> Partial move. Ngăn <code>name</code> đã trống, nên không dùng được <i>cả hộp</i> <code>p1</code>; nhưng ngăn <code>age</code> và <code>address</code> vẫn lấy được từng cái.</figcaption>
+ </figure>
+ <p>Muốn giữ <code>p1</code> nguyên vẹn thì đưa cho người ta bản sao: <code>let name_1 = p1.name.clone();</code>.</p>
+<pre class="term"><code>[3] n = Alice, p3.age vẫn dùng được = 25
+[3] name_1 = Alice, p1 vẫn nguyên: Alice</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Trong C, gán struct luôn là memcpy</div>
+  <p><code>b = a;</code> trong C chép hết từng byte. Nếu struct có con trỏ tới buffer <code>malloc</code>, giờ có <b>hai</b> struct cùng trỏ một vùng. Cả hai cùng <code>free</code> là double free. Rust chặn từ gốc: gán mặc định là move, và chỉ những kiểu "chép bit là an toàn" mới được derive Copy.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Khi nào derive Copy cho struct?</div>
+  <ul class="plain">
+   <li>Struct cấu hình nhỏ chỉ gồm số (<code>UartConfig</code>, <code>PinConfig</code>): <code>#[derive(Clone, Copy)]</code> để truyền theo giá trị như C.</li>
+   <li>Struct <b>lớn</b> (buffer 1 KB): <b>đừng</b> derive Copy. Mỗi lần gán sẽ âm thầm chép 1 KB lên stack, task FreeRTOS 2 KB stack là toang. Truyền <code>&amp;</code> / <code>&amp;mut</code> thay vào.</li>
+  </ul>
+ </div>
+
+ <h2 id="ch12-4"><small>12.4 <i>· bài 63</i></small>Hộp đóng sẵn: Default và struct update syntax</h2>
+ <p>Struct mười field mà lần nào cũng gõ đủ mười thì mỏi tay. Trait <b>Default</b> cho mỗi field một <b>giá trị mặc định của kiểu</b>, giống mua hộp linh kiện đã xếp sẵn:</p>
+ <div class="lcap">Listing 12-5 <span>trích từ projects/s12_63_struct_default/src/main.rs</span></div>
+<pre><code>#[derive(Debug, Default)]
+struct Person {
+    name: String,    // ""
+    age: u8,         // 0
+    is_active: bool, // false
+    height: f32,     // 0.0
+    initial: char,   // '\0'
+}
+
+let user = Person::default();
+let p1 = Person {
+    name: String::from("Rahul"),
+    age: 35,
+    ..Default::default() // KHÔNG có dấu phẩy sau dòng này
+};</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s12_63_struct_default
+[1] Person { name: "", age: 0, is_active: false, height: 0.0, initial: '\0' }
+[1] Person { name: "Rahul", age: 35, is_active: false, height: 0.0, initial: '\0' }</code></pre>
+ <ul class="notes">
+  <li>Số nguyên/số thực: <code>0</code>/<code>0.0</code>; <code>bool</code>: <code>false</code>; <code>char</code>: <code>'\0'</code>; <code>String</code>: <code>""</code>.</li>
+  <li><code>Default::default()</code> tự lấy kiểu từ ngữ cảnh, ở đây là <code>Person</code>. Viết <code>let _: Person = Default::default();</code> cũng được.</li>
+  <li>Thêm dấu phẩy sau <code>..Default::default()</code> → <code>error: cannot use a comma after the base struct</code>.</li>
+  <li><b>Mọi field</b> phải có Default. Một field kiểu <code>Engine</code> không có Default → <code>error[E0277]: the trait bound `Engine: Default` is not satisfied</code>.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Giống {.age = 35}, nhưng có chủ đích</div>
+  <p>Trong C, <code>struct Person p = { .age = 35 };</code> thì các field không ghi tự bằng 0. Rust làm điều tương tự nhưng bạn phải <b>nói ra</b> bằng <code>..Default::default()</code>, và "mặc định" có thể khác 0 (xem ngay dưới).</p>
+ </div>
+
+ <h3>Struct update syntax: lấy phần còn lại từ một hộp khác</h3>
+ <p><code>..other</code> nghĩa là "những field tôi chưa ghi thì lấy từ <code>other</code>". Nghe vô hại. Nhưng nhớ hình ảnh hộp linh kiện: linh kiện rẻ (Copy) thì được <i>nhân bản</i>, còn linh kiện độc bản (<code>String</code>) thì bị <i>chuyển hẳn</i> sang hộp mới. Bấm từng bước:</p>
+</section>
+
+<div class="sim" id="ch12-sim3"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+ const blk=(y,lab,o)=>txt(32,y+16,lab,{fs:14,w:600})
+   +cell(32,y+24,100,52,'pid',o.pid,{hl:o.hp,c:'var(--blue)',vc:'var(--ink)'})
+   +cell(138,y+24,100,52,'group',o.grp,{hl:o.hp,c:'var(--blue)',vc:'var(--ink)'})
+   +cell(244,y+24,140,52,'name: String',o.nd?'':'ptr →',{hl:o.hn,dead:o.nd,deadText:'(đã move)'});
+ const heap=(y,s,hl,dead)=>rect(460,y,150,46,{stroke:dead?'var(--rule)':'var(--acc)',sw:hl?4:3,fill:hl?hlfill('var(--acc)'):'var(--bg)'})+txt(535,y+29,s,{a:'middle',fs:16,w:600});
+ const P1=()=>blk(50,'process1',{pid:'1',grp:'1'})+heap(78,'"p1"')+arrow(384,100,460,101);
+ SIM.mount('ch12-sim3',{
+  title:'Mô phỏng 12-3 · ..base lấy gì, move gì?', sub:'thứ tự ô chỉ để dễ vẽ, không phải bố cục bộ nhớ',
+  W:640, H:330,
+  bg:()=>region(20,40,380,280,'STACK')+region(440,40,190,280,'HEAP'),
+  code:['let process1 = Process {','    name: String::from("p1"), pid: 1, group: 1,','};','let process2 = Process { name: String::from("p2"),','                         ..process1 };','let process3 = Process { pid: 30, group: 3,','                         ..process2 };','println!("{}", process2.pid);   // ✅ 1','println!("{:?}", process2);     // ⛔ E0382'],
+  steps:[
+   {l:[1,2,3],t:'Hộp đầu tiên',x:'process1 có pid 1, group 1 (u32, Copy) và name trỏ tới chuỗi "p1" trên heap.',
+    d:()=>blk(50,'process1',{pid:'1',grp:'1',hn:1})+heap(78,'"p1"',1)+arrow(384,100,460,101)},
+   {l:[4,5],t:'..process1: chỉ lấy pid, group',x:'name đã ghi rõ (chuỗi "p2" mới), nên từ process1 chỉ lấy pid và group. Hai field này là u32 nên được COPY. process1 vẫn nguyên vẹn.',
+    out:'[2] process1 = Process { name: "p1", pid: 1, group: 1 }\n[2] process2 = Process { name: "p2", pid: 1, group: 1 }',
+    d:()=>P1()+blk(140,'process2',{pid:'1',grp:'1',hp:1,hn:1})+heap(168,'"p2"',1)+arrow(384,190,460,191)},
+   {l:[6,7],t:'..process2: name bị MOVE',x:'Lần này pid, group ghi rõ, nên field còn thiếu là name. Lấy name từ process2 nghĩa là MOVE String: process3 giờ trỏ vào đúng chuỗi "p2" cũ, không chép ký tự nào. Ngăn name của process2 trống.',
+    out:'[2] process3 = Process { name: "p2", pid: 30, group: 3 }',
+    d:()=>P1()+blk(140,'process2',{pid:'1',grp:'1',nd:1})+heap(168,'"p2"',1)+blk(230,'process3',{pid:'30',grp:'3',hn:1})+arrow(384,280,460,191)},
+   {l:8,t:'Ngăn Copy vẫn dùng được',x:'process2 bị partially moved, nhưng từng field Copy vẫn đọc được, y như mục 12.3.',
+    out:'[2] process2.pid vẫn dùng được = 1 (field Copy)',
+    d:()=>P1()+blk(140,'process2',{pid:'1',grp:'1',nd:1,hp:1})+heap(168,'"p2"')+blk(230,'process3',{pid:'30',grp:'3'})+arrow(384,280,460,191)},
+   {l:9,t:'Dùng cả hộp: lỗi',x:'In cả process2 cần mượn mọi field, mà name đã đi rồi. Compiler: error[E0382]: borrow of partially moved value: `process2`.',
+    d:()=>P1()+blk(140,'process2',{pid:'1',grp:'1',nd:1})+txt(210,136,'✕ E0382',{fs:16,w:600,c:'var(--red)'})+heap(168,'"p2"')+blk(230,'process3',{pid:'30',grp:'3'})+arrow(384,280,460,191)}
+  ]});
+}</script>
+
+<section class="body">
+ <div class="lcap">Listing 12-6 <span>trích từ projects/s12_63_struct_default/src/main.rs</span></div>
+<pre><code>#[derive(Debug)]
+struct Process { name: String, pid: u32, group: u32 }
+
+let process1 = Process { name: String::from("p1"), pid: 1, group: 1 };
+let process2 = Process { name: String::from("p2"), ..process1 };
+let process3 = Process { pid: 30, group: 3, ..process2 };
+println!("[2] process2.pid vẫn dùng được = {} (field Copy)", process2.pid);
+// println!("{:?}", process2);
+//     ⛔ error[E0382]: borrow of partially moved value: `process2`</code></pre>
+<pre class="term"><code>[2] process1 = Process { name: "p1", pid: 1, group: 1 }
+[2] process2 = Process { name: "p2", pid: 1, group: 1 }
+[2] process3 = Process { name: "p2", pid: 30, group: 3 }
+[2] process2.pid vẫn dùng được = 1 (field Copy)</code></pre>
+ <ul class="notes">
+  <li>Chỉ những field <b>chưa ghi</b> mới lấy từ base. Base phải <b>cùng kiểu</b>. <code>..base</code> đứng <b>cuối</b>, không có dấu phẩy sau.</li>
+  <li>Muốn giữ base nguyên vẹn: <code>..base.clone()</code> (cần derive Clone), hoặc ghi rõ các field không-Copy.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">..other trông như "copy phần còn lại", nhưng không phải</div>
+  <p>Nó là <b>gán từng field</b>, nên tuân luật move y như <code>let x = other.field;</code>. Field Copy thì chép, field không-Copy thì move. Code compile được nhưng base đột nhiên không in được nữa: hãy nghĩ ngay tới dòng <code>..</code>.</p>
+ </div>
+
+ <h3>Tự viết Default: mặc định có ý nghĩa</h3>
+ <p><code>derive(Default)</code> cho <code>baud = 0</code>, vô nghĩa với UART. Bạn có thể tự cài (cú pháp <code>impl</code> sẽ học kỹ ở mục 12.6):</p>
+ <div class="lcap">Listing 12-7 <span>trích từ projects/s12_63_struct_default/src/main.rs</span></div>
+<pre><code>#[derive(Debug, Clone, Copy, PartialEq)]
+enum Parity { None, Even }
+
+#[derive(Debug)]
+struct UartConfig { baud: u32, data_bits: u8, parity: Parity, stop_bits: u8 }
+
+impl Default for UartConfig {
+    fn default() -> Self {
+        // giá trị mặc định do MÌNH chọn, không phải 0
+        UartConfig { baud: 115_200, data_bits: 8, parity: Parity::None, stop_bits: 1 }
+    }
+}
+
+let console = UartConfig::default();
+let gps = UartConfig { baud: 9_600, ..Default::default() };
+let modbus = UartConfig { parity: Parity::Even, ..UartConfig::default() };</code></pre>
+<pre class="term"><code>[3] console = UartConfig { baud: 115200, data_bits: 8, parity: None, stop_bits: 1 }
+[3] gps     = UartConfig { baud: 9600, data_bits: 8, parity: None, stop_bits: 1 }
+[3] modbus  = UartConfig { baud: 115200, data_bits: 8, parity: Even, stop_bits: 1 }</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Đây chính là mẫu config của HAL Rust</div>
+  <p>Trong HAL C bạn hay viết <code>UART_InitTypeDef cfg = {0}; cfg.BaudRate = 9600;</code>, mặc định toàn số 0, có khi 0 là giá trị cấm. Mẫu Rust cho mặc định <b>an toàn và rõ ràng</b> (115200 8N1), rồi chỉ đổi đúng thứ cần đổi. Các HAL như <code>esp-hal</code>, <code>stm32-hal</code> dùng đúng dạng <code>Config { baudrate: 9600, ..Default::default() }</code>.</p>
+ </div>
+
+ <h2 id="ch12-5"><small>12.5 <i>· bài 64</i></small>Hộp không nhãn và hộp rỗng: tuple struct, unit struct</h2>
+ <p><b>Tuple struct</b> là tuple có tên: ngăn không dán nhãn, chỉ đánh số.</p>
+ <div class="lcap">Listing 12-8 <span>trích từ projects/s12_64_tuple_unit_struct/src/main.rs</span></div>
+<pre><code>#[derive(Debug)]
+struct Point(i32, i32, i32);
+#[derive(Debug)]
+struct Size(i32, i32, i32); // CÙNG kiểu field với Point nhưng là kiểu KHÁC
+
+fn print_point(p: Point) {
+    println!("[2] print_point: ({}, {}, {})", p.0, p.1, p.2);
+}
+fn print_tuple(t: (i32, i32, i32)) {
+    println!("[2] print_tuple: {t:?}");
+}
+
+let origin = Point(0, 0, 0);
+println!("[1] origin = {origin:?}, origin.0 = {}", origin.0);
+let Point(x, y, z) = Point(1, 2, 3); // destructuring
+println!("[1] destructure: x={x}, y={y}, z={z}");
+
+let size = Size(10, 20, 30);
+print_point(Point(1, 2, 3));
+// print_point(size);
+//     ⛔ error[E0308]: mismatched types — expected `Point`, found `Size`
+print_tuple((size.0, size.1, size.2)); // tuple thường: tuple nào cùng dạng cũng nhận
+print_tuple((7, 8, 9));</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s12_64_tuple_unit_struct
+[1] origin = Point(0, 0, 0), origin.0 = 0
+[1] destructure: x=1, y=2, z=3
+[2] print_point: (1, 2, 3)
+[2] print_tuple: (10, 20, 30)
+[2] print_tuple: (7, 8, 9)</code></pre>
+ <p>Điểm đáng giá là <b>type safety</b>: <code>Point</code> và <code>Size</code> cùng hình dạng <code>(i32, i32, i32)</code> nhưng là hai kiểu khác nhau, truyền nhầm là lỗi compile. Dùng tuple struct khi bạn cần một kiểu riêng có tên, mà đặt tên từng field thì thừa (tọa độ, màu RGB…).</p>
+
+ <h3>Newtype: chống nhầm đơn vị (bổ sung)</h3>
+ <p>Bọc đúng một giá trị trong tuple struct gọi là mẫu <b>newtype</b>. Đây là vũ khí yêu thích của dân firmware:</p>
+<pre><code>#[derive(Debug, Clone, Copy)]
+struct Millivolts(u32);
+#[derive(Debug, Clone, Copy)]
+struct Milliamps(u32);
+
+fn set_dac_output(v: Millivolts) {
+    println!("[3] DAC ← {} mV", v.0);
+}
+
+let vref = Millivolts(3300);
+let load = Milliamps(120);
+set_dac_output(vref);
+// set_dac_output(load);
+//     ⛔ error[E0308]: mismatched types — expected `Millivolts`, found `Milliamps`</code></pre>
+<pre class="term"><code>[3] DAC ← 3300 mV
+[3] load = 120 mA · size_of Millivolts = 4 = size_of u32 = 4 → zero-cost</code></pre>
+</section>
+
+<section class="body">
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 220" role="img" aria-label="C typedef: mv_t và ma_t đều là uint32_t nên truyền nhầm vẫn lọt. Rust newtype: Millivolts và Milliamps là hai kiểu, truyền nhầm bị chặn">
+   <g font-family="Be Vietnam Pro,sans-serif">
+    <text x="20" y="24" font-size="15" font-weight="800" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--blue)">C · typedef = bí danh</text>
+    <text x="340" y="24" font-size="15" font-weight="800" style="font-family:Be Vietnam Pro,sans-serif;fill:var(--acc)">Rust · newtype = kiểu mới</text>
+   </g>
+   <g font-family="JetBrains Mono,monospace" font-size="14">
+    <rect x="20" y="44" width="120" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="80" y="69" text-anchor="middle" style="fill:var(--ink)">mv_t</text>
+    <rect x="20" y="104" width="120" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="80" y="129" text-anchor="middle" style="fill:var(--ink)">ma_t</text>
+    <rect x="170" y="74" width="130" height="40" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="235" y="99" text-anchor="middle" style="fill:var(--ink)">uint32_t</text>
+    <path d="M140 64 C155 64 155 90 166 90" fill="none" stroke="var(--blue)" stroke-width="2"/>
+    <path d="M140 124 C155 124 155 98 166 98" fill="none" stroke="var(--blue)" stroke-width="2"/>
+    <text x="20" y="180" style="fill:var(--ink)">set_dac(current);</text>
+    <text x="20" y="204" font-size="14" font-weight="700" style="fill:var(--ok)">compile OK → bug lúc chạy</text>
+    <rect x="340" y="44" width="150" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="415" y="69" text-anchor="middle" style="fill:var(--ink)">Millivolts</text>
+    <rect x="340" y="104" width="150" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="415" y="129" text-anchor="middle" style="fill:var(--ink)">Milliamps</text>
+    <rect x="510" y="44" width="110" height="40" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="565" y="69" text-anchor="middle" style="fill:var(--ink)">u32</text>
+    <rect x="510" y="104" width="110" height="40" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="565" y="129" text-anchor="middle" style="fill:var(--ink)">u32</text>
+    <text x="340" y="180" style="fill:var(--ink)">set_dac_output(load);</text>
+    <text x="340" y="204" font-size="14" font-weight="700" style="fill:var(--red)">✕ E0308 lúc compile</text>
+   </g>
+  </svg></div>
+  <figcaption><b>Hình 12-4.</b> <code>typedef</code> trong C chỉ là bí danh, hai "kiểu" chảy về cùng <code>uint32_t</code>. Newtype của Rust là hai hộp riêng, mỗi hộp bọc một <code>u32</code>, và vẫn chỉ nặng 4 byte.</figcaption>
+ </figure>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">typedef không tạo kiểu mới</div>
+<pre><code>typedef uint32_t mv_t;
+typedef uint32_t ma_t;
+void set_dac(mv_t v);
+ma_t current = 120;
+set_dac(current);     // C compile bình thường → bug nhầm đơn vị</code></pre>
+  <p>Bug nhầm đơn vị nổi tiếng nhất: tàu Mars Climate Orbiter (1999) mất tích vì một module dùng pound-force·s, module khác dùng newton·s. Newtype biến loại bug đó thành lỗi compile, mà không tốn byte nào lúc chạy.</p>
+ </div>
+
+ <h3>Unit struct: hộp không có ngăn nào</h3>
+<pre><code>#[derive(Debug)]
+struct Marker;
+
+let m = Marker;
+println!("[4] {m:?}, size_of::&lt;Marker&gt;() = {}", size_of::&lt;Marker&gt;());</code></pre>
+<pre class="term"><code>[4] Marker, size_of::&lt;Marker&gt;() = 0</code></pre>
+ <p>Không ngăn nào, nặng 0 byte. Dùng để làm gì? Làm <b>marker</b> (dấu hiệu trạng thái chỉ mang ý nghĩa kiểu), để cài trait cho một "thứ" không cần dữ liệu, hoặc làm placeholder.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Typestate: Pin&lt;Input&gt; và Pin&lt;Output&gt;</div>
+  <p>embedded-hal dùng unit struct làm <b>typestate</b>: <code>Pin&lt;Input&gt;</code> và <code>Pin&lt;Output&gt;</code> là hai kiểu khác nhau, nên gọi <code>set_high()</code> trên chân Input là <b>lỗi compile</b>. <code>Input</code>, <code>Output</code> chính là unit struct, không tốn một byte RAM nào. Bạn sẽ gặp lại chiêu này rất nhiều.</p>
+ </div>
+
+ <h3>Đưa hộp cho hàm sửa: &amp;mut</h3>
+<pre><code>#[derive(Debug)]
+struct Person { name: String, age: u8 }
+
+fn update_person_age(person: &amp;mut Person, age: u8) {
+    person.age = age; // dấu chấm tự deref
+    // (*person).age = age;   ← cũng đúng, nhưng không cần
+}
+
+let mut p = Person { name: String::from("Kiran"), age: 36 };
+update_person_age(&amp;mut p, 40);
+println!("[5] {} → age = {}", p.name, p.age);</code></pre>
+<pre class="term"><code>[5] Kiran → age = 40</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Tạm biệt mũi tên -&gt;</div>
+  <p>C: <code>void update(struct Person *p, uint8_t age) { p-&gt;age = age; }</code>. Rust dùng <b>cùng dấu chấm</b> cho cả giá trị lẫn tham chiếu; compiler tự deref.</p>
+ </div>
+
+ <h2 id="ch12-6"><small>12.6 <i>· bài 65</i></small>Thợ làm việc với hộp: method và ba loại self</h2>
+ <p>Rust không có <code>class</code>. Dữ liệu nằm trong <code>struct</code>, còn hành vi nằm trong khối <b><code>impl</code></b> (implementation) gắn vào struct đó. Hàm trong <code>impl</code> có hai loại:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Method</th><th>Associated function</th></tr>
+  <tr><td>Tham số đầu</td><td><code>self</code> / <code>&amp;self</code> / <code>&amp;mut self</code></td><td>không có <code>self</code></td></tr>
+  <tr><td>Gọi</td><td><code>instance.method()</code></td><td><code>Type::function()</code></td></tr>
+  <tr><td>Ví dụ</td><td><code>p.distance_from_origin()</code></td><td><code>String::new()</code>, <code>Point::new()</code> (mục 12.7)</td></tr>
+ </table></div>
+
+ <p>Bài giảng đi ba bước từ hàm tự do thành method. <b>Bước 1</b>, hàm tự do quen thuộc:</p>
+<pre><code>fn distance_from_origin(point: &amp;Point) -&gt; f32 {
+    (point.x.powi(2) + point.y.powi(2)).sqrt()      // (3, 4) → 5
+}</code></pre>
+ <p><b>Bước 2</b>, bê nguyên vào <code>impl Point</code> mà giữ tham số <code>point: &amp;Point</code>, rồi gọi <code>p.distance_from_origin()</code>:</p>
+<pre class="err"><code><span class="e">error[E0599]</span>: no method named `distance_from_origin` found for struct `Point` in the current scope
+  = note: found the following associated functions; to be used as methods, functions must have a `self` parameter
+help: use associated function syntax instead</code></pre>
+ <p>Không có <code>self</code> thì nó là associated function, phải gọi <code>Point::distance_from_origin(&amp;p)</code>. <b>Bước 3</b>, đổi tham số thành <code>self: &amp;Point</code>, viết gọn là <code>&amp;self</code>:</p>
+<pre><code>&amp;self  ≡  self: &amp;Self  ≡  self: &amp;Point          (Self = kiểu của impl)</code></pre>
+
+ <p>Giờ tới phần quan trọng nhất. Mỗi method phải khai rõ nó làm gì với cái hộp, giống ba người thợ:</p>
+ <div class="scroll"><table>
+  <tr><th>Chữ ký</th><th>Người thợ</th><th>Gọi được khi</th><th>C tương đương</th></tr>
+  <tr><td><code>fn f(&amp;self)</code></td><td>Người <b>xem</b>: mượn để đọc</td><td>instance bất kỳ</td><td><code>f(const Point *p)</code></td></tr>
+  <tr><td><code>fn f(&amp;mut self)</code></td><td>Người <b>sửa</b>: mượn độc quyền để sửa</td><td>instance là <code>let mut</code></td><td><code>f(Point *p)</code></td></tr>
+  <tr><td><code>fn f(self)</code></td><td>Người <b>mang hộp đi</b>: lấy quyền sở hữu</td><td>sau đó instance hết dùng được (trừ khi Copy)</td><td><code>f(Point p)</code> + "đừng dùng p nữa"</td></tr>
+ </table></div>
+ <div class="lcap">Listing 12-9 <span>trích từ projects/s12_65_struct_methods/src/main.rs</span></div>
+<pre><code>impl Point {
+    // (1) &amp;self — mượn để ĐỌC
+    fn distance_from_origin(&amp;self) -&gt; f32 {
+        (self.x.powi(2) + self.y.powi(2)).sqrt()
+    }
+    // (2) &amp;mut self — mượn để SỬA
+    fn translate(&amp;mut self, dx: f32, dy: f32) {
+        self.x += dx;
+        self.y += dy;
+    }
+    // (3) self — LẤY quyền sở hữu (tiêu thụ instance)
+    fn into_tuple(self) -&gt; (f32, f32) {
+        (self.x, self.y)
+    }
+}</code></pre>
+ <p>Bấm từng bước để xem mỗi lần gọi, khung hàm của method cầm cái gì trong tay.</p>
+</section>
+
+<div class="sim" id="ch12-sim2"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+ const P=(v,o)=>cell(40,80,220,64,'p: Point',v,o||{});
+ SIM.mount('ch12-sim2',{
+  title:'Mô phỏng 12-2 · Ba người thợ: &self, &mut self, self', sub:'output lấy từ lần chạy thật',
+  W:620, H:300,
+  bg:()=>region(20,50,260,236,'STACK · main')+region(330,50,270,236,'KHUNG HÀM CỦA METHOD'),
+  code:['let mut p = Point { x: 3.0, y: 4.0 };','p.distance_from_origin();   // &self','p.translate(1.0, 1.0);      // &mut self','let t = p.into_tuple();     // self','println!("{:?}", p);        // ⛔ E0382'],
+  steps:[
+   {l:1,t:'Tạo hộp',x:'p nằm trên stack của main: hai f32, 8 byte. Chưa có thợ nào đụng vào.',
+    d:()=>P('x 3.0 · y 4.0',{hl:1})+txt(465,170,'(trống)',{a:'middle',fs:13,c:'var(--mute)'})},
+   {l:2,t:'&self: người xem',x:'Compiler tự thêm & cho bạn: p.distance_from_origin() chính là Point::distance_from_origin(&p). self chỉ là một con trỏ chỉ-đọc tới p. Xong việc, p vẫn y nguyên.',
+    out:'[2] p.distance_from_origin() = 5',
+    d:()=>P('x 3.0 · y 4.0',{hl:1,c:'var(--blue)'})+cell(350,80,230,64,'self: &Point','→ p (chỉ đọc)',{hl:1,c:'var(--blue)'})+arrow(350,112,262,112,'var(--blue)')+txt(465,180,'trả về 5',{a:'middle',fs:14,w:600})},
+   {l:3,t:'&mut self: người sửa',x:'Lần này compiler thêm &mut: Point::translate(&mut p, 1.0, 1.0). self là con trỏ độc quyền, sửa thẳng vào p. Vì vậy p phải là let mut, nếu không: error[E0596]: cannot borrow `p` as mutable.',
+    out:'[3] sau translate(1, 1): Point { x: 4.0, y: 5.0 }',
+    d:()=>P('x 4.0 · y 5.0',{hl:1})+cell(350,80,230,64,'self: &mut Point','→ p (độc quyền)',{hl:1})+arrow(350,112,262,112)+txt(465,180,'x += 1 · y += 1',{a:'middle',fs:14,w:600})},
+   {l:4,t:'self: người mang hộp đi',x:'into_tuple(self) nhận cả p theo giá trị: p MOVE vào khung hàm. Hàm trả về tuple (4.0, 5.0) cho t, còn self bị drop khi hàm kết thúc.',
+    out:'[4] into_tuple() = (4.0, 5.0)',
+    d:()=>P('x 4.0 · y 5.0',{dead:1,deadText:'(đã move vào method)'})+cell(350,80,230,64,'self: Point','x 4.0 · y 5.0',{hl:1})+line(262,112,346,112,'var(--acc)')+cell(40,190,220,60,'t: (f32, f32)','(4.0, 5.0)',{hl:1,c:'var(--ok)'})},
+   {l:5,t:'Dùng p sau khi bị mang đi',x:'p đã move. Compiler: error[E0382]: borrow of moved value: `p`, kèm note: `Point::into_tuple` takes ownership of the receiver `self`, which moves `p`.',
+    d:()=>P('',{dead:1,deadText:'(đã move vào method)'})+txt(150,172,'✕ E0382',{a:'middle',fs:16,w:600,c:'var(--red)'})+cell(40,190,220,60,'t: (f32, f32)','(4.0, 5.0)',{c:'var(--ok)'})+txt(465,170,'(khung hàm đã xong,',{a:'middle',fs:13,c:'var(--mute)'})+txt(465,190,'self đã bị drop)',{a:'middle',fs:13,c:'var(--mute)'})}
+  ]});
+}</script>
+
+<section class="body">
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s12_65_struct_methods
+[1] distance_from_origin(&amp;p) = 5
+[2] p.distance_from_origin() = 5
+[2] Point::distance_from_origin(&amp;p) = 5
+[3] sau translate(1, 1): Point { x: 4.0, y: 5.0 }
+[4] into_tuple() = (4.0, 5.0)
+[4] PointCopy: (1.5, 2.5), pc vẫn dùng được: PointCopy { x: 1.5, y: 2.5 }
+[5] LED on? true
+[5] sau toggle: false
+[5] release() trả lại chân 13</code></pre>
+ <ul class="notes">
+  <li>Nếu struct <code>#[derive(Clone, Copy)]</code> thì <code>self</code> chỉ là <b>bản sao</b>, hộp gốc vẫn dùng được (dòng <code>PointCopy</code> ở trên).</li>
+  <li>Quy ước đặt tên: method tiêu thụ <code>self</code> để biến thành kiểu khác thường bắt đầu bằng <b><code>into_</code></b> (<code>into_tuple</code>, <code>into_bytes</code>…).</li>
+  <li>Method chỉ là cú pháp ngọt (<b>auto-reference</b>): <code>p.translate(1.0, 1.0)</code> ≡ <code>Point::translate(&amp;mut p, 1.0, 1.0)</code>.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Method = hàm có tham số đầu là con trỏ struct</div>
+  <p><b>C:</b> bạn viết <code>point_translate(&amp;p, 1, 1)</code> cả đời rồi; đó chính là "method". Rust cho viết <code>p.translate(1, 1)</code> và tự điền <code>&amp;mut p</code>.</p>
+  <p><b>C++:</b> <code>this</code> là con trỏ <b>ngầm</b>, method <code>const</code> ≈ <code>&amp;self</code>. Rust bắt ghi <code>self</code> <b>rõ ràng</b>, và có thêm loại <code>self</code> (tiêu thụ) mà C++ không có.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Driver = struct + method</div>
+<pre><code>struct Led { pin: u8, on: bool }
+
+impl Led {
+    fn on(&amp;mut self) { self.on = true; }        // thật: ghi thanh ghi GPIO BSRR
+    fn toggle(&amp;mut self) { self.on = !self.on; }
+    fn is_on(&amp;self) -&gt; bool { self.on }
+    fn release(self) -&gt; u8 { self.pin }         // trả lại chân, driver bị tiêu thụ
+}</code></pre>
+  <ul class="plain">
+   <li><code>&amp;self</code> cho hàm <b>đọc trạng thái</b>, <code>&amp;mut self</code> cho hàm <b>thay đổi phần cứng</b>.</li>
+   <li>Mẫu <code>release(self)</code> / <code>free(self)</code> của embedded-hal: trả lại chân hoặc ngoại vi và <b>tiêu thụ</b> driver. Dùng driver sau khi đã giải phóng? Bị chặn lúc compile, không phải lúc 2 giờ sáng.</li>
+   <li><code>powi</code>, <code>sqrt</code> của <code>f32</code> cần <code>std</code>. Trên <code>#![no_std]</code> dùng crate <code>libm</code>.</li>
+  </ul>
+ </div>
+
+ <h2 id="ch12-7"><small>12.7 <i>· bài 66</i></small>Xưởng đóng hộp: associated function và constructor</h2>
+ <p>Associated function không có <code>self</code>, gọi bằng <code>::</code> trên <b>kiểu</b>. <code>String::new()</code>, <code>String::from("..")</code> mà bạn dùng từ đầu khóa chính là loại này.</p>
+ <p>Rust <b>không có constructor dựng sẵn</b> trong ngôn ngữ như C++. "Constructor" chỉ là một associated function trả về instance. Đặt tên <code>new</code> là <b>quy ước</b>, không bắt buộc.</p>
+ <div class="lcap">Listing 12-10 <span>trích từ projects/s12_66_constructor/src/main.rs</span></div>
+<pre><code>impl Point {
+    /// Associated function: KHÔNG có self → gọi bằng Point::from_tuple(..)
+    fn from_tuple(t: &amp;(f32, f32)) -&gt; Point {
+        Point { x: t.0, y: t.1 }
+    }
+}
+
+#[derive(Debug, Default)]
+struct Rectangle { width: u32, height: u32 }
+
+impl Rectangle {
+    fn new(width: u32, height: u32) -&gt; Self {
+        Self { width, height } // field init shorthand
+    }
+    fn new_with_default() -&gt; Self {
+        Self::default() // cần #[derive(Default)]
+    }
+    // fn new() -&gt; Self { ... }
+    //     ⛔ error[E0592]: duplicate definitions with name `new`
+    fn try_new(width: u32, height: u32) -&gt; Option&lt;Self&gt; {
+        if width == 0 || height == 0 { None } else { Some(Self { width, height }) }
+    }
+    fn area(&amp;self) -&gt; f32 {
+        self.width as f32 * self.height as f32 // ép TỪNG cạnh trước → không tràn u32
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s12_66_constructor
+[1] Point::from_tuple(&amp;(3.0, 4.0)) = Point { x: 3.0, y: 4.0 }
+[1] String::from("hi").len() = 2
+[2] trực tiếp = Rectangle { width: 10, height: 20 }
+[2] new(10, 20) = Rectangle { width: 10, height: 20 }, area = 200
+[2] new_with_default() = Rectangle { width: 0, height: 0 }
+[3] try_new(4, 5) = Some(Rectangle { width: 4, height: 5 })
+[3] try_new(0, 5) = None
+[4] area() = 4900000000 · (w*h) dạng u32: checked_mul = None (tràn!)
+[5] static DEBUG_UART = Uart { instance: 1, baud: 115200 }
+[5] gps = UART2 @ 9600 baud</code></pre>
+ <ul class="notes">
+  <li><b>Không có overloading.</b> Hai hàm <code>new</code> khác tham số → <code>error[E0592]</code>. Muốn nhiều constructor thì đặt tên khác: <code>new</code>, <code>new_with_default</code>, <code>square</code>…</li>
+  <li><b><code>try_new</code></b> (bổ sung, xem trước <code>Option</code>): constructor là nơi đảm bảo <b>mọi instance đều hợp lệ</b>. Cạnh bằng 0 thì từ chối luôn.</li>
+ </ul>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>self</code> (chữ thường)</th><th><code>Self</code> (chữ hoa)</th></tr>
+  <tr><td>Là gì</td><td><b>Instance</b> đang gọi method</td><td><b>Kiểu</b> của <code>impl</code> (bí danh)</td></tr>
+  <tr><td>Dùng ở</td><td>tham số method, <code>self.field</code></td><td>kiểu trả về, <code>Self { .. }</code>, <code>Self::default()</code></td></tr>
+  <tr><td>Ví dụ</td><td><code>fn area(&amp;self)</code></td><td><code>fn new(..) -&gt; Self</code></td></tr>
+ </table></div>
+ <p>Lợi ích của <code>Self</code>: đổi tên struct thì khỏi sửa từng hàm.</p>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính bài giảng</div>
+ <div class="box fix"><div class="t">Nhân xong mới ép kiểu thì có thể tràn</div>
+  <p>Viết <code>self.width * self.height</code> cho hàm trả <code>f32</code> sẽ bị <code>error[E0308]: mismatched types — expected `f32`, found `u32`</code>. Giảng viên sửa bằng <code>(self.width * self.height) as f32</code>. Cách đó vẫn <b>nhân trong u32 trước</b>: <code>70_000 * 70_000</code> tràn <code>u32</code> (dòng <code>checked_mul = None</code> ở trên), bản debug sẽ panic. Code mẫu ép <b>từng cạnh trước</b>: <code>self.width as f32 * self.height as f32</code>, ra đúng <code>4900000000</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">init() có thể quên gọi, new() thì không</div>
+  <div class="scroll"><table>
+   <tr><th>C</th><th>Rust</th></tr>
+   <tr><td><code>rect_init(&amp;r, 10, 20);</code>: khởi tạo vào biến có sẵn, có thể quên gọi</td><td><code>let r = Rectangle::new(10, 20);</code>: biến <b>sinh ra</b> đã hợp lệ</td></tr>
+   <tr><td><code>Rect *rect_create(...)</code>: thường <code>malloc</code></td><td><code>Rectangle::new(...)</code>: nằm trên stack, không cần heap</td></tr>
+   <tr><td><code>HAL_UART_Init(&amp;huart1);</code></td><td><code>let uart = Uart::new(peripheral, config);</code>: trả về driver sở hữu ngoại vi</td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">const fn new cho biến static</div>
+<pre><code>impl Uart {
+    /// const fn: gọi được lúc compile → dùng cho biến static
+    const fn new(instance: u8, baud: u32) -&gt; Self {
+        Self { instance, baud }
+    }
+}
+static DEBUG_UART: Uart = Uart::new(1, 115_200); // khởi tạo lúc compile</code></pre>
+  <p>Giá trị được tính sẵn lúc compile, nằm luôn trong flash hoặc <code>.data</code>, không tốn chu kỳ nào lúc boot.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">new() không tham số thì đi kèm Default</div>
+  <p>Clippy có lint <code>new_without_default</code> (đã chạy thử): <code>pub fn new() -&gt; Self</code> không tham số mà struct không có <code>Default</code> sẽ bị nhắc "you should consider adding a `Default` implementation".</p>
+ </div>
+
+ <h2 id="ch12-8"><small>12.8 <i>· bài 67</i></small>Soi hộp bằng pattern</h2>
+ <p><code>match</code> không chỉ so số. Nó có thể nhìn vào từng ngăn của hộp:</p>
+ <div class="lcap">Listing 12-11 <span>trích từ projects/s12_67_struct_patterns/src/main.rs</span></div>
+<pre><code>fn describe_point(p: Point) -&gt; String {
+    match p {
+        // tên trong { } là TÊN FIELD; x1 là biến mới nhận giá trị của x
+        Point { x: x1, .. } if x1 == 20 =&gt; format!("x = 20 (x1 = {x1})"),
+        // giá trị cụ thể trong pattern
+        Point { x: 0, y: 0 } =&gt; "gốc tọa độ".to_string(),
+        // bổ sung: vừa so giá trị vừa gắn tên
+        Point { x: 0, y: y_val @ 1..=100 } =&gt; format!("trên trục y, y = {y_val}"),
+        // shorthand: y = y: y
+        Point { y, .. } if y &lt; 0 =&gt; format!("dưới trục x (y = {y})"),
+        // catch-all
+        Point { .. } =&gt; "điểm khác".to_string(),
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s12_67_struct_patterns
+[1] Point { x: 20, y: 30 } → x = 20 (x1 = 20)
+[1] Point { x: 0, y: 0 } → gốc tọa độ
+[1] Point { x: 0, y: 7 } → trên trục y, y = 7
+[1] Point { x: 5, y: -3 } → dưới trục x (y = -3)
+[1] Point { x: 5, y: 5 } → điểm khác</code></pre>
+ <ul class="notes">
+  <li>Bên <b>trái</b> dấu <code>:</code> luôn là <b>tên field</b>. Bên phải là pattern: giá trị cụ thể hoặc tên biến mới.</li>
+  <li><code>..</code> = "bỏ qua các field còn lại". <code>_</code> chỉ thay <b>một</b> pattern, ví dụ <code>name: _</code>.</li>
+  <li>Guard <code>if ...</code> thêm điều kiện, ví dụ kiểm tra hình vuông: <code>Rectangle { width, height } if width == height =&gt; "square"</code> → output <code>[2] 4x4 → square, 4x2 → rectangle</code>.</li>
+ </ul>
+ <p>Năm lỗi cú pháp hay gặp (đã chạy thử):</p>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>Lỗi</th></tr>
+  <tr><td><code>Point { x1, .. }</code></td><td><code>error[E0026]: struct `Point` does not have a field named `x1`</code></td></tr>
+  <tr><td>Thiếu arm catch-all</td><td><code>error[E0004]: non-exhaustive patterns: `Point { x: i32::MIN..=19_i32, .. }` and `Point { x: 21_i32..=i32::MAX, .. }` not covered</code></td></tr>
+  <tr><td><code>Point { x @ 20, .. }</code></td><td><code>error: unexpected `@` in struct pattern</code> · <code>help: consider replacing `new_name @ field_name` with `field_name: new_name`</code></td></tr>
+  <tr><td><code>Point { x: 20, .., }</code></td><td><code>error: expected `}`, found `,`</code>: <code>..</code> ở cuối, không phẩy</td></tr>
+  <tr><td><code>Point { x: 20, _ }</code></td><td><code>error: expected field pattern, found `_`</code> · <code>help: to omit remaining fields, use `..`</code></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính bài giảng</div>
+ <div class="box fix"><div class="t">Gắn tên kèm so giá trị: field: tên @ pattern</div>
+  <p>Trong video, giảng viên thử <code>Point { x @ 20, .. }</code> và gặp lỗi ở dòng thứ ba bảng trên, rồi chuyển sang dùng guard. Thật ra có cách viết đúng: <b><code>field: tên @ pattern</code></b>, như arm <code>Point { x: 0, y: y_val @ 1..=100 }</code> trong Listing 12-11.</p>
+ </div>
+
+ <h3>Field String và literal "Ram"</h3>
+<pre><code>fn find(p: &amp;Person) -&gt; String {
+    match p {
+        Person { age: 30, .. } =&gt; "30 tuổi".to_string(),
+        // name: &amp;String; String so được với &amp;str
+        Person { name, age: 35 } if name == "Ram" =&gt; "Ram, 35 tuổi".to_string(),
+        Person { name: _, age } =&gt; format!("ai đó {age} tuổi"),
+    }
+}</code></pre>
+<pre class="err"><code>Person { name: "Ram", age: 35 } =&gt; ...
+<span class="e">error[E0308]</span>: mismatched types — expected `String`, found `&amp;str`
+help: consider converting the `String` to a `&amp;str` using `.as_str()`</code></pre>
+ <p>Pattern chỉ so literal với field <b>cùng kiểu literal</b>. <code>"Ram"</code> là <code>&amp;str</code>, field là <code>String</code>, nên phải dùng guard <code>if name == "Ram"</code>. Nếu field là <code>&amp;str</code> (struct cần lifetime <code>'a</code>, học sau) thì literal dùng thẳng được: <code>PersonRef { name: "Ram", age: 35 } =&gt; ...</code>.</p>
+<pre class="term"><code>[3] Ram 30 → 30 tuổi
+[3] Ram 35 → Ram, 35 tuổi
+[3] Shyam 35 → ai đó 35 tuổi
+[3] PersonRef: đúng Ram 35 (Ram)</code></pre>
+
+ <h3>Hộp lồng hộp, if let và let</h3>
+<pre><code>struct Rect { top_left: Point, bottom_right: Point }
+
+match r {
+    Rect { top_left: Point { x: 0, .. }, .. } =&gt; "góc trên-trái nằm trên trục y",
+    _ =&gt; "góc trên-trái ở chỗ khác",
+}
+
+if let Point { x: 0, y } = p { println!("[5] if let: x = 0, y = {y}"); } // chỉ quan tâm 1 pattern
+let Point { x, y } = p;                                                   // tách hộp thành biến</code></pre>
+<pre class="term"><code>[4] góc trên-trái nằm trên trục y (bottom_right = Point { x: 8, y: 0 })
+[5] if let: x = 0, y = 42
+[5] let Point { x, y } = p → x = 0, y = 42</code></pre>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính bài giảng</div>
+ <div class="box fix"><div class="t">Trục y, không phải trục z</div>
+  <p>Bài giảng nói điểm có <code>x == 0</code> nằm "trên trục z". Trong mặt phẳng 2D không có trục z: <code>x == 0</code> nghĩa là điểm nằm trên <b>trục y</b>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Giải mã thanh ghi trạng thái</div>
+<pre><code>struct Status { ready: bool, error: bool, fifo_level: u8 }
+
+fn check_status(s: &amp;Status) -&gt; String {
+    match s {
+        Status { error: true, .. } =&gt; "LỖI phần cứng".to_string(),   // ưu tiên lỗi trước
+        Status { ready: true, fifo_level: n @ 1.., .. } =&gt; format!("sẵn sàng, FIFO có {n} byte"),
+        Status { ready: true, .. } =&gt; "sẵn sàng, FIFO rỗng".to_string(),
+        Status { ready: false, .. } =&gt; "đang bận".to_string(),
+    }
+}</code></pre>
+<pre class="term"><code>[6] ready=true error=false fifo=3 → sẵn sàng, FIFO có 3 byte
+[6] ready=true error=false fifo=0 → sẵn sàng, FIFO rỗng
+[6] ready=false error=true fifo=0 → LỖI phần cứng</code></pre>
+  <p>Trong C bạn sẽ viết chuỗi <code>if (s.error) ... else if (s.ready &amp;&amp; s.fifo_level &gt; 0) ...</code>, rất dễ sót nhánh. <code>match</code> buộc phủ đủ mọi trường hợp (<b>exhaustive</b>); sót là E0004.</p>
+ </div>
+
+ <h2 id="ch12-9"><small>12.9 <i>· bài 68</i></small>Nhìn mà không lấy: ref và @</h2>
+ <p>Có một cái bẫy ẩn trong pattern: <b>gắn tên cho field cũng là gán</b>, nên field không-Copy bị move ra khỏi hộp.</p>
+<pre><code>match p {
+    Person { name, age: 35 } =&gt; println!("{name}"),   // name: String bị MOVE ra khỏi p
+    _ =&gt; {}
+}
+println!("{:?}", p);</code></pre>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of partially moved value: `p`
+help: borrow this binding in the pattern to avoid moving the value</code></pre>
+ <p>Thuốc chữa là <b><code>ref</code></b>: "đừng lấy linh kiện ra, chỉ chỉ tay vào nó thôi". <code>ref name</code> gắn một <code>&amp;String</code> thay vì move. <code>ref mut</code> thì cho phép sửa ngay trong pattern.</p>
+ <div class="lcap">Listing 12-12 <span>trích từ projects/s12_68_struct_ref_at/src/main.rs</span></div>
+<pre><code>match p {
+    Person { ref name, age: 35 } =&gt; println!("[2] ref name = {name} (name: &amp;String)"),
+    _ =&gt; println!("[2] không khớp"),
+}
+println!("[2] p vẫn dùng được: {p:?}");
+
+match p {
+    Person { name: ref n, age: p_age @ 35 } =&gt; println!("[3] {n} khớp tuổi, p_age = {p_age}"),
+    _ =&gt; {}
+}
+match p.age {
+    a @ 0..=17 =&gt; println!("[3] {a}: trẻ em"),
+    a @ 18..=60 =&gt; println!("[3] {a}: người lớn (@ với range)"),
+    a =&gt; println!("[3] {a}: cao tuổi"),
+}
+
+match p {
+    Person { ref mut name, age: 35 } =&gt; name.push_str(" Kumar"),
+    _ =&gt; {}
+}
+println!("[4] sau ref mut: {p:?}");
+
+// cách hiện đại: match trên &amp;p / &amp;mut p (match ergonomics)
+match &amp;p {
+    Person { name, age: 35 } =&gt; println!("[5] match &amp;p: name = {name} (tự là &amp;String)"),
+    _ =&gt; {}
+}
+match &amp;mut p {
+    Person { age, .. } =&gt; *age += 1, // age: &amp;mut u8
+}
+println!("[5] match &amp;mut p: age = {}", p.age);</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s12_68_struct_ref_at
+[2] ref name = Ram (name: &amp;String)
+[2] p vẫn dùng được: Person { name: "Ram", age: 35 }
+[3] Ram khớp tuổi, p_age = 35
+[3] 35: người lớn (@ với range)
+[4] sau ref mut: Person { name: "Ram Kumar", age: 35 }
+[5] match &amp;p: name = Ram Kumar (tự là &amp;String)
+[5] match &amp;mut p: age = 36
+[6] QUÁ NGƯỠNG: Reading { sensor_id: 2, value: 812 } (v = 812)
+[6] whole @ (không gắn field String): Person { name: "Sita", age: 35 }</code></pre>
+ <ul class="notes">
+  <li><b><code>@</code></b> gắn tên cho giá trị <i>vừa khớp</i>: một giá trị (<code>p_age @ 35</code>), một range (<code>a @ 18..=60</code>), hay cả struct.</li>
+  <li><b>Match ergonomics</b> (từ Rust 2018, bổ sung): match trên <b>tham chiếu</b> <code>&amp;p</code> / <code>&amp;mut p</code> thì mọi binding tự thành tham chiếu, khỏi viết <code>ref</code>. Code hiện đại dùng cách này. <code>ref</code> vẫn gặp trong code cũ, và cần khi buộc phải match trên giá trị.</li>
+  <li><code>&amp;</code> trong pattern và <code>ref</code> <b>ngược nhau</b>: <code>&amp;x</code> <i>khớp</i> một tham chiếu và lấy giá trị ra; <code>ref x</code> <i>tạo</i> tham chiếu tới giá trị đang match.</li>
+ </ul>
+
+ <h3>Gắn tên cho cả hộp: whole @ Pattern</h3>
+<pre><code>#[derive(Debug, Clone, Copy)]
+struct Reading { sensor_id: u8, value: u16 }
+
+match r {
+    // Reading là Copy → vừa gắn whole vừa gắn value được
+    whole @ Reading { value: v @ 800.., .. } =&gt; println!("[6] QUÁ NGƯỠNG: {whole:?} (v = {v})"),
+    Reading { sensor_id, .. } =&gt; println!("[6] sensor {sensor_id} bình thường"),
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Trường hợp</th><th>Kết quả (đã chạy thử)</th></tr>
+  <tr><td>Struct Copy, gắn cả <code>whole</code> lẫn field</td><td>✅</td></tr>
+  <tr><td><code>whole @ Person { age: 35, .. }</code> (không gắn field String)</td><td>✅</td></tr>
+  <tr><td><code>whole @ Person { ref name, age: 35 }</code></td><td><code>error: borrow of moved value</code>: <code>whole</code> lấy cả <code>p</code> trong khi <code>name</code> lại mượn <code>p</code></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Soi gói tin mà không động vào buffer</div>
+  <ul class="plain">
+   <li><code>match &amp;frame { Frame { cmd: 0x10, ref payload, .. } =&gt; handle(payload), .. }</code>: buffer payload không bị copy, không bị move.</li>
+   <li>Phân loại theo ngưỡng: <code>Reading { value: v @ 800.., .. } =&gt; alarm(v)</code>, gắn luôn giá trị để log hoặc gửi đi.</li>
+  </ul>
+ </div>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Clippy sẽ góp ý code bài giảng</div>
+  <p>Bài giảng cố ý dùng <code>match</code> một arm để dạy pattern. Clippy sẽ gợi ý <code>single_match</code> (dùng <code>if let</code>) và <code>match_single_binding</code> (dùng <code>let</code>). File mẫu có <code>#![allow(...)]</code> kèm lời giải thích. Code thật của bạn thì nên nghe Clippy.</p>
+ </div>
+
+ <h2 id="ch12-10"><small>12.10</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 12-1: Cấu hình chân GPIO</div>
+  <p style="margin:6px 0 0">Định nghĩa <code>GpioConfig { pin: u8, output: bool, pull_up: bool }</code>, tạo cấu hình chân 5 là output, không pull-up, rồi in ra bằng <code>{:?}</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>#[derive(Debug)]
+struct GpioConfig { pin: u8, output: bool, pull_up: bool }
+
+let g = GpioConfig { pin: 5, output: true, pull_up: false };
+println!("{g:?}");</code></pre>
+<pre class="term"><code>GpioConfig { pin: 5, output: true, pull_up: false }</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 12-2: Chỉ đổi baud</div>
+  <p style="margin:6px 0 0">Với <code>#[derive(Debug, Default)] struct Config { baud: u32, retries: u8, verbose: bool }</code>, tạo config <code>baud = 9600</code>, phần còn lại mặc định.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let c = Config { baud: 9600, ..Default::default() };
+println!("{c:?}");</code></pre>
+<pre class="term"><code>Config { baud: 9600, retries: 0, verbose: false }</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 12-3: Newtype nhiệt độ</div>
+  <p style="margin:6px 0 0">Tạo newtype <code>Celsius(f32)</code>, <code>Fahrenheit(f32)</code> và hàm <code>fn to_f(c: Celsius) -&gt; Fahrenheit</code>. Đổi 100 °C.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>struct Celsius(f32);
+struct Fahrenheit(f32);
+fn to_f(c: Celsius) -&gt; Fahrenheit { Fahrenheit(c.0 * 9.0 / 5.0 + 32.0) }
+
+println!("100 °C = {} °F", to_f(Celsius(100.0)).0);</code></pre>
+<pre class="term"><code>100 °C = 212 °F</code></pre>
+  <p style="margin:6px 0 0">Gọi nhầm <code>to_f(Fahrenheit(..))</code> sẽ là lỗi E0308 lúc compile.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 12-4: Counter và PWM</div>
+  <p style="margin:6px 0 0">Viết <code>Counter { n: u32 }</code> với <code>increment(&amp;mut self)</code>, <code>get(&amp;self) -&gt; u32</code>, <code>reset(&amp;mut self)</code>. Thêm <code>Pwm { duty: u8 }</code> với <code>set_duty(&amp;mut self, pct: u8)</code> kẹp tối đa 100.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>struct Counter { n: u32 }
+impl Counter {
+    fn increment(&amp;mut self) { self.n += 1; }
+    fn get(&amp;self) -&gt; u32 { self.n }
+    fn reset(&amp;mut self) { self.n = 0; }
+}
+struct Pwm { duty: u8 }
+impl Pwm { fn set_duty(&amp;mut self, pct: u8) { self.duty = pct.min(100); } }
+
+let mut cnt = Counter { n: 0 };
+cnt.increment(); cnt.increment();
+println!("get() = {}", cnt.get());
+cnt.reset();
+println!("sau reset: {}", cnt.get());
+let mut pwm = Pwm { duty: 0 };
+pwm.set_duty(150);
+println!("set_duty(150) → duty = {}", pwm.duty);</code></pre>
+<pre class="term"><code>get() = 2
+sau reset: 0
+set_duty(150) → duty = 100</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 12-5: Góc phần tư</div>
+  <p style="margin:6px 0 0">Viết <code>fn quadrant(p: P) -&gt; &amp;'static str</code> trả <code>"I"</code>, <code>"II"</code>, <code>"III"</code>, <code>"IV"</code>, hoặc <code>"trên trục"</code> nếu <code>x == 0</code> hay <code>y == 0</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>#[derive(Clone, Copy)]
+struct P { x: i32, y: i32 }
+
+fn quadrant(p: P) -&gt; &amp;'static str {
+    match p {
+        P { x: 0, .. } | P { y: 0, .. } =&gt; "trên trục",
+        P { x, y } if x &gt; 0 &amp;&amp; y &gt; 0 =&gt; "I",
+        P { x, y } if x &lt; 0 &amp;&amp; y &gt; 0 =&gt; "II",
+        P { x, y } if x &lt; 0 &amp;&amp; y &lt; 0 =&gt; "III",
+        _ =&gt; "IV",
+    }
+}
+
+for p in [P{x:1,y:2}, P{x:-1,y:2}, P{x:-1,y:-2}, P{x:1,y:-2}, P{x:0,y:5}] {
+    println!("({}, {}) → {}", p.x, p.y, quadrant(p));
+}</code></pre>
+<pre class="term"><code>(1, 2) → I
+(-1, 2) → II
+(-1, -2) → III
+(1, -2) → IV
+(0, 5) → trên trục</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 12-6: Soi gói tin mà vẫn giữ gói tin</div>
+  <p style="margin:6px 0 0"><code>#[derive(Debug)] struct Packet { kind: u8, payload: String }</code>. Nếu <code>kind</code> trong <code>1..=3</code> thì in <code>kind</code> và <code>payload</code>, và <b>sau đó vẫn in được cả packet</b>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let pk = Packet { kind: 2, payload: String::from("TEMP=25") };
+match pk {
+    Packet { kind: k @ 1..=3, ref payload } =&gt; println!("kind {k}, payload {payload}"),
+    _ =&gt; {}
+}
+println!("{pk:?}"); // ✅ nhờ ref payload</code></pre>
+<pre class="term"><code>kind 2, payload TEMP=25
+Packet { kind: 2, payload: "TEMP=25" }</code></pre>
+  <p style="margin:6px 0 0">Không dùng <code>ref</code>: <code>match &amp;pk { Packet { kind: k @ 1..=3, payload } =&gt; ..., _ =&gt; {} }</code>; khi đó <code>payload</code> tự là <code>&amp;String</code>, <code>k</code> là <code>&amp;u8</code>.</p>
+ </div>
+ <p class="cap">Output các bài Thử sức lấy từ một lần chạy thật bằng <code>rustc</code> (edition 2021).</p>
+
+ <h2 id="ch12-11"><small>12.11</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>struct P { x: i32 };</code> (có <code>;</code> sau <code>}</code>)? <span class="o">A. Hợp lệ · B. Lỗi <code>expected item, found `;`</code></span></li>
+  <li>Muốn sửa <b>một</b> field của instance, cần gì? <span class="o">A. <code>mut</code> trước field trong định nghĩa · B. <code>let mut</code> cho instance</span></li>
+  <li>Struct map thanh ghi ngoại vi cần attribute nào? <span class="o">A. <code>#[derive(Debug)]</code> · B. <code>#[repr(C)]</code></span></li>
+  <li><code>struct P { x: i32 }</code> (không derive gì), <code>let b = a;</code> thì <code>a</code> còn dùng được không? <span class="o">A. Có · B. Không, đã move</span></li>
+  <li><code>#[derive(Copy)]</code> mà thiếu <code>Clone</code>? <span class="o">A. OK · B. Lỗi E0277</span></li>
+  <li>Sau <code>let b = Process { pid: 9, group: 9, ..a };</code> (<code>name: String</code>), in <code>{:?}</code> của <code>a</code> được không? <span class="o">A. Được · B. Không, <code>a.name</code> đã move (E0382)</span></li>
+  <li><code>size_of::&lt;Marker&gt;()</code> với <code>struct Marker;</code>? <span class="o">A. 0 · B. 1 · C. 8</span></li>
+  <li><code>p.translate(1.0, 1.0)</code> với <code>translate(&amp;mut self, ..)</code> tương đương? <span class="o">A. <code>Point::translate(p, ..)</code> · B. <code>Point::translate(&amp;mut p, ..)</code></span></li>
+  <li>Hai hàm <code>new</code> khác tham số trong cùng <code>impl</code>? <span class="o">A. OK (overload) · B. Lỗi E0592</span></li>
+  <li>Viết đúng "x bằng 20, gắn vào biến v"? <span class="o">A. <code>Point { v @ 20, .. }</code> · B. <code>Point { x: v @ 20, .. }</code></span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Khác C, Rust không có <code>;</code> sau <code>}</code> của struct</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Mutability theo cả instance, không có <code>mut</code> từng field</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Giữ đúng thứ tự và padding như C</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Struct mặc định không Copy, kể cả khi mọi field là Copy</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Clone là supertrait của Copy</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td><code>..a</code> move field không-Copy; <code>a.pid</code> thì vẫn đọc được</td></tr>
+  <tr><td>7</td><td><b>A</b></td><td>Unit struct không có field, 0 byte</td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Auto-reference: compiler tự thêm <code>&amp;mut</code></td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Rust không có overloading, đặt tên khác</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Dạng <code>field: tên @ pattern</code></td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Ba loại struct: named <code>struct P { x: i32 }</code>, tuple <code>struct P(i32);</code>, unit <code>struct M;</code> (0 byte). Kiểu field bắt buộc, không <code>;</code> sau <code>}</code>.</li>
+   <li>Khởi tạo đủ mọi field, bằng tên; shorthand <code>P { x, y }</code>. Mutability theo cả instance (<code>let mut</code>).</li>
+   <li>In bằng <code>#[derive(Debug)]</code> + <code>{:?}</code> / <code>{:#?}</code>.</li>
+   <li>Gán struct mặc định là <b>move</b>; <code>#[derive(Clone, Copy)]</code> khi mọi field Copy; Clone là <code>.clone()</code> tường minh.</li>
+   <li><code>..Default::default()</code> và <code>..other</code> tiện, nhưng <code>..other</code> <b>move</b> field không-Copy. <code>impl Default</code> cho mặc định có nghĩa (115200 8N1).</li>
+   <li>Newtype <code>struct Millivolts(u32);</code>: kiểu riêng, zero-cost, khác hẳn <code>typedef</code>.</li>
+   <li><code>impl</code>: <code>&amp;self</code> đọc, <code>&amp;mut self</code> sửa, <code>self</code> tiêu thụ; associated fn <code>T::f()</code>; constructor <code>new</code> → <code>Self</code>; <code>const fn</code> cho <code>static</code>.</li>
+   <li>Pattern: <code>T { field: pat, .. }</code>, guard, <code>field: v @ range</code>, <code>ref</code> / <code>ref mut</code>, hoặc match trên <code>&amp;x</code>.</li>
+   <li>Rust tự xếp field; <code>#[repr(C)]</code> cho FFI, thanh ghi, gói tin.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 12</span><span>Tiếp theo: Enum · Udemy bài 69</span></div>
+</div></div>
+</section>

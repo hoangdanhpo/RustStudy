@@ -1,0 +1,1079 @@
+<section class="chapter" id="ch07" data-title="Rẽ nhánh: if, match và phép toán bit">
+<div class="band"><div class="page">
+<div class="head"><span>Phần II · Mượn, sở hữu và điều khiển luồng</span><span>Udemy bài 32–38</span></div>
+<section class="opener">
+ <div>
+  <div class="num">Chương 7</div>
+  <h1>Ngã rẽ nào cũng phải có biển chỉ đường</h1>
+  <p class="orig">Decision making · if..else, match, if let, toán tử so sánh, logic và bitwise</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li><code>if</code> trong Rust: điều kiện phải là <code>bool</code>, và <code>if</code> trả về được giá trị</li>
+    <li>Một dấu <code>;</code> biến giá trị thành <code>()</code> như thế nào</li>
+    <li><code>match</code>: <code>switch</code> phiên bản "không bao giờ quên case"</li>
+    <li><code>if let</code>, <code>@</code> và <code>matches!</code>: viết gọn khi chỉ quan tâm một trường hợp</li>
+    <li>So sánh, logic, và thao tác bit trên thanh ghi: set, clear, toggle, trích field</li>
+    <li>Hai bài tập: xếp loại điểm và đổi màu RGBA8888 sang RGB565 cho LCD</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Kiện hàng x = 5 chạy trên băng chuyền, trượt qua máng 1 và 2, rơi vào máng _">
+   <text x="20" y="20" class="lab" font-size="13">BĂNG CHUYỀN PHÂN LOẠI (match x)</text>
+   <rect x="30" y="34" width="80" height="40" rx="4" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="70" y="59" font-size="15" text-anchor="middle" font-weight="700">x = 5</text>
+   <rect x="20" y="76" width="420" height="12" rx="6" fill="var(--rule)"/>
+   <circle cx="40" cy="82" r="4" fill="var(--mute)"/><circle cx="160" cy="82" r="4" fill="var(--mute)"/><circle cx="290" cy="82" r="4" fill="var(--mute)"/><circle cx="420" cy="82" r="4" fill="var(--mute)"/>
+   <path d="M55 100 L165 100 L150 190 L70 190Z" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <path d="M185 100 L295 100 L280 190 L200 190Z" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <path d="M315 100 L425 100 L410 190 L330 190Z" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="3"/>
+   <text x="110" y="132" font-size="15" text-anchor="middle" font-weight="700">1 =&gt;</text>
+   <text x="240" y="132" font-size="15" text-anchor="middle" font-weight="700">2 =&gt;</text>
+   <text x="370" y="132" font-size="15" text-anchor="middle" font-weight="700">_ =&gt;</text>
+   <text x="110" y="168" font-size="22" text-anchor="middle" font-weight="700" style="fill:var(--red)">✕</text>
+   <text x="240" y="168" font-size="22" text-anchor="middle" font-weight="700" style="fill:var(--red)">✕</text>
+   <text x="370" y="168" font-size="22" text-anchor="middle" font-weight="700" style="fill:var(--ok)">✓</text>
+   <rect x="70" y="200" width="80" height="44" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/>
+   <rect x="200" y="200" width="80" height="44" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/>
+   <rect x="330" y="200" width="80" height="44" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/>
+   <text x="110" y="227" font-size="13" text-anchor="middle" style="fill:var(--mute)">"one"</text>
+   <text x="240" y="227" font-size="13" text-anchor="middle" style="fill:var(--mute)">"two"</text>
+   <text x="370" y="227" font-size="13" text-anchor="middle" font-weight="700">"other"</text>
+   <path d="M112 54 C250 30 360 30 370 96" fill="none" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 5"/>
+   <path d="M363 88 370 100 377 88Z" fill="var(--acc)"/>
+   <text x="230" y="276" font-size="13" text-anchor="middle" style="fill:var(--mute)">máng khớp đầu tiên thắng · không rơi sang máng khác</text>
+   <text x="230" y="294" font-size="13" text-anchor="middle" style="fill:var(--mute)">kiện nào cũng phải có máng (exhaustive)</text>
+  </svg>
+  <figcaption><b>Hình 7-1.</b> <code>match</code> giống băng chuyền phân loại hàng: kiện <code>x = 5</code> trượt qua máng <code>1</code>, máng <code>2</code>, rồi rơi vào máng <code>_</code> ("mọi thứ khác").</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Firmware nào cũng toàn là quyết định. Nhiệt độ vượt ngưỡng thì bật quạt. Byte UART là <code>'1'</code> thì bật LED. Bit lỗi trong thanh ghi bật thì báo động. Trong C bạn có <code>if</code>, <code>switch</code> và một mớ <code>&amp;</code>, <code>|</code>, <code>~</code>. Rust có gần như đủ cả, chỉ khác là nó <b>khó tính hơn</b>, và chính sự khó tính đó chặn hộ bạn mấy con bug kinh điển của C.</p>
+ <p>Chương này dùng một hình ảnh: <b>băng chuyền phân loại hàng</b> trong kho. Mỗi giá trị là một kiện hàng. <code>if</code> là cái barie chỉ có hai lối: đúng hoặc sai. <code>match</code> là dãy máng phân loại: kiện hàng trượt qua từng máng từ trên xuống, rơi vào <b>máng khớp đầu tiên</b>, và quản lý kho (compiler) bắt bạn phải có máng cho <b>mọi</b> loại kiện. Không kiện nào được rơi xuống đất.</p>
+ <p>Rust có hai công cụ ra quyết định chính:</p>
+ <div class="scroll"><table>
+  <tr><th>Công cụ</th><th>Dùng để</th></tr>
+  <tr><td><code>if</code> (<code>if..else</code>, <code>if..else if..else</code>, <code>if let</code>)</td><td>Chạy code có điều kiện</td></tr>
+  <tr><td><code>match</code></td><td><b>Pattern matching</b> (so khớp mẫu): mạnh hơn nhiều so với một chuỗi <code>if</code></td></tr>
+ </table></div>
+
+ <h2 id="ch07-1"><small>7.1 <i>· bài 32</i></small>if..else: barie hai lối</h2>
+ <p>Cú pháp nhìn rất quen:</p>
+ <div class="lcap">Listing 7-1 <span>trích từ projects/s07_32_if_else/src/main.rs</span></div>
+<pre><code>let age = 10;
+if age &lt; 18 {
+    println!("[1] You cannot vote");
+} else {
+    println!("[1] You can vote");
+}</code></pre>
+ <p>Giống C tới 90%. Nhưng 10% còn lại là ba điểm khác mà dân C hay vấp:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>C</th><th>Rust</th></tr>
+  <tr><td>Điều kiện</td><td>Số nguyên, khác 0 là true</td><td><b>Bắt buộc <code>bool</code></b>. <code>if age</code> là lỗi E0308</td></tr>
+  <tr><td>Ngoặc tròn quanh điều kiện</td><td>Bắt buộc: <code>if (age &lt; 18)</code></td><td><b>Không dùng</b>. Có thì chỉ bị warning</td></tr>
+  <tr><td><code>{ }</code> khi chỉ có 1 lệnh</td><td>Bỏ được</td><td><b>Bắt buộc</b></td></tr>
+  <tr><td><code>else</code></td><td>Tùy chọn</td><td>Tùy chọn</td></tr>
+ </table></div>
+ <p>Ba thông báo bạn sẽ gặp nếu viết theo thói quen C (trích từ comment trong crate, đã chạy thật):</p>
+<pre class="err"><code>if age { ... }
+<span class="e">error[E0308]</span>: mismatched types — expected `bool`, found integer
+
+if (age &lt; 18) { ... }
+warning: unnecessary parentheses around `if` condition
+
+if age &lt; 18 println!("minor");
+<span class="e">error</span>: expected `{`, found `println`</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Ngoặc nhọn bắt buộc = hết "goto fail"</div>
+  <p>Năm 2014 Apple dính lỗi bảo mật "goto fail": ai đó chèn thêm một dòng vào <code>if</code> không có ngoặc nhọn, dòng thứ hai <b>luôn chạy</b>. MISRA C bắt buộc <code>{ }</code> chính vì lý do này. Rust biến quy tắc MISRA đó thành <b>cú pháp</b>: không có ngoặc thì không build.</p>
+ </div>
+
+ <h2 id="ch07-2"><small>7.2 <i>· bài 32</i></small>if trả về giá trị, và bí ẩn của dấu chấm phẩy</h2>
+ <p>Nhắc lại bài 20: <b>statement</b> (câu lệnh) <i>làm</i> một việc và kết thúc bằng <code>;</code>. <b>Expression</b> (biểu thức) <i>tính ra</i> một giá trị, không có <code>;</code> ở cuối. Điểm hay của Rust: <b><code>if</code> và <code>match</code> cũng là expression</b>. Tức là bạn gán thẳng kết quả của <code>if</code> vào biến được.</p>
+<pre><code>let message = if age &lt; 18 {
+    "You cannot vote" // không có ; → đây là giá trị của nhánh
+} else {
+    "You can vote"
+}; // ; ở đây vì kết thúc câu lệnh `let`
+println!("[2] message = {message}");</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 240" role="img" aria-label="Câu let gồm phần expression if ở giữa; khối có dấu chấm phẩy cuối có giá trị unit">
+  <rect x="20" y="40" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="75" y="65" font-size="15" text-anchor="middle">let msg =</text>
+  <rect x="140" y="40" width="360" height="40" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/>
+  <text x="320" y="65" font-size="15" text-anchor="middle" font-weight="600">if c { "A" } else { "B" }</text>
+  <rect x="510" y="40" width="40" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="530" y="66" font-size="18" text-anchor="middle" font-weight="700">;</text>
+  <text x="320" y="28" font-size="13" text-anchor="middle" style="fill:var(--acc)">expression: tính ra MỘT giá trị ("A" hoặc "B")</text>
+  <path d="M20 90 v10 h530 v-10" fill="none" stroke="var(--blue)" stroke-width="2"/>
+  <text x="285" y="120" font-size="13" text-anchor="middle" style="fill:var(--blue)">statement: cả câu let …; chỉ làm việc gán</text>
+  <rect x="20" y="160" width="150" height="40" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/>
+  <text x="95" y="185" font-size="15" text-anchor="middle">{ "A" }</text>
+  <path d="M170 180 H200" stroke="var(--ok)" stroke-width="3"/><path d="M200 173 212 180 200 187Z" fill="var(--ok)"/>
+  <text x="218" y="186" font-size="15" font-weight="600">"A" : &amp;str</text>
+  <rect x="360" y="160" width="150" height="40" fill="var(--bg)" stroke="var(--red)" stroke-width="3"/>
+  <text x="435" y="185" font-size="15" text-anchor="middle">{ "A"; }</text>
+  <path d="M510 180 H546" stroke="var(--red)" stroke-width="3"/><path d="M546 173 558 180 546 187Z" fill="var(--red)"/>
+  <text x="564" y="186" font-size="15" font-weight="600">()</text>
+  <text x="320" y="228" font-size="13" text-anchor="middle" style="fill:var(--mute)">một dấu ; ở dòng cuối đổi giá trị của cả khối thành () (unit)</text>
+ </svg></div><figcaption><b>Hình 7-2.</b> Trên: <code>if</code> là expression nằm bên trong một statement <code>let</code>. Dưới: giá trị của một khối là expression cuối cùng của nó; dòng cuối có <code>;</code> thì khối có giá trị <code>()</code>.</figcaption></figure>
+ <p>Bốn luật cần nhớ khi dùng <code>if</code> như một giá trị:</p>
+ <ol class="plain">
+  <li><b>Giá trị của nhánh = expression cuối cùng</b> trong khối, không có <code>;</code>.</li>
+  <li>Trước đó, nhánh chứa bao nhiêu câu lệnh cũng được:
+<pre><code>let fee = if age &lt; 18 {
+    println!("[2] this is if block");
+    10
+} else {
+    println!("[2] this is else block");
+    100
+};</code></pre></li>
+  <li><b>Hai nhánh phải cùng kiểu.</b> Kiện hàng ra khỏi barie phải vừa cùng một thùng:
+<pre class="err"><code>let fee = if age &lt; 18 { 10 } else { 4.5 };
+<span class="e">error[E0308]</span>: `if` and `else` have incompatible types
+   expected integer, found floating-point number</code></pre></li>
+  <li><b>Dùng làm giá trị thì phải có <code>else</code></b> (bổ sung). Nếu điều kiện sai thì <code>x</code> nhận gì? Compiler không cho để trống:
+<pre class="err"><code>let x = if age &lt; 18 { 5 };
+<span class="e">error[E0317]</span>: `if` may be missing an `else` clause
+   note: `if` expressions without `else` evaluate to `()`</code></pre></li>
+ </ol>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Rust không có toán tử 3 ngôi ?:</div>
+  <p>Không cần, vì <code>if</code> đã là expression. Mà còn hơn: mỗi nhánh chứa được nhiều câu lệnh, chứ không chỉ một biểu thức như <code>?:</code>.</p>
+<pre><code>// C:    const char *message = (age &lt; 18) ? "You cannot vote" : "You can vote";
+let message = if age &lt; 18 { "You cannot vote" } else { "You can vote" };
+
+// C:    int max_of(int a, int b) { return (a &gt; b) ? a : b; }
+fn max_of(a: i32, b: i32) -&gt; i32 {
+    if a &gt; b { a } else { b } // if là expression cuối của hàm → giá trị trả về
+}</code></pre>
+<pre class="term"><code>[32-1] max_of(3, 9) = 9, max_of(-1, -5) = -1</code></pre>
+ </div>
+
+ <h3>Lỡ tay thêm dấu ;</h3>
+ <p>Thêm <code>;</code> sau mỗi chuỗi, nhánh biến thành statement. Code vẫn compile (nếu in bằng <code>{:?}</code>), nhưng biến nhận về một giá trị lạ hoắc:</p>
+ <div class="lcap">Listing 7-2 <span>trích từ projects/s07_32_if_else/src/main.rs</span></div>
+<pre><code>let oops = if age &lt; 18 {
+    "You cannot vote"; // ; → statement → nhánh trả về ()
+} else {
+    "You can vote";
+};
+// println!("{}", oops);
+//     ⛔ error[E0277]: `()` doesn't implement `std::fmt::Display`
+println!("[3] oops = {oops:?}  ← unit type: \"không có giá trị\"");</code></pre>
+ <p>(Trong crate thật có thêm vài dòng <code>#[allow(...)]</code> để tắt cảnh báo của clippy, vì ta cố tình viết sai.)</p>
+ <p class="run">Chạy thử cả bài 32:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s07_32_if_else
+[1] You cannot vote
+[1] (chỉ có if, không có else)
+[2] message = You cannot vote
+[2] this is if block
+[2] fee = 10
+<span class="hl">[3] oops = ()  ← unit type: "không có giá trị"</span>
+[4] temp = 85°C → fan_on = true, duty = 100%</code></pre>
+ <p>Cái <code>()</code> đó là <b>unit type</b> (kiểu đơn vị):</p>
+ <ul class="notes">
+  <li>Kiểu nguyên thủy chỉ có <b>một giá trị duy nhất</b>, cũng viết là <code>()</code>.</li>
+  <li>Nghĩa là "không có giá trị gì đáng kể". Hàm không trả gì thật ra trả <code>()</code> (bài 20). Khối có dòng cuối kết thúc bằng <code>;</code> cũng có giá trị <code>()</code>.</li>
+  <li>Không có <code>Display</code> nên <code>{}</code> báo E0277; in bằng <code>{:?}</code> thì được.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>()</code> giống <code>void</code>, nhưng là giá trị thật</div>
+  <p><code>void</code> của C là "không có gì", bạn không gán <code>void</code> vào biến được. <code>()</code> của Rust thì gán được, in được bằng <code>{:?}</code>, so sánh được. Nhờ vậy mọi khối <code>{ }</code> trong Rust đều có một giá trị, quy tắc đồng nhất từ <code>if</code>, <code>match</code> tới thân hàm.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Đừng viết <code>if c { true } else { false }</code></div>
+  <p>Phép so sánh <b>đã là</b> <code>bool</code>. Clippy (lint <code>needless_bool</code>) sẽ nhắc: <i>"you can reduce it to: <code>temp_c &gt; 70</code>"</i>. Code trong crate viết gọn như sau, rồi mới dùng <code>if</code> để chọn duty PWM:</p>
+<pre><code>let temp_c = 85;
+let fan_on = temp_c &gt; 70; // phép so sánh ĐÃ là bool, không cần if
+let duty = if fan_on { 100 } else { 0 };</code></pre>
+ </div>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Một dấu ; quyết định tất cả</div>
+  <p>Khối kết thúc bằng expression (không <code>;</code>) thì có giá trị đó. Kết thúc bằng <code>;</code> thì giá trị là <code>()</code>. Hiểu điều này là hiểu cách Rust trả giá trị từ <code>if</code>, <code>match</code> và hàm.</p>
+ </div>
+
+ <h2 id="ch07-3"><small>7.3 <i>· bài 33</i></small>match: băng chuyền phân loại</h2>
+ <p><code>match</code> nhận một giá trị và so nó lần lượt <b>từ trên xuống</b> với từng <b>pattern</b> (mẫu). Mỗi dòng <code>pattern =&gt; expression</code> gọi là một <b>arm</b> (nhánh). Khớp arm nào thì chạy code của arm đó, rồi <b>thoát khỏi <code>match</code></b>.</p>
+<pre><code>match value {
+    pattern =&gt; expression, // ← một "arm"
+    pattern =&gt; expression,
+    _ =&gt; expression,       // catch-all: khớp MỌI giá trị (≈ default)
+}</code></pre>
+ <ul class="notes">
+  <li><code>_</code> là <b>catch-all pattern</b>: khớp mọi giá trị, đóng vai <code>default</code>.</li>
+  <li>Dấu <code>,</code> sau mỗi arm là bắt buộc, trừ khi arm là một khối <code>{ }</code>.</li>
+  <li>Không có <code>break</code>. Khớp một arm là xong, <b>không bao giờ</b> rơi xuống arm dưới.</li>
+ </ul>
+ <p>Ví dụ "bổ sung" trong crate là thứ bạn viết hằng ngày trên MCU: nhận một byte qua UART và quyết định làm gì. Bấm từng bước để xem kiện hàng trượt qua các máng.</p>
+</section>
+
+<div class="sim" id="ch07-sim1"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const A=[`b'1' => "LED ON"`,`b'0' => "LED OFF"`,`b'?' => "SEND STATUS"`,`0x00..=0x1F | 0x7F => "control…"`,`_ => "unknown command"`];
+const ST={i:['var(--ink)',''],n:['var(--red)','✕'],y:['var(--ok)','✓'],s:['var(--rule)',''],d:['var(--red)','đã xóa']};
+const arms=(p,cur)=>p.split('').map((ch,k)=>{const y=40+k*52,c=ST[ch][0],m=ST[ch][1];return rect(250,y,330,42,{stroke:c,sw:ch==='y'?3:2,fill:ch==='y'?hlfill('var(--ok)'):'var(--bg)',dash:ch==='s'||ch==='d'})+txt(264,y+27,A[k],{fs:13,op:(ch==='s'||ch==='d')?0.4:1})+(m?txt(568,y+28,m,{a:'end',fs:ch==='d'?12:18,w:700,c:c}):'')}).join('')+(cur!=null?arrow(196,148,250,61+cur*52):'');
+const pkg=(v,ch)=>cell(20,116,176,64,'rx_byte',v+'  '+ch,{hl:1});
+const act=v=>cell(20,220,210,60,'action',v,{c:'var(--ok)',vfs:13,hl:1});
+const O1='[5] rx = 0x31 → LED ON',O2='[5] rx = 0x30 → LED OFF',O3='[5] rx = 0x3F → SEND STATUS',O4='[5] rx = 0x7F → control char → ignore';
+SIM.mount('ch07-sim1',{
+ title:'Mô phỏng 7-1 · match chọn arm',sub:'thử từ trên xuống, khớp đầu tiên thắng',W:600,H:330,
+ code:['for rx_byte in [b\'1\', b\'0\', b\'?\', 0x7F] {','    let action = match rx_byte {',`        b'1' => "LED ON",`,`        b'0' => "LED OFF",`,`        b'?' => "SEND STATUS",`,`        0x00..=0x1F | 0x7F => "control char → ignore",`,`        _ => "unknown command",`,'    };','    println!("[5] rx = {rx_byte:#04X} → {action}");','}'],
+ bg:()=>txt(20,28,'KIỆN HÀNG',{cls:'lab',fs:13})+txt(250,28,'CÁC ARM · THỬ TỪ TRÊN XUỐNG',{cls:'lab',fs:13}),
+ steps:[
+  {l:1,t:'Vòng 1: rx_byte = 0x31',x:"Byte đầu tiên là b'1', tức mã ASCII 0x31. Nó được đem so với từng arm, bắt đầu từ arm trên cùng.",d:()=>pkg('0x31',"'1'")+arms('iiiii')},
+  {l:3,t:'Khớp ngay arm đầu',x:"0x31 khớp b'1' nên arm 1 thắng. Bốn arm bên dưới KHÔNG được xét: không fall-through, không cần break.",d:()=>pkg('0x31',"'1'")+arms('yssss',0)+act('"LED ON"')},
+  {l:9,t:'match trả về giá trị',x:'match là expression: giá trị của arm thắng được gán vào action, rồi in ra.',out:O1,d:()=>pkg('0x31',"'1'")+arms('yssss')+act('"LED ON"')},
+  {l:1,t:'Vòng 3: rx_byte = 0x3F',x:"Vòng 2 (0x30) chạy y hệt và khớp arm 2. Giờ tới b'?' = 0x3F.",out:O1+'\n'+O2,d:()=>pkg('0x3F',"'?'")+arms('iiiii')},
+  {l:3,t:"Arm 1: 0x3F có phải b'1'?",x:'Không. Chuyển sang máng tiếp theo.',out:O1+'\n'+O2,d:()=>pkg('0x3F',"'?'")+arms('niiii',0)},
+  {l:4,t:"Arm 2: 0x3F có phải b'0'?",x:'Cũng không. Đi tiếp.',out:O1+'\n'+O2,d:()=>pkg('0x3F',"'?'")+arms('nniii',1)},
+  {l:5,t:'Arm 3: khớp!',x:"0x3F đúng là b'?'. Arm 3 chạy, hai arm cuối bị bỏ qua.",out:O1+'\n'+O2,d:()=>pkg('0x3F',"'?'")+arms('nnyss',2)+act('"SEND STATUS"')},
+  {l:9,t:'In kết quả',x:'action = "SEND STATUS".',out:O1+'\n'+O2+'\n'+O3,d:()=>pkg('0x3F',"'?'")+arms('nnyss')+act('"SEND STATUS"')},
+  {l:1,t:'Vòng 4: rx_byte = 0x7F',x:'0x7F là ký tự DEL, một ký tự điều khiển. Không giống arm nào trong ba arm đầu.',out:O1+'\n'+O2+'\n'+O3,d:()=>pkg('0x7F','DEL')+arms('iiiii')},
+  {l:[3,4,5],t:'Ba arm đầu: trượt hết',x:"0x7F không phải '1', '0' hay '?'.",out:O1+'\n'+O2+'\n'+O3,d:()=>pkg('0x7F','DEL')+arms('nnnii',3)},
+  {l:6,t:'Arm 4: khoảng trượt, nhưng | 0x7F khớp',x:'Arm này gộp hai pattern bằng |. Khoảng 0x00..=0x1F không chứa 0x7F, nhưng pattern thứ hai 0x7F thì khớp.',out:O1+'\n'+O2+'\n'+O3,d:()=>pkg('0x7F','DEL')+arms('nnnys',3)+act('"control char → ignore"')},
+  {l:9,t:'Xong cả bốn byte',x:'Đây đúng là output thật của crate s07_33_match (mục [5]).',out:O1+'\n'+O2+'\n'+O3+'\n'+O4,d:()=>pkg('0x7F','DEL')+arms('nnnys')+act('"control char → ignore"')},
+  {l:7,t:'Nếu xóa arm _ thì sao?',x:"u8 có 256 giá trị. Không có arm _ thì byte như 0x41 ('A') không có máng nào nhận. Compiler báo lỗi E0004 (non-exhaustive patterns) ngay lúc build, không đợi tới lúc chạy.",out:O1+'\n'+O2+'\n'+O3+'\n'+O4,d:()=>pkg('0x41',"'A'")+arms('nnnnd',4)+txt(415,318,'không máng nào nhận 0x41 → E0004',{a:'middle',fs:13,w:600,c:'var(--red)'})}
+ ]});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">match không phải switch (giảng viên gọi đây là "phép so sánh rất kém")</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C <code>switch</code></th><th>Rust <code>match</code></th></tr>
+   <tr><td>Kiểu giá trị</td><td>Chỉ số nguyên (và enum, char)</td><td><b>Mọi kiểu</b>: số, tuple, mảng, chuỗi, enum, struct…</td></tr>
+   <tr><td>Fall-through</td><td>Có, nếu quên <code>break</code></td><td><b>Không bao giờ</b></td></tr>
+   <tr><td>Bỏ sót trường hợp</td><td>Compile bình thường (chỉ <code>-Wswitch</code> với enum, và im lặng khi có <code>default</code>)</td><td><b>Lỗi compile</b> E0004</td></tr>
+   <tr><td>Gộp nhiều giá trị</td><td>Xếp <code>case</code> liền nhau, dựa vào fall-through</td><td><code>1 | 2 | 3 =&gt;</code></td></tr>
+   <tr><td>Khoảng giá trị</td><td>Không có (GCC có extension <code>case 1 ... 5:</code>)</td><td><code>1..=5 =&gt;</code></td></tr>
+   <tr><td>Điều kiện phụ</td><td>Không có</td><td><b>Guard</b>: <code>x if x &lt; 0 =&gt;</code></td></tr>
+   <tr><td>Trả về giá trị</td><td>Không (statement)</td><td><b>Có</b> (expression)</td></tr>
+  </table></div>
+  <p>Đoạn C tương đương với mô phỏng trên, và cái bẫy quen thuộc của nó:</p>
+<pre><code>switch (rx_byte) {
+    case '1': led_on(); break;
+    case '0': led_off(); break;       /* quên break → rơi xuống case dưới! */
+    default: if (rx_byte &lt; 0x20 || rx_byte == 0x7F) { /* ignore */ } break;
+}</code></pre>
+ </div>
+
+ <h2 id="ch07-4"><small>7.4 <i>· bài 33</i></small>Máng nào cũng phải có: exhaustive, guard, |, matches!</h2>
+ <h3>Exhaustive: phủ hết mọi giá trị</h3>
+ <p>Quản lý kho không cho phép kiện hàng rơi xuống đất. Thử bỏ arm <code>_</code>:</p>
+<pre><code>let x: u8 = 5;
+match x {
+    1 =&gt; println!("one"),
+    2 =&gt; println!("two"),
+}</code></pre>
+<pre class="err"><code><span class="e">error[E0004]</span>: non-exhaustive patterns: `0_u8` and `3_u8..=u8::MAX` not covered</code></pre>
+ <p><code>u8</code> có 256 giá trị nên <code>match</code> phải phủ cả 256, và compiler chỉ ra <b>chính xác</b> khoảng bị thiếu: <code>0</code> và <code>3..=255</code>. Nếu <code>x</code> là <code>i32</code> thì thông báo thành <code>`i32::MIN..=0_i32` and `3_i32..=i32::MAX` not covered</code>. Sửa: thêm arm <code>_ =&gt;</code>.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Tính năng "vàng" cho state machine</div>
+  <p>Đây là state machine nhỏ trong crate. Thử thêm <code>Error</code> vào <code>enum State</code> mà quên xử lý trong <code>match</code>:</p>
+<pre><code>#[derive(Debug)]
+enum State { Idle, Measuring, Sending }
+
+let mut state = State::Idle;
+for _ in 0..4 {
+    state = match state {
+        State::Idle =&gt; State::Measuring,
+        State::Measuring =&gt; State::Sending,
+        State::Sending =&gt; State::Idle,
+    };
+    println!("[6] state → {state:?}");
+}</code></pre>
+<pre class="err"><code><span class="e">error[E0004]</span>: non-exhaustive patterns: `State::Error` not covered</code></pre>
+  <p>Trong C, <code>switch (state)</code> có <code>default:</code> thì <b>không một cảnh báo nào</b>, trạng thái mới âm thầm rơi vào <code>default</code>. Bug kiểu này có thể nằm im hàng tháng trong firmware. <b>Mẹo:</b> với enum, hạn chế dùng <code>_</code> để compiler tiếp tục canh hộ bạn.</p>
+ </div>
+
+ <h3>Arm dạng khối</h3>
+ <p>Cần nhiều câu lệnh trong một arm thì bọc trong <code>{ }</code>, không cần dấu <code>,</code> sau khối:</p>
+<pre><code>let x = 2;
+match x {
+    1 =&gt; {
+        println!("[2] one");
+        println!("[2] (arm 1, câu lệnh thứ 2)");
+    }
+    2 =&gt; {
+        println!("[2] two");
+        println!("[2] (arm 2, câu lệnh thứ 2)");
+    }
+    _ =&gt; {
+        println!("[2] Something else");
+    }
+}</code></pre>
+
+ <h3>Tuple + guard</h3>
+ <p>Đề trên slide: kiểm tra một <b>tuple</b> (bộ vài giá trị, như <code>struct</code> không tên, học kỹ ở chương 11) <code>point</code>. Phần tử thứ 2 âm thì làm "action 1", cả hai bằng 0 thì "action 2", còn lại "All fine".</p>
+ <div class="lcap">Listing 7-3 <span>trích từ projects/s07_33_match/src/main.rs</span></div>
+<pre><code>for point in [(3, -7), (0, 0), (3, 3)] {
+    match point {
+        (_, y) if y &lt; 0 =&gt; {
+            // `_` = không quan tâm phần tử đầu
+            println!("[3] {point:?}: The second item is negative ({y}) → take action 1");
+        }
+        (0, 0) =&gt; println!("[3] {point:?}: Both items are zero → take action 2"),
+        _ =&gt; println!("[3] {point:?}: All fine"),
+    }
+}</code></pre>
+<pre class="term"><code>[3] (3, -7): The second item is negative (-7) → take action 1
+[3] (0, 0): Both items are zero → take action 2
+[3] (3, 3): All fine</code></pre>
+ <ul class="notes">
+  <li><code>(_, y)</code> <b>tách</b> tuple: bỏ qua phần tử đầu, gán phần tử sau vào <code>y</code>. <code>y</code> chỉ sống trong arm đó.</li>
+  <li><code>if y &lt; 0</code> là <b>match guard</b> (điều kiện gác cửa): pattern khớp <b>và</b> guard đúng thì arm mới chạy.</li>
+  <li><code>(0, 0)</code> so khớp với giá trị cụ thể.</li>
+ </ul>
+ <p>Hai lỗi gặp trong bài giảng:</p>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>Kết quả</th><th>Sửa</th></tr>
+  <tr><td><code>(x, y) if y &lt; 0</code> mà không dùng <code>x</code></td><td>warning: unused variable: <code>x</code></td><td>Đổi thành <code>_</code> hoặc <code>_x</code></td></tr>
+  <tr><td><code>0 =&gt; ...</code> với <code>point</code> là tuple</td><td>error[E0308]: mismatched types — expected <code>({integer}, {integer})</code>, found integer</td><td>Pattern phải cùng kiểu: <code>(0, 0)</code></td></tr>
+ </table></div>
+
+ <h3>Gộp pattern bằng | và match trả về bool</h3>
+ <p>Đề tiếp theo: mảng 4 phần tử có số âm nào không? Gán kết quả vào <code>invalid_array</code>.</p>
+<pre><code>let invalid_array = match array1 {
+    [n, _, _, _] | [_, n, _, _] | [_, _, n, _] | [_, _, _, n] if n &lt; 0 =&gt; true,
+    _ =&gt; false,
+};</code></pre>
+ <ul class="notes">
+  <li><b>Array pattern</b> <code>[n, _, _, _]</code>: lấy phần tử đầu vào <code>n</code>, bỏ qua phần còn lại.</li>
+  <li><b><code>|</code></b> (đọc là "pipe") <b>gộp nhiều pattern</b> vào một arm. Đây không phải OR bit!</li>
+  <li>Guard <code>if n &lt; 0</code> áp cho <b>cả nhóm</b>. Rust thử từng pattern trong nhóm; pattern nào khớp mà guard đúng thì arm chạy.</li>
+ </ul>
+ <p>Một <code>match</code> chỉ để trả <code>true</code>/<code>false</code> thì clippy (lint <code>match_like_matches_macro</code>) sẽ nhắc: <i>"match expression looks like <code>matches!</code> macro"</i>. Viết gọn lại:</p>
+<pre><code>let invalid_array2 = matches!(
+    array1,                                                              // ① giá trị cần kiểm tra
+    [n, _, _, _] | [_, n, _, _] | [_, _, n, _] | [_, _, _, n] if n &lt; 0   // ② pattern (kèm guard)
+);</code></pre>
+<pre class="term"><code>[4] [1, 2, 3, 4]: Array is valid
+[4] matches!(...) = false
+[4] [1, -2, 3, 4]: Array is invalid
+[4] matches!(...) = true</code></pre>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Các loại pattern đã gặp</div>
+  <p>Giá trị <code>1</code>, <code>b'?'</code> · tuple <code>(0, 0)</code> · mảng <code>[n, _, _, _]</code> · khoảng <code>0x00..=0x1F</code> · bỏ qua <code>_</code> · gộp <code>|</code> · guard <code>if …</code>. Chỉ cần <code>bool</code> thì <code>matches!(giá_trị, pattern)</code>.</p>
+ </div>
+ <p class="run">Output đầy đủ của bài 33:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s07_33_match
+[1] 1 → one
+[1] 2 → two
+[1] 5 → Something else
+[2] two
+[2] (arm 2, câu lệnh thứ 2)
+[3] (3, -7): The second item is negative (-7) → take action 1
+[3] (0, 0): Both items are zero → take action 2
+[3] (3, 3): All fine
+[4] [1, 2, 3, 4]: Array is valid
+[4] matches!(...) = false
+[4] [1, -2, 3, 4]: Array is invalid
+[4] matches!(...) = true
+[5] rx = 0x31 → LED ON
+[5] rx = 0x30 → LED OFF
+[5] rx = 0x3F → SEND STATUS
+[5] rx = 0x7F → control char → ignore
+[6] state → Measuring
+[6] state → Sending
+[6] state → Idle
+[6] state → Measuring</code></pre>
+
+ <h2 id="ch07-5"><small>7.5 <i>· bài 34</i></small>Bài tập DIY-6: xếp loại điểm</h2>
+ <p>Đề: đọc điểm từ bàn phím, xếp loại bằng <b>hai cách</b>: <code>if..else if..else</code> và <code>match</code>. 90–100 là A, 80–89 là B, 70–79 là C, 60–69 là D, dưới 60 là F. Khung code có sẵn phần đọc <code>score: u32</code> bằng <code>input.trim().parse().expect("Invalid input")</code>.</p>
+ <p>Mẹo của sách: tách logic thành hai <b>hàm thuần</b> (nhận điểm, trả loại) để viết unit test được như chương 5. Hàm trả <code>Option&lt;char&gt;</code>: <code>Some('B')</code> khi hợp lệ, <code>None</code> khi điểm &gt; 100 (<code>Option</code> học kỹ ở chương 13).</p>
+ <div class="lcap">Listing 7-4 <span>trích từ exercises/s07_34_diy6_grades/src/main.rs</span></div>
+<pre><code>/// Cách 1: if..else if..else ladder — kiểm tra từ CAO xuống THẤP
+fn grade_if_else(score: u32) -&gt; Option&lt;char&gt; {
+    if score &gt; 100 {
+        None
+    } else if score &gt;= 90 {
+        Some('A') // tới đây chắc chắn score &lt;= 100
+    } else if score &gt;= 80 {
+        Some('B') // tới đây chắc chắn score &lt; 90
+    } else if score &gt;= 70 {
+        Some('C')
+    } else if score &gt;= 60 {
+        Some('D')
+    } else {
+        Some('F')
+    }
+}
+
+/// Cách 2: match + range pattern (a..=b là khoảng ĐÓNG, gồm cả b)
+fn grade_match(score: u32) -&gt; Option&lt;char&gt; {
+    match score {
+        90..=100 =&gt; Some('A'),
+        80..=89 =&gt; Some('B'),
+        70..=79 =&gt; Some('C'),
+        60..=69 =&gt; Some('D'),
+        0..=59 =&gt; Some('F'),
+        _ =&gt; None, // 101..=u32::MAX
+    }
+}</code></pre>
+ <p>Cách 1 kiểm tra từ cao xuống thấp nên mỗi nhánh chỉ cần <b>một</b> phép so sánh. Cách 2 dùng <b>range pattern</b> <code>90..=100</code>. Quên arm <code>_</code> thì compiler chỉ đúng khoảng còn thiếu:</p>
+<pre class="err"><code><span class="e">error[E0004]</span>: non-exhaustive patterns: `101_u32..=u32::MAX` not covered</code></pre>
+<pre class="term"><code><span class="pr">$</span> echo 85 | cargo run -q -p s07_34_diy6_grades
+Enter student's test score(Valid score: 0 to 100):
+[if-else] The student's grade is: B
+[match]   The student's grade is: B
+<span class="pr">$</span> echo 101 | cargo run -q -p s07_34_diy6_grades
+Enter student's test score(Valid score: 0 to 100):
+<span class="hl">[if-else] Score cannot be higher than 100</span>
+<span class="hl">[match]   Score cannot be higher than 100</span></code></pre>
+ <p>Test tập trung vào <b>giá trị biên</b>: mỗi ranh giới có hai giá trị kề nhau (<code>59</code>/<code>60</code>, <code>69</code>/<code>70</code>…), vì lỗi off-by-one luôn trốn ở đó. Test thứ ba kiểm tra hai cách cho cùng kết quả với mọi điểm từ 0 đến 200.</p>
+<pre><code>const CASES: [(u32, Option&lt;char&gt;); 12] = [
+    (0, Some('F')), (59, Some('F')), (60, Some('D')), (69, Some('D')),
+    (70, Some('C')), (79, Some('C')), (80, Some('B')), (89, Some('B')),
+    (90, Some('A')), (100, Some('A')), (101, None), (u32::MAX, None),
+];
+
+#[test]
+fn both_versions_agree_for_every_score() {
+    for score in 0..=200 {
+        assert_eq!(grade_if_else(score), grade_match(score), "score = {score}");
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo test -p s07_34_diy6_grades
+running 3 tests
+test tests::both_versions_agree_for_every_score ... ok
+test tests::match_boundaries ... ok
+test tests::if_else_boundaries ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s</code></pre>
+ <p>So với lời giải của khóa: khóa viết <code>score &gt;= 60 &amp;&amp; score &lt;= 69</code> (clippy gợi ý <code>(60..=69).contains(&amp;score)</code>, xem mục 7.7), và dùng hàm <code>print_grade</code> tự in nên khó test. Ở đây hàm trả về giá trị nên test được.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cùng bài đó trong C</div>
+<pre><code>char grade(unsigned score) {
+    switch (score) {                  /* chuẩn C không có khoảng */
+        case 90 ... 100: return 'A';  /* ⚠️ GCC extension, không phải chuẩn C */
+    }
+    if (score &gt;= 90 &amp;&amp; score &lt;= 100) return 'A';   /* chuẩn C: phải dùng if */
+    /* ... */
+    return '?';                       /* quên dòng này → UB */
+}</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>Rust</th></tr>
+   <tr><td>Khoảng trong <code>switch</code></td><td>Chỉ có extension của GCC</td><td><code>90..=100 =&gt;</code> chuẩn ngôn ngữ</td></tr>
+   <tr><td>Quên một khoảng</td><td>Không báo gì</td><td>E0004 … not covered</td></tr>
+   <tr><td>Quên <code>return</code> cuối hàm</td><td>UB, chỉ có warning</td><td>Lỗi compile</td></tr>
+   <tr><td>Giá trị không hợp lệ</td><td>Trả ký tự đặc biệt <code>'?'</code>, dễ quên kiểm tra</td><td><code>Option</code>: người gọi buộc phải xử lý <code>None</code></td></tr>
+  </table></div>
+ </div>
+
+ <h2 id="ch07-6"><small>7.6 <i>· bài 35</i></small>if..else if và if let: chỉ quan tâm một kiểu kiện</h2>
+ <h3>Bậc thang if..else if..else</h3>
+ <p>Các điều kiện được kiểm tra từ trên xuống. Gặp điều kiện <b>đúng đầu tiên</b> thì chạy khối đó, bỏ qua phần còn lại. <code>else</code> cuối là tùy chọn, nhưng nên có để chắc chắn bạn đã nghĩ tới trường hợp "còn lại".</p>
+ <div class="lcap">Listing 7-5 <span>trích từ projects/s07_35_if_let/src/main.rs</span></div>
+<pre><code>for temp_c in [95, 72, 40, -5] {
+    let level = if temp_c &gt;= 90 {
+        "CRITICAL → shutdown"
+    } else if temp_c &gt;= 70 {
+        "HIGH → fan 100%"
+    } else if temp_c &gt;= 0 {
+        "NORMAL"
+    } else {
+        "BELOW ZERO → heater on" // else cuối: bắt mọi trường hợp còn lại
+    };
+    println!("[1] {temp_c:&gt;3}°C → {level}");
+}</code></pre>
+<pre class="term"><code>[1]  95°C → CRITICAL → shutdown
+[1]  72°C → HIGH → fan 100%
+[1]  40°C → NORMAL
+[1]  -5°C → BELOW ZERO → heater on</code></pre>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Thứ tự quan trọng</div>
+  <p>Đưa <code>temp_c &gt;= 0</code> lên đầu thì 95°C cũng ra "NORMAL" và lò cứ thế nóng. Ladder giống hệt <code>if / else if / else</code> của C, chỉ khác ba luật ở mục 7.1.</p>
+ </div>
+
+ <h3>if let: match chỉ có một máng</h3>
+ <p>Nhiều khi bạn chỉ quan tâm <b>một</b> hình dạng dữ liệu, phần còn lại gom chung. Viết <code>match</code> đầy đủ thì hơi thừa. <code>if let</code> ra đời cho việc đó:</p>
+<pre><code>let msg = if let (0, 0) = point {
+    "Point is 0"
+} else {
+    "Point is not zero"
+};
+
+// tương đương:
+match point {
+    (0, 0) =&gt; "Point is 0",
+    _ =&gt; "Point is not zero",
+}</code></pre>
+ <ul class="notes">
+  <li>Chỉ <b>một dấu <code>=</code></b>: đây là <b>so khớp pattern</b>, không phải phép so sánh <code>==</code>.</li>
+  <li>Không cần exhaustive. Phần không khớp đi vào <code>else</code> (hoặc bị bỏ qua nếu không có <code>else</code>).</li>
+  <li>Pattern vẫn phải cùng kiểu: <code>if let 0 = point</code> là lỗi E0308, y như ở <code>match</code>.</li>
+ </ul>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>match</code></th><th><code>if let</code></th></tr>
+  <tr><td>Số pattern</td><td>Nhiều</td><td>Một</td></tr>
+  <tr><td>Exhaustive</td><td>Bắt buộc</td><td>Không, còn lại vào <code>else</code></td></tr>
+  <tr><td>Dùng khi</td><td>Cần xử lý <b>mọi</b> trường hợp</td><td>Chỉ quan tâm <b>một</b> trường hợp</td></tr>
+ </table></div>
+ <p>Với pattern là giá trị cố định như <code>(0, 0)</code>, viết <code>if point == (0, 0)</code> cũng được (clippy nhóm pedantic có lint <code>equatable_if_let</code> gợi ý cách này). <code>if let</code> thực sự tỏa sáng khi pattern <b>lấy giá trị ra</b>, như các mục dưới đây.</p>
+
+ <h3>_ và @: bỏ qua, và vừa kiểm tra vừa lấy</h3>
+ <p>Bài toán: phần tử thứ 2 của <code>point</code> có nằm trong 1..=4 không? Có thì in nó ra.</p>
+<pre><code>for point in [(5, 3), (5, 4), (5, 9)] {
+    if let (_, y @ 1..=4) = point {
+        println!("[3] {point:?}: y = {y} is within the range 1..=4");
+    } else {
+        println!("[3] {point:?}: y is out of range 1..=4");
+    }
+}</code></pre>
+<pre class="term"><code>[3] (5, 3): y = 3 is within the range 1..=4
+[3] (5, 4): y = 4 is within the range 1..=4
+[3] (5, 9): y is out of range 1..=4</code></pre>
+ <p>Đọc pattern <code>(_, y @ 1..=4)</code> từ trái sang: phần tử 1 thì bỏ qua (<code>_</code>); phần tử 2 kiểm tra có thuộc <code>1..=4</code> không, nếu có thì <b>gán</b> nó vào <code>y</code>. Dấu <b><code>@</code></b> (binding) chính là "vừa kiểm tra, vừa cầm lấy". Không có <code>@</code> thì bạn kiểm tra được khoảng nhưng không lấy được giá trị.</p>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Khoảng mở <code>1..4</code> trong pattern đã dùng được</div>
+  <p>Trong video, giảng viên viết <code>y @ 1..4</code> và gặp lỗi <i>"exclusive range pattern syntax is experimental"</i>, nên phải đổi sang <code>1..=4</code>. Từ <b>Rust 1.80</b> (2024), exclusive range pattern đã được ổn định. Với Rust hiện tại, <code>y @ 1..4</code> compile bình thường. Crate có chạy thử:</p>
+<pre><code>for point in [(5, 3), (5, 4)] {
+    if let (_, y @ 1..4) = point {
+        println!("[3] {point:?}: y = {y} is within 1..4 (không gồm 4)");
+    } else {
+        println!("[3] {point:?}: y is out of 1..4");
+    }
+}</code></pre>
+<pre class="term"><code>[3] (5, 3): y = 3 is within 1..4 (không gồm 4)
+[3] (5, 4): y is out of 1..4</code></pre>
+  <p><code>1..=4</code> gồm 1, 2, 3, 4. <code>1..4</code> chỉ gồm 1, 2, 3.</p>
+ </div>
+
+ <h3>Nối chuỗi if let .. else if let .. else</h3>
+<pre><code>for point in [(0, 0), (0, 7), (2, 9)] {
+    if let (0, 0) = point {
+        println!("[4] {point:?}: at origin");
+    } else if let (0, y) = point {
+        println!("[4] {point:?}: on the y axis, y = {y}");
+    } else {
+        println!("[4] {point:?}: somewhere else");
+    }
+}</code></pre>
+<pre class="term"><code>[4] (0, 0): at origin
+[4] (0, 7): on the y axis, y = 7
+[4] (2, 9): somewhere else</code></pre>
+ <p>Trộn <code>if let</code> với <code>if</code> thường cũng được: <code>} else if point.0 &gt; 10 {</code>.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Lệnh dạng (cmd, value) và FIFO có thể rỗng</div>
+  <p>Lệnh nhận qua UART gồm mã lệnh và tham số. Chỉ đặt PWM khi duty hợp lệ:</p>
+<pre><code>for (cmd, value) in [(b'P', 75_u8), (b'P', 150), (b'S', 0)] {
+    if let (b'P', duty @ 0..=100) = (cmd, value) {
+        println!("[5] PWM duty = {duty}%");
+    } else if let (b'P', bad) = (cmd, value) {
+        println!("[5] PWM duty {bad} out of range → ignored");
+    } else {
+        println!("[5] cmd {:?} not handled", cmd as char);
+    }
+}</code></pre>
+<pre class="term"><code>[5] PWM duty = 75%
+[5] PWM duty 150 out of range → ignored
+[5] cmd 'S' not handled</code></pre>
+  <p>Xem trước cách dùng <code>if let</code> phổ biến nhất: <code>if let Some(...)</code>. Lấy byte từ FIFO có thể <b>không có gì</b>, nên <code>pop()</code> trả <code>Option&lt;u8&gt;</code> (<code>Vec</code> học ở chương 14):</p>
+<pre><code>let mut rx_fifo = vec![b'O', b'K'];
+for _ in 0..3 {
+    if let Some(byte) = rx_fifo.pop() {
+        println!("[6] got byte {:?}", byte as char);
+    } else {
+        println!("[6] FIFO empty");
+    }
+}</code></pre>
+<pre class="term"><code>[6] got byte 'K'
+[6] got byte 'O'
+[6] FIFO empty</code></pre>
+  <p>Trong C bạn hay viết <code>int c = fifo_pop(&amp;fifo); if (c &gt;= 0) { process((uint8_t)c); }</code>, lấy <code>-1</code> làm "không có dữ liệu", và rất dễ quên kiểm tra. Với <code>Option</code>, bạn <b>không thể</b> dùng <code>byte</code> khi chưa mở hộp.</p>
+ </div>
+
+ <h2 id="ch07-7"><small>7.7 <i>· bài 36</i></small>Toán tử so sánh và logic</h2>
+ <h3>Sáu phép so sánh, luôn ra bool</h3>
+ <div class="scroll"><table>
+  <tr><th>Toán tử</th><th>Nghĩa</th><th>Dựa trên trait</th></tr>
+  <tr><td><code>==</code> <code>!=</code></td><td>bằng, khác</td><td><code>PartialEq</code></td></tr>
+  <tr><td><code>&gt;</code> <code>&lt;</code> <code>&gt;=</code> <code>&lt;=</code></td><td>lớn hơn, nhỏ hơn, lớn hơn hoặc bằng, nhỏ hơn hoặc bằng</td><td><code>PartialOrd</code></td></tr>
+ </table></div>
+<pre><code>let a = 10;
+let b = 20;
+let c = a == b;
+println!("[1] a == b → {c}");
+let c = b &gt; a;
+println!("[1] b &gt; a  → {c}");
+if c {
+    // lưu kết quả vào biến bool rồi dùng trong if
+    println!("[1] c is true");
+}
+println!("[1] 5_u8 as i32 == 5_i32 → {}", 5_u8 as i32 == 5_i32);</code></pre>
+<pre class="term"><code>[1] a == b → false
+[1] b &gt; a  → true
+[1] c is true
+[1] 5_u8 as i32 == 5_i32 → true</code></pre>
+ <p>Hai vế phải <b>cùng kiểu</b> (chương 3): <code>5_u8 == 5_i32</code> là lỗi E0308 <i>expected <code>u8</code>, found <code>i32</code></i>. Muốn so thì ép kiểu rõ ràng bằng <code>as</code>.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Ba bẫy C mà Rust chặn</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>Rust</th></tr>
+   <tr><td>Kết quả so sánh</td><td><code>int</code> (0 hoặc 1)</td><td><code>bool</code></td></tr>
+   <tr><td><code>if (x = 5)</code> (gõ nhầm <code>=</code>)</td><td>Compile được, luôn đúng</td><td>Lỗi: <code>x = 5</code> có kiểu <code>()</code>, không phải <code>bool</code></td></tr>
+   <tr><td>So <code>int</code> với <code>unsigned</code></td><td>Tự đổi kiểu, <code>-1 &lt; 1u</code> là <b>false</b></td><td>Lỗi kiểu, phải viết rõ <code>as</code></td></tr>
+  </table></div>
+ </div>
+
+ <h3>So sánh struct: nhờ trait</h3>
+ <p><code>a == b</code> thực chất là gọi hàm của trait <code>PartialEq</code>, còn <code>a &lt; b</code> gọi <code>PartialOrd</code> (giống <code>*</code> gọi trait <code>Mul</code>). Kiểu nguyên thủy có sẵn, struct tự định nghĩa thì chưa:</p>
+<pre class="err"><code>struct P { x: i32 }   ...   a == b
+<span class="e">error[E0369]</span>: binary operation `==` cannot be applied to type `P`
+   help: consider annotating `P` with `#[derive(PartialEq)]`</code></pre>
+ <p>Làm theo gợi ý (xem trước chương struct):</p>
+<pre><code>#[derive(Debug, PartialEq, PartialOrd)] // so sánh lần lượt theo thứ tự field: major rồi minor
+struct Version {
+    major: u8,
+    minor: u8,
+}
+
+let v1 = Version { major: 1, minor: 4 };
+let v2 = Version { major: 1, minor: 10 };
+println!("[2] {v1:?} == {v2:?} → {}, v1 &lt; v2 → {}", v1 == v2, v1 &lt; v2);</code></pre>
+<pre class="term"><code>[2] Version { major: 1, minor: 4 } == Version { major: 1, minor: 10 } → false, v1 &lt; v2 → true</code></pre>
+ <p>C thì không so được hai struct bằng <code>==</code>: phải tự viết hàm, hoặc dùng <code>memcmp</code> (nguy hiểm, vì padding byte có thể chứa rác).</p>
+
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Vì sao gọi là "Partial"? (bổ sung)</div>
+  <p>Vì số thực có <code>NaN</code>, thứ không bằng <b>cả chính nó</b>:</p>
+<pre class="term"><code>[3] NaN == NaN → false, NaN &lt; 1.0 → false, NaN &gt; 1.0 → false, is_nan() → true</code></pre>
+  <p>Nên <code>f32</code>/<code>f64</code> chỉ so sánh được "một phần". Kiểm tra NaN bằng <code>x.is_nan()</code>, đừng viết <code>x == f64::NAN</code>. Luật này đến từ IEEE 754, C cũng y hệt.</p>
+ </div>
+
+ <h3>Ba toán tử logic: ! &amp;&amp; ||</h3>
+ <p><code>!</code> (NOT, một toán hạng), <code>&amp;&amp;</code> (AND), <code>||</code> (OR). Bảng chân trị in ra từ chính crate:</p>
+<pre class="term"><code>     A     |   B   | A &amp;&amp; B | A || B |  !A
+    false  | false | false  | false  | true
+    false  | true  | false  | true   | true
+    true   | false | false  | true   | false
+    true   | true  | true   | true   | false</code></pre>
+ <ul class="notes">
+  <li>Toán hạng <b>phải là <code>bool</code></b>. <code>t &amp;&amp; 10</code> hay <code>if !a</code> (với <code>a</code> là số) đều là lỗi E0308 <i>expected <code>bool</code>, found integer</i>.</li>
+  <li>Toán tử logic <b>không dựa trên trait</b>, nên hành vi cố định và <b>không overload được</b>. Toán tử so sánh thì định nghĩa được cho kiểu mới.</li>
+ </ul>
+ <p><b>Short-circuit</b> (đánh giá tắt, bổ sung), giống C: <code>false &amp;&amp; X</code> chắc chắn <code>false</code> nên không tính <code>X</code>; <code>true || X</code> chắc chắn <code>true</code> nên cũng không tính <code>X</code>. Crate cho hàm <code>check()</code> in ra mỗi khi được gọi:</p>
+<pre class="term"><code>[5] false &amp;&amp; check(..):
+[5]   → false (check() không được gọi)
+[5] true || check(..):
+[5]   → true (check() không được gọi)
+[5] true &amp;&amp; check(..):
+<span class="hl">[5]   check() được gọi: vế phải của &amp;&amp;</span>
+[5]   → true</code></pre>
+ <p>Ứng dụng: <code>if idx &lt; buf.len() &amp;&amp; buf[idx] == b'\n'</code>. Vế trái sai thì không đụng tới <code>buf[idx]</code>, nên không panic.</p>
+
+ <h3>Logic hay bitwise? Đừng nhầm (bổ sung, cực quan trọng cho embedded)</h3>
+ <div class="scroll"><table>
+  <tr><th></th><th>Logic</th><th>Bitwise</th></tr>
+  <tr><td>Toán hạng</td><td><code>bool</code></td><td>Số nguyên (<code>u8</code>, <code>u32</code>…)</td></tr>
+  <tr><td>AND / OR</td><td><code>&amp;&amp;</code> <code>||</code> (có short-circuit)</td><td><code>&amp;</code> <code>|</code> (tính từng bit)</td></tr>
+  <tr><td>NOT</td><td><code>!b</code></td><td><code>!x</code> (đảo mọi bit). Rust <b>không có <code>~</code></b></td></tr>
+  <tr><td>XOR</td><td>(dùng <code>!=</code> hoặc <code>^</code>)</td><td><code>^</code></td></tr>
+ </table></div>
+ <div class="lcap">Listing 7-6 <span>trích từ projects/s07_36_comparison_logical/src/main.rs</span></div>
+<pre><code>const OVER_TEMP: u8 = 1 &lt;&lt; 0; // 0b0000_0001
+const OVER_CURRENT: u8 = 1 &lt;&lt; 1; // 0b0000_0010
+const UNDER_VOLT: u8 = 1 &lt;&lt; 2; // 0b0000_0100
+let status: u8 = OVER_CURRENT | UNDER_VOLT; // | bitwise OR: bật 2 cờ
+
+let over_current = status &amp; OVER_CURRENT != 0; // &amp; ưu tiên hơn != (khác C!)
+let over_temp = status &amp; OVER_TEMP != 0;
+let any_fault = over_current || over_temp || status &amp; UNDER_VOLT != 0; // || trên bool</code></pre>
+<pre class="term"><code>[6] status = 0b00000110
+[6] !status (bitwise NOT trên u8, KHÔNG phải ~) = 0b11111001
+[6] over_current = true, over_temp = false, any_fault = true</code></pre>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t"><code>status &amp; MASK != 0</code>: Rust và C hiểu ngược nhau</div>
+  <p>Trong Rust, <code>&amp;</code> ưu tiên <b>cao hơn</b> <code>!=</code>, nên dòng trên đúng ý <code>(status &amp; MASK) != 0</code>. Trong <b>C thì ngược lại</b>: <code>status &amp; MASK != 0</code> thành <code>status &amp; (MASK != 0)</code>. Ví dụ <code>uint8_t status = 0x02; if (status &amp; 0x02 != 0) alarm();</code> trong C tính ra <code>status &amp; 1 = 0</code>: <b>alarm không bao giờ kêu</b> dù bit 1 đã bật. Viết <code>(status &amp; 0x02) != 0</code> cho rõ ở cả hai ngôn ngữ.</p>
+  <p>Ngoài ra C cho phép <code>if (status &amp; OVER_CURRENT)</code> (số làm điều kiện) hay <code>if (a &amp;&amp; 10)</code>. Rust bắt bạn chuyển rõ sang <code>bool</code> bằng <code>!= 0</code>.</p>
+ </div>
+
+ <h3>Kiểm tra khoảng</h3>
+<pre><code>for adc in [100_u16, 2048, 4000] {
+    let in_range = adc &gt;= 200 &amp;&amp; adc &lt;= 3900; // clippy gợi ý: (200..=3900).contains(&amp;adc)
+    let in_range2 = (200..=3900).contains(&amp;adc);
+    println!("[7] adc = {adc:4} → in_range = {in_range} / {in_range2}");
+}</code></pre>
+<pre class="term"><code>[7] adc =  100 → in_range = false / false
+[7] adc = 2048 → in_range = true / true
+[7] adc = 4000 → in_range = false / false</code></pre>
+ <p>Hai cách cùng kết quả. Cách <code>contains</code> (clippy lint <code>manual_range_contains</code>) ngắn hơn và khó nhầm <code>&lt;</code> với <code>&lt;=</code>.</p>
+
+ <h2 id="ch07-8"><small>7.8 <i>· bài 37</i></small>Phép toán bit: dãy công tắc của thanh ghi</h2>
+ <p>Toán tử số học xử lý cả con số. Toán tử bit xử lý <b>từng bit độc lập</b>, như một dãy công tắc DIP trên board: mỗi công tắc bật/tắt riêng. Đây là bánh mì hằng ngày của dân firmware.</p>
+ <div class="scroll"><table>
+  <tr><th>Rust</th><th>Phép toán</th><th>Trait</th><th>C</th></tr>
+  <tr><td><code>!</code></td><td>NOT (đảo bit)</td><td><code>Not</code></td><td><code>~</code></td></tr>
+  <tr><td><code>&amp;</code></td><td>AND</td><td><code>BitAnd</code></td><td><code>&amp;</code></td></tr>
+  <tr><td><code>|</code></td><td>OR</td><td><code>BitOr</code></td><td><code>|</code></td></tr>
+  <tr><td><code>^</code></td><td>XOR</td><td><code>BitXor</code></td><td><code>^</code></td></tr>
+  <tr><td><code>&lt;&lt;</code></td><td>Dịch trái</td><td><code>Shl</code></td><td><code>&lt;&lt;</code></td></tr>
+  <tr><td><code>&gt;&gt;</code></td><td>Dịch phải</td><td><code>Shr</code></td><td><code>&gt;&gt;</code></td></tr>
+ </table></div>
+ <p>Mỗi toán tử được "điều khiển" bởi một trait, giống <code>Add</code>, <code>Mul</code>. Kiểu tự định nghĩa muốn dùng các toán tử này thì cài trait tương ứng (học sau).</p>
+
+ <h3>! : một ký hiệu, hai nghĩa</h3>
+<pre><code>let x: u8 = 0b0000_0101;
+println!("[1] x  = {x:#010b}");
+println!("[1] !x = {:#010b}  (u8: đảo từng bit)", !x);
+println!("[1] !true = {}       (bool: logical NOT)", !true);</code></pre>
+<pre class="term"><code>[1] x  = 0b00000101
+[1] !x = 0b11111010  (u8: đảo từng bit)
+[1] !true = false       (bool: logical NOT)</code></pre>
+ <p><code>!</code> hoạt động theo <b>kiểu của toán hạng</b>. Còn <code>~</code> thì không tồn tại:</p>
+<pre class="err"><code>let y = ~x;
+<span class="e">error</span>: `~` cannot be used as a unary operator
+   help: use `!` to perform bitwise not</code></pre>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Bẫy cho người viết C: <code>!flag</code></div>
+  <p>C có hai toán tử: <code>~x</code> (đảo bit) và <code>!x</code> (logic, <code>!5 == 0</code>). Trong Rust, <code>!5_u8 == 250</code>, vì là đảo bit. Câu C quen tay <code>if (!flag)</code> với <code>flag</code> là số, sang Rust phải viết <code>flag == 0</code>.</p>
+ </div>
+
+ <h3>&amp; | ^ : AND, OR, XOR từng bit</h3>
+<pre class="term"><code>[2] 0b11111111 &amp; 0b00001111 = 0b00001111 = 15
+[2] 0b00011010 | 0b00001111 = 0b00011111 = 31
+[2] 0b00011010 ^ 0b00001111 = 0b00010101</code></pre>
+ <p>AND: cả hai bit là 1 thì ra 1. OR: một trong hai là 1 thì ra 1. XOR: hai bit khác nhau thì ra 1. Toán hạng phải là số nguyên <b>cùng kiểu</b>. Trộn <code>bool</code> với số thì:</p>
+<pre class="err"><code>let c = true &amp; 1;
+<span class="e">error[E0277]</span>: no implementation for `bool &amp; {integer}`</code></pre>
+ <p>(<code>&amp;</code> <code>|</code> <code>^</code> dùng được với <b>hai</b> <code>bool</code>, như <code>true &amp; false</code>, nhưng không short-circuit như <code>&amp;&amp;</code>.)</p>
+
+ <h3>Set, clear, toggle, test: xem từng bit lật</h3>
+ <p>Bốn thao tác mà tay bạn đã gõ cả nghìn lần trong C, giờ chạy trên thanh ghi output GPIO giả lập <code>gpio_odr</code>. Bấm từng bước, mỗi ô là một bit (chỉ vẽ 8 bit thấp, 24 bit cao của <code>u32</code> đều bằng 0).</p>
+</section>
+
+<div class="sim" id="ch07-sim2"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const row=(y,lab,v,hex,o)=>{o=o||{};let s=txt(20,y+27,lab,{fs:14,w:600});for(let k=0;k<8;k++){const b=7-k,on=(v>>b)&1,x=170+k*50,h=(o.hl||[]).includes(b),c=o.c||'var(--acc)';s+=rect(x,y,44,40,{stroke:h?c:'var(--ink)',sw:h?3:1.5,fill:h?hlfill(c):(on?'var(--tint)':'var(--bg)')})+txt(x+22,y+27,String(on),{a:'middle',fs:18,w:on?700:400,c:on?'var(--ink)':'var(--mute)'})}return s+txt(580,y+27,hex,{fs:13,c:'var(--mute)'})};
+const hdr=()=>txt(20,40,'bit',{cls:'lab',fs:13})+[7,6,5,4,3,2,1,0].map((b,k)=>txt(192+k*50,40,String(b),{a:'middle',fs:13,c:'var(--mute)'})).join('');
+const bar=()=>line(160,166,620,166,'var(--ink)',{head:false,sw:2});
+const note=(s,c)=>txt(20,262,s,{fs:14,w:600,c:c||'var(--ink)'});
+const O1='[6] set    bit 5: 0b00100000',O2='[6] toggle bit 1: 0b00100010',O3='[6] clear  bit 5: 0b00000010',O4='[6] bit 1 đang bật? true';
+SIM.mount('ch07-sim2',{
+ title:'Mô phỏng 7-2 · Thao tác bit trên thanh ghi',sub:'gpio_odr: u32, vẽ 8 bit thấp',W:640,H:280,
+ code:['const LED_PIN: u32 = 5;','let mut gpio_odr: u32 = 0b0000_0000;','gpio_odr |= 1 << LED_PIN;     // set bit 5','gpio_odr ^= 1 << 1;           // toggle bit 1','gpio_odr &= !(1 << LED_PIN);  // clear bit 5','let is_set = gpio_odr & (1 << 1) != 0;','println!("[6] bit 1 đang bật? {is_set}");'],
+ bg:()=>hdr(),
+ steps:[
+  {l:2,t:'Thanh ghi ban đầu',x:'Tám công tắc đều tắt. gpio_odr = 0.',d:()=>row(56,'gpio_odr',0,'0x00')},
+  {l:3,t:'Tạo mask: 1 << 5',x:'Lấy số 1 (chỉ bit 0 bật) rồi dịch trái 5 vị trí. Kết quả là một mask chỉ có bit 5 bật: 0x20.',d:()=>row(56,'gpio_odr',0,'0x00')+row(110,'1 << 5',0x20,'0x20',{hl:[5]})},
+  {l:3,t:'OR: bật bit 5 (set)',x:'x | 1 = 1, x | 0 = x. Bit 5 bị ép lên 1, các bit khác giữ nguyên.',out:O1,d:()=>row(56,'gpio_odr',0,'0x00')+row(110,'| (1 << 5)',0x20,'0x20',{hl:[5]})+bar()+row(180,'= gpio_odr',0x20,'0x20',{hl:[5],c:'var(--ok)'})+note('set: reg |= 1 << n','var(--ok)')},
+  {l:4,t:'XOR: lật bit 1 (toggle)',x:'x ^ 1 = đảo x, x ^ 0 = x. Bit 1 đang 0 nên thành 1. Chạy lại dòng này lần nữa thì nó về 0.',out:O1+'\n'+O2,d:()=>row(56,'gpio_odr',0x20,'0x20')+row(110,'^ (1 << 1)',0x02,'0x02',{hl:[1]})+bar()+row(180,'= gpio_odr',0x22,'0x22',{hl:[1],c:'var(--ok)'})+note('toggle: reg ^= 1 << n','var(--ok)')},
+  {l:5,t:'Tạo mask ngược: !(1 << 5)',x:'! trên số nguyên đảo TỪNG bit: chỉ bit 5 là 0, mọi bit khác là 1 (với u32 là 0xFFFFFFDF). Đây chính là ~ của C.',out:O1+'\n'+O2,d:()=>row(56,'1 << 5',0x20,'0x20',{hl:[5]})+row(110,'!(1 << 5)',0xDF,'…DF',{hl:[5],c:'var(--red)'})+note('Rust dùng ! thay cho ~','var(--red)')},
+  {l:5,t:'AND: xóa bit 5 (clear)',x:'x & 1 = x, x & 0 = 0. Chỉ bit 5 bị ép về 0, bit 1 vẫn bật.',out:O1+'\n'+O2+'\n'+O3,d:()=>row(56,'gpio_odr',0x22,'0x22')+row(110,'& !(1 << 5)',0xDF,'…DF',{hl:[5],c:'var(--red)'})+bar()+row(180,'= gpio_odr',0x02,'0x02',{hl:[5],c:'var(--red)'})+note('clear: reg &= !(1 << n)','var(--red)')},
+  {l:6,t:'Test bit 1',x:'AND với mask bit 1: kết quả khác 0 nghĩa là bit đang bật. Trong Rust & ưu tiên hơn != nên không cần ngoặc; và bắt buộc phải có != 0 vì if chỉ nhận bool.',out:O1+'\n'+O2+'\n'+O3+'\n'+O4,d:()=>row(56,'gpio_odr',0x02,'0x02')+row(110,'& (1 << 1)',0x02,'0x02',{hl:[1]})+bar()+row(180,'=',0x02,'0x02',{hl:[1],c:'var(--blue)'})+note('0x02 != 0  →  is_set = true','var(--blue)')}
+ ]});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bảng tra nhanh C → Rust</div>
+  <div class="scroll"><table>
+   <tr><th>Việc</th><th>C</th><th>Rust</th></tr>
+   <tr><td>Set bit n</td><td><code>reg |= (1 &lt;&lt; n);</code></td><td><code>reg |= 1 &lt;&lt; n;</code></td></tr>
+   <tr><td>Clear bit n</td><td><code>reg &amp;= ~(1 &lt;&lt; n);</code></td><td><code>reg &amp;= !(1 &lt;&lt; n);</code></td></tr>
+   <tr><td>Toggle bit n</td><td><code>reg ^= (1 &lt;&lt; n);</code></td><td><code>reg ^= 1 &lt;&lt; n;</code></td></tr>
+   <tr><td>Test bit n</td><td><code>if (reg &amp; (1 &lt;&lt; n))</code></td><td><code>if reg &amp; (1 &lt;&lt; n) != 0</code></td></tr>
+   <tr><td>Lấy field</td><td><code>(reg &gt;&gt; pos) &amp; mask</code></td><td><code>(reg &gt;&gt; pos) &amp; mask</code></td></tr>
+  </table></div>
+ </div>
+
+ <h3>&lt;&lt; : dịch trái</h3>
+ <p>Mọi bit dời sang trái <code>n</code> vị trí. Bên phải điền 0, bit tràn ra bên trái <b>mất luôn</b> (không quay vòng). Slide lấy ví dụ <code>0xC0ABCDEF &lt;&lt; 2</code>: hai bit cao "11" rơi ra ngoài.</p>
+<pre class="term"><code>[3] 0xC0ABCDEF &lt;&lt; 2 = 0x02AF37BC
+[3] 1 &lt;&lt; 3 = 8  (= 1 * 2^3)</code></pre>
+ <ul class="notes">
+  <li><code>1 &lt;&lt; n</code> = 2<sup>n</sup>: cách tạo mask cho bit <code>n</code>.</li>
+  <li><code>x &lt;&lt; n</code> ≈ <code>x * 2<sup>n</sup></code>, khi không có bit nào rơi mất.</li>
+  <li>Với số có dấu, dịch trái có thể <b>đổi dấu</b>. Thử với <code>-2_i8</code>:</li>
+ </ul>
+<pre class="term"><code>[3] -2_i8 = 0b11111110
+[3] -2_i8 &lt;&lt; 1 =   -4 (0b11111100)
+[3] -2_i8 &lt;&lt; 6 = -128 (0b10000000)
+[3] -2_i8 &lt;&lt; 7 =    0 (0b00000000)  ← bit dấu bị đẩy ra ngoài</code></pre>
+
+ <h3>&gt;&gt; : dịch phải, điền gì vào bên trái?</h3>
+ <p>Câu trả lời tùy vào kiểu. Số <b>không dấu</b> điền 0 (<b>logical shift</b>). Số <b>có dấu</b> chép lại bit dấu (<b>arithmetic shift</b>), nhờ vậy giữ được dấu, và dịch phải <code>n</code> bit ≈ chia cho 2<sup>n</sup>.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 250" role="img" aria-label="0x80 dịch phải 2: kiểu u8 điền 0 được 32, kiểu i8 chép bit dấu được -32"><text x="20" y="24" font-size="14" font-weight="700">u8: 0x80 = 128 (không dấu)</text><rect x="20" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="34.0" y="63" font-size="16" text-anchor="middle" font-weight="700">1</text><rect x="52" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="66.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="84" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="98.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="116" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="130.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="148" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="162.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="180" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="194.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="212" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="226.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="244" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="258.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><text x="148" y="104" font-size="15" text-anchor="middle" font-weight="700">&gt;&gt; 2</text><path d="M34 78 L98 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M66 78 L130 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M98 78 L162 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M130 78 L194 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M162 78 L226 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M194 78 L258 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><rect x="20" y="134" width="28" height="34" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="3"/><text x="34.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="52" y="134" width="28" height="34" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="3"/><text x="66.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="84" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="98.0" y="157" font-size="16" text-anchor="middle" font-weight="700">1</text><rect x="116" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="130.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="148" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="162.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="180" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="194.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="212" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="226.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="244" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="258.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><text x="20" y="196" font-size="13" font-weight="600" style="fill:var(--blue)">điền 0 (logical)</text><text x="272" y="196" font-size="15" text-anchor="end" font-weight="700">= 32</text><text x="340" y="24" font-size="14" font-weight="700">i8: 0x80 = -128 (có dấu)</text><rect x="340" y="40" width="28" height="34" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/><text x="354.0" y="63" font-size="16" text-anchor="middle" font-weight="700">1</text><rect x="372" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="386.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="404" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="418.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="436" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="450.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="468" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="482.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="500" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="514.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="532" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="546.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="564" y="40" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="578.0" y="63" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><text x="468" y="104" font-size="15" text-anchor="middle" font-weight="700">&gt;&gt; 2</text><path d="M354 78 L418 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M386 78 L450 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M418 78 L482 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M450 78 L514 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M482 78 L546 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><path d="M514 78 L578 130" stroke="var(--rule)" stroke-width="1.5" fill="none"/><rect x="340" y="134" width="28" height="34" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/><text x="354.0" y="157" font-size="16" text-anchor="middle" font-weight="700">1</text><rect x="372" y="134" width="28" height="34" fill="color-mix(in srgb,var(--acc) 14%,var(--bg))" stroke="var(--acc)" stroke-width="3"/><text x="386.0" y="157" font-size="16" text-anchor="middle" font-weight="700">1</text><rect x="404" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="418.0" y="157" font-size="16" text-anchor="middle" font-weight="700">1</text><rect x="436" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="450.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="468" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="482.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="500" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="514.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="532" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="546.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="564" y="134" width="28" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text x="578.0" y="157" font-size="16" text-anchor="middle" style="fill:var(--mute)">0</text><text x="340" y="196" font-size="13" font-weight="600" style="fill:var(--acc)">chép bit dấu (arithmetic)</text><text x="592" y="196" font-size="15" text-anchor="end" font-weight="700">= -32</text><text x="320" y="236" font-size="13" text-anchor="middle" style="fill:var(--mute)">cùng một dãy bit, khác kiểu → khác cách điền bên trái</text></svg></div><figcaption><b>Hình 7-3.</b> <code>&gt;&gt;</code> với số không dấu điền 0 vào bên trái; với số có dấu thì chép bit dấu, nên -128 &gt;&gt; 2 = -32 (≈ chia 4).</figcaption></figure>
+<pre class="term"><code>[4] 0x80_u8 &gt;&gt; 2 = 0b00100000 = 32
+[4] 0x80 as i8 = -128, &gt;&gt; 2 = 0b11100000 = -32
+[4] -128 / 4 = -32  (&gt;&gt; n ≈ chia 2^n)</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>&gt;&gt;</code> số âm trong C: tùy compiler</div>
+  <p>Trong C, <code>&gt;&gt;</code> với số âm là <i>implementation-defined</i> (mỗi compiler một kiểu); phải tới C++20 mới quy định là arithmetic. Rust quy định rõ từ đầu: số có dấu luôn dịch arithmetic. Code mang từ GCC sang IAR không lo đổi nghĩa.</p>
+ </div>
+
+ <h3>Trích một nhóm bit: mask rồi shift</h3>
+ <p>Bài tập ngay trong bài giảng: lấy bit 4..=12 của <code>0x00ABCDEF</code>. Ý tưởng hai bước: <b>mask</b> (dùng AND che các bit không cần) rồi <b>shift</b> (dịch field về bit 0). Từ bit 4 tới bit 12 là 9 bit, nên mask là chín số 1 (<code>0x1FF</code>) dịch lên bit 4.</p>
+</section>
+
+<div class="sim" id="ch07-sim3"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const bx=k=>110+k*16+Math.floor(k/4)*5;
+const row=(y,lab,hex,v,o)=>{o=o||{};let s=txt(10,y+14,lab,{fs:13,w:600})+txt(10,y+30,hex,{fs:12,c:'var(--mute)'});for(let k=0;k<32;k++){const b=31-k,on=Math.floor(v/Math.pow(2,b))%2,inF=o.lo!=null&&b>=o.lo&&b<=o.hi,c=o.c||'var(--acc)';s+=rect(bx(k),y,15,32,{sw:1,stroke:inF?c:'var(--rule)',fill:inF?hlfill(c):'var(--bg)'})+txt(bx(k)+7.5,y+21,String(on),{a:'middle',fs:12,w:on?700:400,c:on?'var(--ink)':'var(--mute)'})}return s};
+const hdr=()=>[31,24,16,12,8,4,0].map(b=>txt(bx(31-b)+7.5,40,String(b),{a:'middle',fs:12,c:'var(--mute)'})).join('')+txt(10,40,'bit',{cls:'lab',fs:13});
+const D=0x00ABCDEF,M=0x1FF*16,AND=D&M,R=AND/16;
+const note=(s,c)=>txt(10,252,s,{fs:14,w:600,c:c||'var(--ink)'});
+const OUT='[5] data   = 0b00000000101010111100110111101111\n[5] mask   = 0b00000000000000000001111111110000\n[5] & mask = 0b00000000000000000000110111100000\n[5] >> 4   = 0b00000000000000000000000011011110 = 0xDE';
+SIM.mount('ch07-sim3',{
+ title:'Mô phỏng 7-3 · Trích bit 4..=12',sub:'mask rồi shift, từng bit một',W:660,H:270,
+ code:['let data: u32 = 0x00AB_CDEF;','let mask: u32 = 0x1FF << 4;','let result = ((data & mask) >> 4) & 0x1FF;','println!("{result:#X}"); // 0xDE'],
+ bg:()=>hdr(),
+ steps:[
+  {l:1,t:'Dữ liệu 32 bit',x:'Vùng tô màu là field ta muốn lấy: bit 12 xuống bit 4, tổng cộng 9 bit.',d:()=>row(50,'data','0x00ABCDEF',D,{lo:4,hi:12})+note('cần lấy: 9 bit, từ bit 12 xuống bit 4')},
+  {l:2,t:'Chín số 1: 0x1FF',x:'0x1FF = 0b1_1111_1111, đúng 9 bit bật ở vị trí 0..8.',d:()=>row(50,'data','0x00ABCDEF',D,{lo:4,hi:12})+row(96,'0x1FF','0x000001FF',0x1FF,{lo:0,hi:8,c:'var(--blue)'})},
+  {l:2,t:'Dịch mask lên bit 4',x:'0x1FF << 4 = 0x1FF0. Chín số 1 giờ nằm đúng chỗ field cần lấy.',d:()=>row(50,'data','0x00ABCDEF',D,{lo:4,hi:12})+row(96,'mask','0x00001FF0',M,{lo:4,hi:12,c:'var(--blue)'})},
+  {l:3,t:'① AND: giữ field, xóa phần còn lại',x:'Bit nào của mask là 0 thì kết quả là 0. Chỉ 9 bit của field lọt qua: 0x00000DE0.',d:()=>row(50,'data','0x00ABCDEF',D,{lo:4,hi:12})+row(96,'mask','0x00001FF0',M,{lo:4,hi:12,c:'var(--blue)'})+row(142,'& mask','0x00000DE0',AND,{lo:4,hi:12,c:'var(--ok)'})},
+  {l:3,t:'② >> 4: dịch field về bit 0',x:'Dịch phải 4 bit, bốn bit 0 ở đáy rơi ra ngoài. Field giờ nằm ở bit 8..0.',d:()=>row(50,'data','0x00ABCDEF',D,{lo:4,hi:12})+row(142,'& mask','0x00000DE0',AND,{lo:4,hi:12,c:'var(--ok)'})+row(188,'>> 4','0x000000DE',R,{lo:0,hi:8,c:'var(--ok)'})+note('result = 0xDE  ✓ (đáp án trên slide)','var(--ok)')},
+  {l:[3,4],t:'& 0x1FF cuối cùng',x:'Lớp bảo hiểm: chắc chắn chỉ còn đúng 9 bit. Ở đây không đổi gì. Output thật của crate s07_37_bitwise (mục [5]).',out:OUT,d:()=>row(188,'result','0x000000DE',R,{lo:0,hi:8,c:'var(--ok)'})+row(50,'data','0x00ABCDEF',D,{lo:4,hi:12})+note('công thức: (x >> POS) & MASK  hoặc  (x & (MASK << POS)) >> POS')}
+ ]});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Đây chính là đọc bit field của thanh ghi</div>
+  <p>Đọc trường <code>DATA[11:0]</code> của thanh ghi ADC, <code>PLLN[14:6]</code> của RCC trên STM32, hay tách các trường trong một frame CAN/SPI: tất cả đều là "mask rồi shift". Muốn <b>ghi</b> một field mà không đụng bit khác (read-modify-write) thì dùng mẫu quen thuộc <code>REG = (REG &amp; ~MASK) | (val &lt;&lt; POS)</code> của C, chỉ đổi <code>~</code> thành <code>!</code>. Xem Thử sức 7-6.</p>
+ </div>
+
+ <h3>Dịch quá số bit của kiểu (bổ sung, nâng cao)</h3>
+ <p>Đẩy bit ra ngoài là chuyện bình thường. "Overflow" của phép dịch trong Rust là khi <b>số bit dịch</b> lớn hơn hoặc bằng độ rộng của kiểu:</p>
+ <div class="scroll"><table>
+  <tr><th>Tình huống</th><th>C</th><th>Rust</th></tr>
+  <tr><td>Bit bị đẩy ra ngoài (<code>0xFF_u8 &lt;&lt; 2</code>)</td><td>Mất bit</td><td>Mất bit, <b>không panic</b>: <code>0b1111_1100</code></td></tr>
+  <tr><td>Số bit dịch ≥ độ rộng, biết lúc compile (<code>1_u8 &lt;&lt; 8</code>)</td><td><b>Undefined behavior</b></td><td>error: this arithmetic operation will overflow</td></tr>
+  <tr><td>Như trên, tính lúc chạy</td><td>UB</td><td>Debug: panic <i>attempt to shift left with overflow</i>. Release: lấy số bit modulo độ rộng</td></tr>
+  <tr><td>Muốn hành vi rõ ràng</td><td>Tự kiểm tra</td><td><code>checked_shl(8)</code> → <code>None</code> · <code>wrapping_shl(8)</code> → 255</td></tr>
+ </table></div>
+<pre class="term"><code>[7] 0xFF_u8 &lt;&lt; 2 = 0b11111100 (bit mất, KHÔNG panic) · checked_shl(8) = None · wrapping_shl(8) = 255</code></pre>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Method có sẵn cho số nguyên</div>
+  <p>Đếm bit 1: <code>0xF0F0_u16.count_ones()</code> trả <code>8</code>. Còn có <code>leading_zeros()</code>, <code>trailing_zeros()</code>, <code>rotate_left()</code>, <code>swap_bytes()</code> (đổi endian), <code>reverse_bits()</code>. Trên Cortex-M, nhiều hàm này biên dịch thành đúng một lệnh máy như <code>CLZ</code>, <code>RBIT</code>, <code>REV</code>.</p>
+ </div>
+
+ <h2 id="ch07-9"><small>7.9 <i>· bài 38</i></small>Bài tập DIY-6.2: RGBA8888 sang RGB565</h2>
+ <p>Đề: nhận một màu <b>32-bit RGBA8888</b> dạng hex, đổi sang <b>16-bit RGB565</b>. Đây là định dạng màu của hầu hết LCD/TFT gắn vào vi điều khiển (ILI9341, ST7789…). Mắt người nhạy với màu xanh lá nhất, nên G được thêm 1 bit.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 260" role="img" aria-label="0xABCDEFEE: lấy 5 bit cao của R, 6 bit cao của G, 5 bit cao của B, ghép thành 0xAE7D"><text x="20" y="20" font-size="13" class="lab">RGBA8888 (32 bit)</text><text x="108" y="44" font-size="13" text-anchor="middle" font-weight="700" style="fill:var(--red)">R = 0xAB</text><rect x="40" y="54" width="15" height="30" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="47.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="57" y="54" width="15" height="30" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="64.5" y="75" font-size="13" text-anchor="middle" font-weight="700">0</text><rect x="74" y="54" width="15" height="30" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="81.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="91" y="54" width="15" height="30" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="98.5" y="75" font-size="13" text-anchor="middle" font-weight="700">0</text><rect x="108" y="54" width="15" height="30" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="115.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="125" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="132.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="142" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="149.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="159" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="166.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><text x="252" y="44" font-size="13" text-anchor="middle" font-weight="700" style="fill:var(--ok)">G = 0xCD</text><rect x="184" y="54" width="15" height="30" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="191.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="201" y="54" width="15" height="30" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="208.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="218" y="54" width="15" height="30" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="225.5" y="75" font-size="13" text-anchor="middle" font-weight="700">0</text><rect x="235" y="54" width="15" height="30" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="242.5" y="75" font-size="13" text-anchor="middle" font-weight="700">0</text><rect x="252" y="54" width="15" height="30" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="259.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="269" y="54" width="15" height="30" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="276.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="286" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="293.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="303" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="310.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><text x="396" y="44" font-size="13" text-anchor="middle" font-weight="700" style="fill:var(--blue)">B = 0xEF</text><rect x="328" y="54" width="15" height="30" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="335.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="345" y="54" width="15" height="30" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="352.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="362" y="54" width="15" height="30" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="369.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="379" y="54" width="15" height="30" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="386.5" y="75" font-size="13" text-anchor="middle" font-weight="700">0</text><rect x="396" y="54" width="15" height="30" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="403.5" y="75" font-size="13" text-anchor="middle" font-weight="700">1</text><rect x="413" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="420.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="430" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="437.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="447" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="454.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><text x="540" y="44" font-size="13" text-anchor="middle" font-weight="700" style="fill:var(--mute)">A = 0xEE (bỏ)</text><rect x="472" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="479.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="489" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="496.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="506" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="513.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="523" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="530.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">0</text><rect x="540" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="547.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="557" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="564.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="574" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="581.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">1</text><rect x="591" y="54" width="15" height="30" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/><text x="598.5" y="75" font-size="13" text-anchor="middle" style="fill:var(--mute)">0</text><text x="20" y="150" font-size="13" class="lab">RGB565 (16 bit)</text><text x="171.0" y="166" font-size="12" text-anchor="middle" font-weight="600" style="fill:var(--red)">R 15..11</text><rect x="106" y="176" width="24" height="32" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="118" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><rect x="132" y="176" width="24" height="32" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="144" y="198" font-size="14" text-anchor="middle" font-weight="700">0</text><rect x="158" y="176" width="24" height="32" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="170" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><rect x="184" y="176" width="24" height="32" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="196" y="198" font-size="14" text-anchor="middle" font-weight="700">0</text><rect x="210" y="176" width="24" height="32" fill="color-mix(in srgb,var(--red) 14%,var(--bg))" stroke="var(--red)" stroke-width="2"/><text x="222" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><text x="320.0" y="166" font-size="12" text-anchor="middle" font-weight="600" style="fill:var(--ok)">G 10..5</text><rect x="242" y="176" width="24" height="32" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="254" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><rect x="268" y="176" width="24" height="32" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="280" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><rect x="294" y="176" width="24" height="32" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="306" y="198" font-size="14" text-anchor="middle" font-weight="700">0</text><rect x="320" y="176" width="24" height="32" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="332" y="198" font-size="14" text-anchor="middle" font-weight="700">0</text><rect x="346" y="176" width="24" height="32" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="358" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><rect x="372" y="176" width="24" height="32" fill="color-mix(in srgb,var(--ok) 14%,var(--bg))" stroke="var(--ok)" stroke-width="2"/><text x="384" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><text x="469.0" y="166" font-size="12" text-anchor="middle" font-weight="600" style="fill:var(--blue)">B 4..0</text><rect x="404" y="176" width="24" height="32" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="416" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><rect x="430" y="176" width="24" height="32" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="442" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><rect x="456" y="176" width="24" height="32" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="468" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><rect x="482" y="176" width="24" height="32" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="494" y="198" font-size="14" text-anchor="middle" font-weight="700">0</text><rect x="508" y="176" width="24" height="32" fill="color-mix(in srgb,var(--blue) 14%,var(--bg))" stroke="var(--blue)" stroke-width="2"/><text x="520" y="198" font-size="14" text-anchor="middle" font-weight="700">1</text><path d="M82.5 88 L171.0 152" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 4" fill="none"/><path d="M235.0 88 L320.0 152" stroke="var(--ok)" stroke-width="2" stroke-dasharray="5 4" fill="none"/><path d="M370.5 88 L469.0 152" stroke="var(--blue)" stroke-width="2" stroke-dasharray="5 4" fill="none"/><text x="320" y="238" font-size="14" text-anchor="middle" font-weight="700">10101 110011 11101 = 1010 1110 0111 1101 = 0xAE7D</text></svg></div><figcaption><b>Hình 7-4.</b> <code>0xABCDEFEE</code> sang RGB565: mỗi kênh giữ các bit <b>cao nhất</b> (R 5, G 6, B 5), A bị bỏ, rồi ghép lại bằng <code>&lt;&lt;</code> và <code>|</code>.</figcaption></figure>
+ <p>Gợi ý của đề: tách R, G, B; giữ 5 bit cao của R và B, 6 bit cao của G; bỏ A; bỏ tiền tố <code>0x</code> bằng <code>trim_start_matches</code>; đổi chuỗi hex thành số bằng <code>u32::from_str_radix(s, 16)</code>.</p>
+ <div class="lcap">Listing 7-7 <span>trích từ exercises/s07_38_diy6_2_rgb565/src/main.rs</span></div>
+<pre><code>/// "0xABCDEFEE" / "0XABCDEFEE" / "ABCDEFEE" → 0xABCDEFEE
+fn parse_hex_to_u32(hex_str: &amp;str) -&gt; u32 {
+    let clean_hex_str = hex_str.trim_start_matches("0x").trim_start_matches("0X");
+    u32::from_str_radix(clean_hex_str, 16).expect("Failed to parse hex")
+}
+
+/// RRRRRRRR GGGGGGGG BBBBBBBB AAAAAAAA  →  RRRRR GGGGGG BBBBB
+fn rgba8888_to_rgb565(rgba: u32) -&gt; u16 {
+    // 1) Tách từng kênh 8-bit: dịch về bit 0 rồi giữ 8 bit thấp
+    let red = (rgba &gt;&gt; 24) &amp; 0xFF;
+    let green = (rgba &gt;&gt; 16) &amp; 0xFF;
+    let blue = (rgba &gt;&gt; 8) &amp; 0xFF;
+    // (alpha = rgba &amp; 0xFF → bỏ qua)
+
+    // 2) Giữ các bit CAO NHẤT: R 5 bit, G 6 bit, B 5 bit, rồi đặt vào đúng vị trí
+    let red_565 = (red &gt;&gt; 3) &lt;&lt; 11; // bit 15..11
+    let green_565 = (green &gt;&gt; 2) &lt;&lt; 5; // bit 10..5
+    let blue_565 = blue &gt;&gt; 3; // bit 4..0
+
+    // 3) Ghép bằng OR
+    (red_565 | green_565 | blue_565) as u16 // ≤ 0xFFFF nên `as u16` không mất dữ liệu
+}</code></pre>
+ <p>Trong <code>main</code>, dấu nhắc dùng <code>print!</code> (không xuống dòng) nên phải gọi <code>io::stdout().flush()</code> để nó hiện ra ngay (chương 2), và cần <code>use std::io::Write;</code> để có method <code>flush</code>.</p>
+<pre class="term"><code><span class="pr">$</span> echo 0xABCDEFEE | cargo run -q -p s07_38_diy6_2_rgb565
+Enter RGBA8888 data in hex format:
+<span class="hl">0xABCDEFEE RGB565 equivalent is 0xAE7D</span>
+  R = 0b10101011 → 5 bit cao 10101
+  G = 0b11001101 → 6 bit cao 110011
+  B = 0b11101111 → 5 bit cao 11101
+  RGB565 = 10101 110011 11101 = 0xAE7D</code></pre>
+ <p>Bộ test kiểm tra ví dụ của đề, các màu chuẩn (đỏ <code>0xF800</code>, xanh lá <code>0x07E0</code>, xanh dương <code>0x001F</code>, trắng <code>0xFFFF</code>, đen <code>0x0000</code>: đúng các hằng <code>#define RED 0xF800</code> trong thư viện LCD C), việc parse có và không có tiền tố, và chuỗi hex sai phải panic:</p>
+<pre><code>#[test]
+#[should_panic(expected = "Failed to parse hex")]
+fn parse_invalid_hex_panics() {
+    parse_hex_to_u32("0xGHIJ");
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo test -p s07_38_diy6_2_rgb565
+running 4 tests
+test tests::example_from_exercise ... ok
+test tests::parse_with_and_without_prefix ... ok
+test tests::parse_invalid_hex_panics - should panic ... ok
+test tests::pure_colors ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Phần bit giống hệt, phần xung quanh thì không</div>
+<pre><code>uint16_t rgba8888_to_rgb565(uint32_t rgba) {
+    uint8_t r = (rgba &gt;&gt; 24) &amp; 0xFF;
+    uint8_t g = (rgba &gt;&gt; 16) &amp; 0xFF;
+    uint8_t b = (rgba &gt;&gt; 8)  &amp; 0xFF;
+    return ((r &gt;&gt; 3) &lt;&lt; 11) | ((g &gt;&gt; 2) &lt;&lt; 5) | (b &gt;&gt; 3);  /* int promotion ngầm rồi cắt về uint16_t */
+}
+uint32_t v = strtoul("0xABCDEFEE", NULL, 16);              /* strtoul tự hiểu tiền tố 0x */</code></pre>
+  <ul class="notes">
+   <li>Rust bắt viết rõ <code>as u16</code> khi thu hẹp kiểu; C tự cắt ngầm.</li>
+   <li><code>from_str_radix</code> <b>không</b> tự bỏ <code>0x</code> như <code>strtoul</code>: <code>u32::from_str_radix("0xFF", 16)</code> trả <code>Err</code>. Vì vậy mới cần <code>trim_start_matches</code>.</li>
+   <li>Chuỗi sai thì <code>expect</code> panic có thông báo, thay vì <code>strtoul</code> âm thầm trả 0.</li>
+  </ul>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Tool chạy trên PC, dữ liệu nằm trong flash</div>
+  <p>Đổi icon PNG (RGBA) sang RGB565 để nạp vào flash cho màn hình TFT là việc rất hay gặp. Thường hàm này chạy <b>trên PC</b>, trong một tool sinh ra mảng <code>const IMAGE: [u16; N]</code>. Viết tool đó bằng Rust thì có sẵn test đi kèm, và chính hàm đó dùng lại được trong firmware.</p>
+ </div>
+
+ <h2 id="ch07-10"><small>7.10</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 7-1: Đèn báo pin</div>
+  <p>Viết <code>fn battery_led(mv: u32) -&gt; &amp;'static str</code>: từ 3900 mV trở lên là <code>"GREEN"</code>, từ 3500 là <code>"YELLOW"</code>, còn lại <code>"RED (blink)"</code>. Dùng <code>if</code> như expression.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn battery_led(mv: u32) -&gt; &amp;'static str {
+    if mv &gt;= 3900 {
+        "GREEN"
+    } else if mv &gt;= 3500 {
+        "YELLOW"
+    } else {
+        "RED (blink)"
+    }
+}</code></pre>
+<pre class="term"><code>[32-2] 4100 mV → GREEN
+[32-2] 3600 mV → YELLOW
+[32-2] 3300 mV → RED (blink)</code></pre>
+  <p><code>&amp;'static str</code> là chuỗi cố định nằm sẵn trong binary (học kỹ ở chương lifetime). Thứ tự kiểm tra từ cao xuống thấp là then chốt.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 7-2: Âm, chẵn hay lẻ?</div>
+  <p>Dùng <code>match</code> để phân loại một số: âm thì <code>"negative"</code>, chẵn thì <code>"even"</code>, lẻ thì <code>"odd"</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn classify(n: i32) -&gt; &amp;'static str {
+    match n {
+        n if n &lt; 0 =&gt; "negative",
+        n if n % 2 == 0 =&gt; "even",
+        _ =&gt; "odd",
+    }
+}</code></pre>
+<pre class="term"><code>[33-1] 4 → even
+[33-1] 7 → odd
+[33-1] -3 → negative
+[33-1] 0 → even</code></pre>
+  <p>Thứ tự arm quan trọng: kiểm tra âm <b>trước</b>, nếu không <code>-4</code> sẽ rơi vào "even".</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 7-3: Lệnh UART một byte</div>
+  <p><code>'R'</code> hoặc <code>'r'</code> là <code>"reset"</code>, <code>'0'</code> tới <code>'9'</code> là <code>"set level"</code>, <code>'?'</code> là <code>"status"</code>, còn lại <code>"unknown"</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn handle_cmd(byte: u8) -&gt; &amp;'static str {
+    match byte {
+        b'R' | b'r' =&gt; "reset",
+        b'0'..=b'9' =&gt; "set level",
+        b'?' =&gt; "status",
+        _ =&gt; "unknown",
+    }
+}</code></pre>
+<pre class="term"><code>[33-2] 'R' → reset
+[33-2] '5' → set level
+[33-2] '?' → status
+[33-2] 'x' → unknown</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 7-4: Kiểm tra cảm biến bằng if let và @</div>
+  <p>Dữ liệu dạng <code>(sensor_id, value)</code>: id 1 là nhiệt độ (hợp lệ -40..=125), id 2 là độ ẩm (hợp lệ 0..=100). Trả về thông báo bằng <code>if let .. else if let</code> với <code>@</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn check_reading(reading: (u8, i16)) -&gt; String {
+    if let (1, t @ -40..=125) = reading {
+        format!("temp sensor OK: {t}°C")
+    } else if let (1, t) = reading {
+        format!("temp sensor FAULT: {t} out of -40..=125")
+    } else if let (2, h @ 0..=100) = reading {
+        format!("humidity OK: {h}%")
+    } else {
+        format!("unknown sensor/value: {reading:?}")
+    }
+}</code></pre>
+<pre class="term"><code>[35-1] (1, 25) → temp sensor OK: 25°C
+[35-1] (1, 200) → temp sensor FAULT: 200 out of -40..=125
+[35-1] (2, 60) → humidity OK: 60%
+[35-1] (3, 1) → unknown sensor/value: (3, 1)</code></pre>
+  <p><code>(1, t @ -40..=125)</code> phải đứng <b>trước</b> <code>(1, t)</code>, nếu không mọi nhiệt độ đều thành FAULT. Viết lại bằng <code>match</code> thì giữ nguyên các pattern và bắt buộc thêm arm <code>_</code> thay cho <code>else</code> cuối, vì <code>match</code> phải exhaustive.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 7-5: Cho phép motor chạy</div>
+  <p>Viết <code>fn motor_allowed(temp_c: i16, current_ma: u16, estop: bool) -&gt; bool</code>. Motor chỉ chạy khi <b>không</b> nhấn E-stop, nhiệt độ trong -20..=85, và dòng điện dưới 1500 mA.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn motor_allowed(temp_c: i16, current_ma: u16, estop: bool) -&gt; bool {
+    !estop &amp;&amp; (-20..=85).contains(&amp;temp_c) &amp;&amp; current_ma &lt; 1500
+}</code></pre>
+<pre class="term"><code>[36-1] temp=40, current=800, estop=false → motor_allowed = true
+[36-1] temp=90, current=800, estop=false → motor_allowed = false
+[36-1] temp=40, current=2000, estop=false → motor_allowed = false
+[36-1] temp=40, current=800, estop=true → motor_allowed = false</code></pre>
+  <p><code>!estop</code> đứng đầu: E-stop bật thì short-circuit, các điều kiện sau khỏi tính.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 7-6: Đọc và ghi field MODE (read-modify-write)</div>
+  <p>Thanh ghi 16-bit <code>0xB5C3</code> có trường <code>MODE</code> ở bit 9..=11 (3 bit). Đọc <code>MODE</code>, rồi ghi <code>MODE = 0b101</code> mà không đổi các bit khác.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let mut reg: u16 = 0xB5C3;
+    const POS: u16 = 9;
+    const MASK: u16 = 0b111 &lt;&lt; POS; // 0x0E00
+    let mode = (reg &amp; MASK) &gt;&gt; POS;
+    println!("đọc:  reg = {reg:#06X}, MODE = {mode:#05b}");
+    reg = (reg &amp; !MASK) | ((0b101 &lt;&lt; POS) &amp; MASK);
+    println!("ghi:  reg = {reg:#06X}, MODE = {:#05b}", (reg &amp; MASK) &gt;&gt; POS);
+}</code></pre>
+<pre class="term"><code>đọc:  reg = 0xB5C3, MODE = 0b010
+ghi:  reg = 0xBBC3, MODE = 0b101</code></pre>
+  <p><code>0xB5C3</code> = <code>1011 0101 1100 0011</code>; bit 11..9 là <code>010</code>. Xóa field bằng <code>&amp; !MASK</code>, ghi <code>101</code> vào, nibble <code>0101</code> thành <code>1011</code> (B). Đây đúng là mẫu <code>REG = (REG &amp; ~MASK) | (val &lt;&lt; POS)</code> của C.</p>
+ </div>
+
+ <h2 id="ch07-11"><small>7.11</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>let n = 3; if n { ... }</code> có compile không? <span class="o">A. Có, vì 3 khác 0 · B. Không: expected bool, found integer</span></li>
+  <li><code>let v = if ok { 1; } else { 2; };</code> thì <code>v</code> là gì? <span class="o">A. 1 hoặc 2 · B. () · C. Lỗi compile</span></li>
+  <li><code>let v = if ok { 1 } else { "one" };</code> thì sao? <span class="o">A. Compile được · B. Lỗi: `if` and `else` have incompatible types</span></li>
+  <li>Một arm của <code>match</code> khớp rồi, chương trình có chạy tiếp arm bên dưới không? <span class="o">A. Có, nếu không có break · B. Không bao giờ</span></li>
+  <li>Vì sao với <code>enum State</code> nên hạn chế dùng <code>_</code> trong <code>match</code>? <span class="o">A. Chạy chậm hơn · B. Để compiler báo lỗi khi thêm trạng thái mới mà quên xử lý</span></li>
+  <li><code>if let (_, y @ 1..=4) = (9, 4)</code>: <code>y</code> bằng bao nhiêu? <span class="o">A. Không khớp · B. y = 4</span></li>
+  <li><code>false &amp;&amp; f()</code>: <code>f()</code> có được gọi không? <span class="o">A. Có · B. Không (short-circuit)</span></li>
+  <li>Trong Rust, <code>reg &amp; MASK != 0</code> được hiểu là? <span class="o">A. (reg &amp; MASK) != 0 · B. reg &amp; (MASK != 0)</span></li>
+  <li><code>0x80_u8 &gt;&gt; 1</code> và <code>(0x80_u8 as i8) &gt;&gt; 1</code> lần lượt bằng? <span class="o">A. 64 và 64 · B. 64 và -64 · C. -64 và -64</span></li>
+  <li>Lấy 5 bit cao của một byte <code>x</code> bằng cách nào? <span class="o">A. x &amp; 0x1F · B. x &gt;&gt; 3 · C. x &lt;&lt; 3</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Điều kiện phải là <code>bool</code> (E0308)</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Dấu <code>;</code> biến expression thành statement, khối có giá trị <code>()</code></td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Hai nhánh phải cùng kiểu</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Không có fall-through, không cần <code>break</code></td></tr>
+  <tr><td>5</td><td><b>B</b></td><td><code>_</code> "nuốt" trạng thái mới, giống <code>default</code> của C</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td><code>..=</code> gồm cả 4; <code>@</code> gán giá trị khớp vào <code>y</code></td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Vế trái <code>false</code> thì AND chắc chắn <code>false</code></td></tr>
+  <tr><td>8</td><td><b>A</b></td><td><code>&amp;</code> ưu tiên hơn <code>!=</code>; trong C thì ngược lại (B)</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td><code>u8</code> điền 0; <code>i8</code> chép bit dấu: <code>1100_0000</code> = -64</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td><code>x &amp; 0x1F</code> lấy 5 bit <b>thấp</b></td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li><code>if</code>: điều kiện <b>bắt buộc là <code>bool</code></b>, không cần <code>( )</code>, <b>bắt buộc <code>{ }</code></b>. <code>if</code> là expression: <code>let x = if c { a } else { b };</code> (hai nhánh cùng kiểu, không <code>;</code> cuối nhánh). Thay hẳn <code>?:</code> của C.</li>
+   <li>Nhánh kết thúc bằng <code>;</code> thì trả về <code>()</code> (unit), tức "không có giá trị đáng kể".</li>
+   <li><code>match</code>: <b>bắt buộc xét hết mọi trường hợp</b> (<code>_</code> = default), <b>không fall-through</b>, pattern gồm giá trị, khoảng <code>1..=5</code>, tuple, mảng, <code>|</code>, guard <code>if</code>. Chỉ cần <code>bool</code> thì <code>matches!(expr, pattern)</code>.</li>
+   <li><code>if let PATTERN = VALUE</code>: <code>match</code> một pattern. <code>y @ 1..=4</code> vừa kiểm tra vừa lấy giá trị.</li>
+   <li>So sánh <code>== != &lt; &gt; &lt;= &gt;=</code> ra <code>bool</code>, dựa trên <code>PartialEq</code>/<code>PartialOrd</code>, hai vế cùng kiểu. Logic <code>! &amp;&amp; ||</code> chỉ nhận <code>bool</code>, có short-circuit, không overload được.</li>
+   <li>Bitwise <code>! &amp; | ^ &lt;&lt; &gt;&gt;</code>: <b><code>!</code> thay <code>~</code></b>; <code>&gt;&gt;</code> số có dấu là arithmetic; set <code>|= 1&lt;&lt;n</code>, clear <code>&amp;= !(1&lt;&lt;n)</code>, toggle <code>^= 1&lt;&lt;n</code>; trích field <code>(x &gt;&gt; POS) &amp; MASK</code>.</li>
+   <li>Khác C: không có "số khác 0 là true"; thiếu case là lỗi compile; dịch quá độ rộng và dịch số âm được định nghĩa rõ thay vì UB.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 7</span><span>Tiếp theo: Chuỗi ký tự String và &amp;str · Udemy bài 39</span></div>
+</div></div>
+</section>

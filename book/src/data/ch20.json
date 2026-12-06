@@ -1,0 +1,114 @@
+{
+ "errors": [
+  {
+   "code": "E0425",
+   "msg": "cannot find function in this scope",
+   "hint": "Hàm ở module khác: dùng crate::/super:: hoặc use. Hàm sau #[cfg(feature)] chưa bật thì bật feature.",
+   "where": "ch20-6"
+  },
+  {
+   "code": "E0603",
+   "msg": "item is private",
+   "hint": "Item (hàm, struct, module) chưa pub hoặc nằm ngoài nhánh được thấy. Thêm pub, pub(crate), hoặc re-export bằng pub use.",
+   "where": "ch20-7"
+  },
+  {
+   "code": "E0451",
+   "msg": "field of struct is private",
+   "hint": "pub struct chưa đủ: field cũng phải pub để tạo bằng literal, hoặc viết constructor new().",
+   "where": "ch20-6"
+  },
+  {
+   "code": "E0616",
+   "msg": "field `year` of struct `Car` is private",
+   "hint": "Đọc/ghi qua getter và setter thay vì truy cập field trực tiếp.",
+   "where": "ch20-8"
+  },
+  {
+   "code": "E0433",
+   "msg": "cannot find module or crate in this scope",
+   "hint": "Thiếu dòng mod x; ở file cha.",
+   "where": "ch20-9"
+  },
+  {
+   "code": "E0761",
+   "msg": "file for module found at both x.rs and x/mod.rs",
+   "hint": "Xóa hoặc đổi tên một trong hai file.",
+   "where": "ch20-9"
+  }
+ ],
+ "terms": [
+  {
+   "en": "package",
+   "vi": "gói",
+   "note": "Cargo.toml + ít nhất một crate",
+   "where": "ch20-1"
+  },
+  {
+   "en": "crate",
+   "vi": "đơn vị biên dịch",
+   "note": "binary (main.rs, src/bin) hoặc library (lib.rs)",
+   "where": "ch20-1"
+  },
+  {
+   "en": "crate root",
+   "vi": "gốc crate",
+   "note": "file compiler bắt đầu biên dịch, module gốc gọi bằng crate",
+   "where": "ch20-3"
+  },
+  {
+   "en": "workspace",
+   "vi": "không gian làm việc",
+   "note": "nhiều package, một Cargo.lock, một target/",
+   "where": "ch20-1"
+  },
+  {
+   "en": "Cargo.lock",
+   "vi": "file khóa phiên bản",
+   "note": "ghim phiên bản chính xác, build tái lập được",
+   "where": "ch20-1"
+  },
+  {
+   "en": "semantic versioning",
+   "vi": "đánh phiên bản ngữ nghĩa",
+   "note": "MAJOR.MINOR.PATCH, caret ^ mặc định",
+   "where": "ch20-2"
+  },
+  {
+   "en": "feature",
+   "vi": "tính năng biên dịch có điều kiện",
+   "note": "[features], #[cfg(feature = \"..\")]",
+   "where": "ch20-4"
+  },
+  {
+   "en": "edition",
+   "vi": "phiên bản ngôn ngữ",
+   "note": "2015/2018/2021/2024, theo từng crate",
+   "where": "ch20-5"
+  },
+  {
+   "en": "raw identifier",
+   "vi": "định danh thô",
+   "note": "r#async dùng từ khóa làm tên",
+   "where": "ch20-5"
+  },
+  {
+   "en": "module",
+   "vi": "mô-đun",
+   "note": "mod, cây namespace, mặc định private",
+   "where": "ch20-6"
+  },
+  {
+   "en": "visibility",
+   "vi": "phạm vi nhìn thấy",
+   "note": "pub, pub(crate), pub(super)",
+   "where": "ch20-7"
+  },
+  {
+   "en": "re-export",
+   "vi": "xuất lại",
+   "note": "pub use, giấu cấu trúc bên trong",
+   "where": "ch20-10"
+  }
+ ]
+}

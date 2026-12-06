@@ -1,0 +1,2136 @@
+<section class="chapter" id="ch19" data-title="Closure và Iterator">
+<div class="band"><div class="page">
+<div class="head"><span>Phần IV · Viết code chắc chắn</span><span>Udemy bài 125–157</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 19</div>
+  <h1>Closure và Iterator: Bếp nấu theo order</h1>
+  <p class="orig">Closures and Iterators</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Viết closure từ dạng đầy đủ tới dạng một dòng, và vì sao kiểu bị "chốt" ở lần gọi đầu</li>
+    <li>Closure mang theo biến bên ngoài: mượn đọc, mượn sửa, hay <code>move</code> hẳn vào trong</li>
+    <li><code>Fn</code>, <code>FnMut</code>, <code>FnOnce</code>: compiler tự gắn, bạn chỉ chọn bound</li>
+    <li>Truyền và cất closure: con trỏ hàm, generic, <code>Box&lt;dyn Fn&gt;</code></li>
+    <li>Iterator chỉ là một struct có <code>next()</code>, và vòng <code>for</code> thật ra là gì</li>
+    <li>Adaptor lười và consumer: không ai gọi món thì bếp không nấu</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Bên trái: phiếu món closure kèm giỏ nguyên liệu mượn biến gain. Bên phải: bếp nấu theo order gồm iter, map, filter, sum; sum hỏi món tiếp thì các trạm mới làm.">
+   <text x="20" y="24" font-size="13" class="lab">PHIẾU MÓN · CLOSURE</text>
+   <rect x="20" y="36" width="190" height="124" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="34" y="60" font-size="12" style="fill:var(--mute)">công thức</text>
+   <text x="34" y="86" font-size="17" font-weight="600" style="fill:var(--acc)">|x| x * gain</text>
+   <rect x="34" y="104" width="162" height="40" rx="4" fill="var(--tint)" stroke="var(--rule)" stroke-width="2" stroke-dasharray="6 5"/>
+   <text x="44" y="129" font-size="13">giỏ mang theo: &amp;gain</text>
+   <path d="M115 144 L115 200" stroke="var(--blue)" stroke-width="3" stroke-dasharray="6 5" fill="none"/>
+   <path d="M108 190 115 204 122 190Z" fill="var(--blue)"/>
+   <rect x="20" y="206" width="190" height="50" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="34" y="236" font-size="15" font-weight="600">gain = 2</text>
+   <text x="20" y="276" font-size="12" style="fill:var(--mute)">nguyên liệu vẫn ở tủ lạnh (stack)</text>
+   <text x="244" y="24" font-size="13" class="lab">BẾP THEO ORDER · ITERATOR</text>
+   <g font-size="14">
+    <rect x="244" y="38" width="150" height="38" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="256" y="62">v.iter()  1 2 3 4</text>
+    <rect x="244" y="98" width="150" height="38" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="256" y="122">map  x * x</text>
+    <rect x="244" y="158" width="150" height="38" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="256" y="182">filter  chẵn?</text>
+    <rect x="244" y="218" width="150" height="38" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="256" y="242" font-weight="600">sum (thực khách)</text>
+   </g>
+   <g stroke="var(--acc)" stroke-width="3"><path d="M290 76v18M290 136v18M290 196v18"/></g>
+   <g fill="var(--acc)"><path d="M284 88 290 98 296 88Z M284 148 290 158 296 148Z M284 208 290 218 296 208Z"/></g>
+   <g stroke="var(--blue)" stroke-width="3" stroke-dasharray="5 4" fill="none"><path d="M420 237V57H398M420 117H398M420 177H398"/></g>
+   <g fill="var(--blue)"><path d="M404 51 394 57 404 63Z M404 111 394 117 404 123Z M404 171 394 177 404 183Z"/></g>
+   <text x="406" y="284" font-size="12" text-anchor="end" style="fill:var(--blue)">"món tiếp?" = next()</text>
+  </svg>
+  <figcaption><b>Hình 19-1.</b> Closure là phiếu món kèm giỏ nguyên liệu mang theo. Iterator là bếp nấu theo order: thực khách (consumer) hỏi "món tiếp?" thì từng trạm mới làm, mỗi lần một món.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Hồi viết firmware C, mỗi lần đăng ký callback cho timer FreeRTOS là một lần nhét dữ liệu vào <code>pvTimerID</code> kiểu <code>void*</code>, rồi trong callback lại ép kiểu ngược ra, cầu trời đừng ép sai. Rust có một thứ làm việc đó tự động và an toàn kiểu: <b>closure</b>. Còn vòng <code>for</code> bạn viết từ chương 10 thật ra chạy trên một thứ khác nữa: <b>iterator</b>. Chương này mổ xẻ cả hai.</p>
+ <p>Hình ảnh xuyên suốt chương là <b>một căn bếp</b>. Closure là <b>phiếu món</b>: ghi công thức, kèm một giỏ nguyên liệu lấy từ tủ lạnh (biến xung quanh). Giỏ có thể chỉ <i>mượn xem</i>, <i>mượn để sửa</i>, hoặc <i>mang hẳn về</i>. Iterator là <b>bếp nấu theo order</b>: các trạm sơ chế (<code>map</code>, <code>filter</code>) đứng yên cho tới khi thực khách (<code>sum</code>, <code>collect</code>) gọi "món tiếp?".</p>
+ <p>Thật ra bạn đã dùng closure từ trước mà chưa gọi tên: <code>catch_unwind(|| ...)</code>, <code>retain</code>, <code>or_insert_with(|| ...)</code>, <code>ok_or_else(|| ...)</code>, <code>map_err(|e| ...)</code>. Giờ là lúc biết chúng là gì.</p>
+ <p class="cap">Chương đi theo thứ tự dễ học, không theo đúng số bài Udemy. Ví dụ bài 138 được đặt sau bài 140–141, vì nó tiếp nối bài tập Hotel bookings của bài 140. Số bài gốc luôn ghi ở đầu mỗi mục.</p>
+
+ <h2 id="ch19-1"><small>19.1 <i>· bài 125</i></small>Closure là gì? Cú pháp và suy luận kiểu</h2>
+ <p><b>Closure</b> (bao đóng) là một <b>hàm ẩn danh</b>, không có tên, và có khả năng <b>capture</b> (bắt giữ) biến từ môi trường xung quanh. Bạn dùng nó để:</p>
+ <ul class="notes">
+  <li>truyền hàm làm đối số cho hàm khác, hoặc trả về hàm từ một hàm;</li>
+  <li>tùy biến cách xử lý collection (<code>filter</code>, <code>retain</code>, <code>sort_by_key</code>…);</li>
+  <li>viết event handler (callback), tạo iterator tùy biến, hoặc đơn giản là cất một hàm vào biến.</li>
+ </ul>
+ <p>Cú pháp: tham số nằm giữa <b>hai dấu gạch đứng</b> <code>|…|</code>, sau đó là thân hàm. Viết đầy đủ trông như hàm thường, rồi bạn có thể gọt dần:</p>
+ <div class="lcap">Listing 19-1 <span>trích từ projects/s19_125_closures_intro/src/main.rs</span></div>
+<pre><code>let add_one_v1 = |x: i32| -&gt; i32 { return x + 1; }; // đầy đủ (giống slide)
+let add_one_v2 = |x: i32| -&gt; i32 { x + 1 };         // bỏ `return`
+let add_one_v3 = |x: i32| x + 1;                    // bỏ kiểu trả về và { }
+let add_one = |x| x + 1;                            // bỏ kiểu tham số
+
+let clamp_and_scale = |raw: u16| {                  // thân nhiều dòng → bắt buộc { }
+    let clamped = raw.min(4095);                    // ADC 12-bit
+    u32::from(clamped) * 3300 / 4095                // giá trị cuối → trả về
+};
+let add_closure = |x, y| x + y;                     // nhiều tham số</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_125_closures_intro
+[1] v1(5) = 6, v2(5) = 6, v3(5) = 6, add_one(5) = 6
+[2] clamp_and_scale(2048) = 1650 mV, clamp_and_scale(5000) = 3300 mV
+[3] add_closure(2, 3) = 5, add(5, 10) = 15</code></pre>
+ <ul class="notes">
+  <li>Thân <b>nhiều dòng</b> thì bắt buộc có <code>{ }</code>, giá trị trả về là biểu thức cuối.</li>
+  <li>Đã ghi kiểu trả về <code>-&gt; i32</code> thì cũng <b>bắt buộc</b> có <code>{ }</code>.</li>
+ </ul>
+ <div class="scroll"><table>
+  <tr><th></th><th>Hàm thường <code>fn add(x: i32, y: i32) -&gt; i32</code></th><th>Closure <code>let add = |x, y| x + y;</code></th></tr>
+  <tr><td>Tên</td><td>Có</td><td>Không (gán vào biến)</td></tr>
+  <tr><td>Kiểu tham số, trả về</td><td><b>Bắt buộc</b> ghi</td><td>Thường tự suy ra</td></tr>
+  <tr><td>Định nghĩa ở đâu</td><td>Cấp module (lồng trong hàm được, nhưng không thấy biến cục bộ)</td><td>Ngay tại chỗ, trong thân hàm khác</td></tr>
+  <tr><td>Capture biến xung quanh</td><td>Không</td><td>Có (mục 19.2)</td></tr>
+ </table></div>
+
+ <h3>Kiểu bị "chốt" ở lần dùng đầu tiên</h3>
+ <p>Không ghi kiểu thì compiler suy ra từ <b>lần dùng đầu tiên</b>, và từ đó kiểu là cố định. Closure không phải generic:</p>
+<pre><code>let identity = |x| x;
+let a = identity(5);       // chốt: x là số nguyên
+let b = identity(5.0);</code></pre>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+  expected integer, found floating-point number</code></pre>
+ <p>Ví dụ trên slide cũng vậy: <code>let add = |a, b| a + b; add(2_u8, 3_u8);</code> chốt kiểu <code>u8</code>, nên gọi tiếp <code>add(5, 256)</code> sẽ bị báo <code>error: literal out of range for `u8`</code>.</p>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Rust không bao giờ đổi kiểu ngầm (slide trang 221)</div>
+  <p>Slide viết <code>add(2, 3)</code> rồi <code>add(5, 7u32)</code> chạy được "vì 7u32 được chuyển ngầm sang i32". Không đúng. <code>add(2, 3)</code> chỉ cho compiler biết "đây là một số nguyên" (<code>{integer}</code>, <b>chưa chốt</b> là <code>i32</code>). Tới <code>add(5, 7u32)</code> thì compiler chốt <b>cả hai lần gọi</b> là <code>u32</code>. Chương trình in kiểu thật ra để chứng minh:</p>
+<pre class="term"><code>[4] identity(5) = 5
+[4] r1 = 5 (<span class="hl">u32</span>), r2 = 12 (<span class="hl">u32</span>)</code></pre>
+ </div>
+
+ <h3>Mỗi closure có một kiểu riêng, không tên</h3>
+ <p>Compiler sinh ra một kiểu ẩn danh cho <b>từng</b> closure. Bạn không viết được tên kiểu đó (vì vậy mới cần trait <code>Fn</code> ở mục 19.4). Closure không capture gì thì nặng đúng <b>0 byte</b>, và ép được thành <b>con trỏ hàm</b> <code>fn</code>:</p>
+<pre><code>let f: fn(i32) -&gt; i32 = |x| x + 1;   // closure không capture → con trỏ hàm
+let g: fn(i32) -&gt; i32 = double;      // hàm thường cũng vậy
+let table: [fn(i32) -&gt; i32; 3] = [|x| x + 1, double, |x| x * x];  // bảng callback</code></pre>
+<pre class="term"><code>[5] type of add_one = s19_125_closures_intro::main::{{closure}}
+[5] type of add_one_v3 = s19_125_closures_intro::main::{{closure}}
+[5] size_of_val(&amp;add_one) = <span class="hl">0 byte</span> (không capture gì)
+[6] f(5) = 6, g(5) = 10, size_of_val(&amp;f) = <span class="hl">8 byte</span> (1 con trỏ)
+[6] table[0](7) = 8
+[6] table[1](7) = 14
+[6] table[2](7) = 49</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C không có hàm ẩn danh</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>C++</th><th>Rust</th></tr>
+   <tr><td>Hàm ẩn danh</td><td>Không có</td><td>Lambda <code>[](int x){ return x + 1; }</code></td><td>Closure <code>|x| x + 1</code></td></tr>
+   <tr><td>Callback có dữ liệu</td><td>Con trỏ hàm + <code>void *ctx</code>, tự quản lý</td><td>Lambda có capture list</td><td>Closure tự capture</td></tr>
+   <tr><td>Ví dụ</td><td><code>qsort(arr, n, sz, cmp)</code>: <code>cmp</code> không thấy biến cục bộ</td><td><code>std::sort(…, [&amp;](..){..})</code></td><td><code>v.sort_by_key(|x| ..)</code></td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Sắp xếp mẫu cảm biến theo khóa</div>
+  <p><code>xTimerCreate(…, pvTimerID, callback)</code> của FreeRTOS chỉ nhận con trỏ hàm, dữ liệu phải nhét vào <code>void*</code>. Closure Rust gói cả hai. Ví dụ quen thuộc nhất là closure trả về <b>khóa</b> để sắp xếp:</p>
+<pre><code>let mut readings = [(3_u8, 27.5_f32), (1, 25.0), (2, 31.2)]; // (sensor_id, temp)
+readings.sort_by_key(|&amp;(id, _)| id);
+readings.sort_by(|a, b| b.1.total_cmp(&amp;a.1));               // nhiệt độ giảm dần</code></pre>
+<pre class="term"><code>[8] sort by id   : [(1, 25.0), (2, 31.2), (3, 27.5)]
+[8] sort by temp ↓: [(2, 31.2), (3, 27.5), (1, 25.0)]</code></pre>
+ </div>
+
+ <h2 id="ch19-2"><small>19.2 <i>· bài 126</i></small>Mang nguyên liệu theo: mượn đọc, mượn sửa hay move</h2>
+ <p>"Môi trường xung quanh" là các biến trong scope nơi closure được viết. Closure dùng được chúng, còn hàm thường lồng bên trong thì không:</p>
+<pre><code>let outer = 10;
+fn inner() -&gt; i32 { outer + 1 }</code></pre>
+<pre class="err"><code><span class="e">error[E0434]</span>: can't capture dynamic environment in a fn item
+  help: use the `|| { ... }` closure form instead</code></pre>
+ <p>Viết <code>let inner = || outer + 1;</code> là xong. Câu hỏi thú vị là: giỏ nguyên liệu của phiếu món chứa <i>cái gì</i>? Compiler tự chọn cách <b>nhẹ nhất</b> mà thân closure cần:</p>
+ <div class="scroll"><table>
+  <tr><th>Cách capture</th><th>Khi nào</th><th>Closure chứa</th><th><code>size_of_val</code> (đo thật)</th></tr>
+  <tr><td>① Mượn đọc <code>&amp;x</code></td><td>Thân chỉ <b>đọc</b> x</td><td><code>&amp;i32</code></td><td>8</td></tr>
+  <tr><td>② Mượn sửa <code>&amp;mut x</code></td><td>Thân <b>sửa</b> x</td><td><code>&amp;mut i32</code></td><td>8</td></tr>
+  <tr><td>③ Sở hữu (<code>move</code>)</td><td>Có chữ <code>move</code>, hoặc thân <b>tiêu thụ</b> x</td><td><code>i32</code> / <code>String</code></td><td>4 / 24</td></tr>
+  <tr><td>Không capture</td><td></td><td>(rỗng)</td><td>0</td></tr>
+ </table></div>
+ <p>Bấm từng bước để xem "giỏ" của mỗi closure, tức là struct ẩn danh mà compiler sinh ra.</p>
+</section>
+
+<div class="sim" id="ch19-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const Y=[44,118,192,266];
+const v=(r,n,val,o)=>cell(36,Y[r],218,56,n,val,o||{});
+const c=(r,n,val,o)=>cell(380,Y[r],240,56,n,val,Object.assign({c:'var(--blue)'},o||{}));
+const ref=(r,col)=>arrow(380,Y[r]+28,256,Y[r]+28,col||'var(--blue)');
+const dbl=(r)=>line(380,Y[r]+22,258,Y[r]+22,'var(--acc)',{head:false})+arrow(380,Y[r]+34,256,Y[r]+34,'var(--acc)');
+const row0=(hl)=>v(0,'x: i32','10',{hl:hl})+c(0,'print · 8 byte · Fn','{ x: &x }',{hl:hl})+ref(0);
+const row1=(val,hl)=>v(1,'y: i32',val,{hl:hl})+c(1,'inc · 8 byte · FnMut','{ y: &mut y }',{hl:hl,c:'var(--acc)'})+dbl(1);
+const row2=(cv,hl)=>v(2,'n: i32 (gốc)','10')+c(2,'own · 4 byte · move','{ n: '+cv+' }  bản sao',{hl:hl})+txt(316,Y[2]+34,'copy',{a:'middle',fs:12,c:'var(--mute)'});
+SIM.mount('ch19-sim1',{
+ title:'Mô phỏng 19-1 · Closure mang gì trong giỏ?',sub:'kích thước lấy từ output thật của s19_126',
+ W:640,H:340,
+ code:['let x = 10;','let print = || println!("x = {x}");','let mut y = 10;','let mut inc = || y += 1;','inc(); inc();','let mut n = 10;','let mut own = move || n += 1;','own(); own();','let mut s = String::from("10");','let mut append = move || s.push(\'1\');','// println!("{s}");  ⛔ E0382'],
+ bg:()=>region(20,30,250,300,'BIẾN GỐC (stack của main)')+region(364,30,272,300,'CLOSURE = STRUCT ẨN DANH'),
+ steps:[
+  {l:1,t:'Biến gốc',x:'x = 10 nằm trên stack của main. Chưa có closure nào.',d:()=>v(0,'x: i32','10',{hl:1})},
+  {l:2,t:'Mượn đọc',x:'Thân closure chỉ đọc x, nên compiler cho closure giữ &x: một reference 8 byte. x vẫn đọc được ở ngoài, gọi print bao nhiêu lần cũng được.',d:()=>row0(1)},
+  {l:[3,4],t:'Mượn sửa',x:'Thân sửa y, nên closure giữ &mut y. Đây là mượn độc quyền: chừng nào inc còn được dùng, không ai khác đọc y được (E0502). Vì gọi inc là sửa giỏ, biến inc phải khai báo mut (thiếu thì E0596).',d:()=>row0(0)+row1('10',1)},
+  {l:5,t:'Gọi inc() hai lần',x:'Mỗi lần gọi đi theo &mut y và sửa thẳng y gốc: 10 → 11 → 12. Ô output bên dưới là output thật của bài (chương trình gốc đặt tên mọi biến là x).',out:'[3] x = 11\n[3] x = 12',d:()=>row0(0)+row1('12',1)},
+  {l:[6,7],t:'move: chép vào giỏ',x:'Có chữ move nên closure sở hữu dữ liệu. i32 là Copy, nên giỏ chứa một bản sao 4 byte, không có mũi tên nào trỏ về n.',d:()=>row0(0)+row1('12',0)+row2('10',1)},
+  {l:8,t:'Sửa bản sao',x:'own() sửa n bên trong closure: 11 rồi 12. Biến n gốc vẫn là 10. Output thật của bài: closure\'s x = 11, 12, x gốc = 10.',out:'[4] closure\'s x = 11\n[4] closure\'s x = 12\n[4] x gốc = 10, size_of_val(&print) = 4 byte (= 1 i32)',d:()=>row0(0)+row1('12',0)+row2('12',1)},
+  {l:[9,10],t:'move một String',x:'String không Copy, nên move chuyển hẳn String vào closure: giỏ nặng 24 byte (ptr, len, cap). Biến s gốc bị gạch, chuỗi ký tự trên heap giờ thuộc về closure.',out:'[5] size_of_val(&append) = 24 byte (= 1 String: ptr + len + cap)',d:()=>row0(0)+row1('12',0)+row2('12',0)+v(3,'s: String','',{dead:1,deadText:'(đã move vào closure)'})+c(3,'append · 24 byte · move','{ s: String "10" }',{hl:1,c:'var(--acc)'})+line(380,Y[3]+28,262,Y[3]+28,'var(--acc)',{dash:1})},
+  {l:11,t:'Dùng s sau khi move',x:'Bỏ comment dòng 11 thì compiler báo error[E0382]: borrow of moved value: `s`, chỉ ngay chỗ "value moved into closure here".',d:()=>row0(0)+row1('12',0)+row2('12',0)+v(3,'s: String','',{dead:1,deadText:'(đã move vào closure)'})+c(3,'append · 24 byte · move','{ s: String "10" }',{c:'var(--acc)'})+txt(145,Y[3]-6,'✕ E0382',{a:'middle',fs:14,w:600,c:'var(--red)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <p>Mô phỏng ở trên rút từ chương trình thật. Đây là output đầy đủ:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_126_closure_capture
+[0] inner() = 11
+[1] add(2, 3) = 5, size = 0 byte
+[2] x = 10
+[2] x = 10
+[2] vẫn đọc x được bên ngoài: 10, size_of_val(&amp;print) = 8 byte (= 1 reference)
+[3] x = 11
+[3] x = 12
+[3] sau khi closure dùng xong: x = 12, size = 8 byte
+[4] closure's x = 11
+[4] closure's x = 12
+[4] x gốc = 10, size_of_val(&amp;print) = 4 byte (= 1 i32)
+[5] closure's s = 101
+[5] closure's s = 1011
+[5] size_of_val(&amp;append) = 24 byte (= 1 String: ptr + len + cap)
+[6] consume() trả về "101"
+[7] p.x = 11, p.y (qua y_ref) = 2
+[8] sensor 7: avg = 126</code></pre>
+
+ <h3>Ba lỗi bạn sẽ gặp với capture</h3>
+ <div class="scroll"><table>
+  <tr><th>Tình huống</th><th>Lỗi</th></tr>
+  <tr><td>Closure sửa biến nhưng khai báo <code>let inc = …</code> (thiếu <code>mut</code>)</td><td><code>error[E0596]: cannot borrow `inc` as mutable, as it is not declared as mutable</code></td></tr>
+  <tr><td>Đọc <code>x</code> ở giữa hai lần gọi <code>inc()</code></td><td><code>error[E0502]: cannot borrow `x` as immutable because it is also borrowed as mutable</code></td></tr>
+  <tr><td>Closure mượn biến trong một block, nhưng closure sống lâu hơn block</td><td><code>error[E0597]: `x` does not live long enough</code></td></tr>
+ </table></div>
+ <p>Lỗi thứ ba là lý do <code>move</code> tồn tại. Closure dưới đây được gán cho biến <code>print</code> khai báo ngoài block, còn <code>x</code> chết ở dấu <code>}</code>:</p>
+<pre><code>let mut print;
+{
+    let mut x = 10;
+    print = || { x += 1; println!("{x}"); };  // ⛔ E0597
+}
+print();</code></pre>
+ <p>Thêm <code>move ||</code> thì closure mang <code>x</code> theo luôn, khỏi lo <code>x</code> chết. Lỗi thứ hai cũng không có gì mới: closure giữ <code>&amp;mut x</code>, nên quy tắc "một người ghi <b>hoặc</b> nhiều người đọc" của chương 6 vẫn áp dụng y nguyên.</p>
+
+ <h3>Closure chỉ gọi được một lần</h3>
+ <p>Nếu thân closure <b>chuyển</b> giá trị đã capture ra ngoài (ví dụ trả nó về), thì sau lần gọi đầu giỏ đã trống:</p>
+<pre><code>let mut s = String::from("10");
+let consume = || { s.push('1'); s };   // trả s ra ngoài
+let owned = consume();                 // "101"
+consume();</code></pre>
+<pre class="err"><code><span class="e">error[E0382]</span>: use of moved value: `consume`
+  note: closure cannot be invoked more than once because it moves the variable `s` out of its environment
+  note: this value implements `FnOnce`, which causes it to be moved when called</code></pre>
+ <p>Compiler tự suy ra closure này chỉ là <code>FnOnce</code>. Cái tên này sẽ quay lại ở mục 19.4.</p>
+
+ <h3>Chỉ capture đúng field cần dùng (bổ sung, Rust 2021)</h3>
+<pre><code>let mut p = Point { x: 1, y: 2 };
+let mut move_x = || p.x += 10;   // chỉ mượn &amp;mut p.x
+let y_ref = &amp;p.y;                // vẫn mượn p.y được cùng lúc
+move_x();</code></pre>
+ <p>Output: <code>[7] p.x = 11, p.y (qua y_ref) = 2</code>. Gọi là <b>disjoint capture</b>. Trước Rust 2021, closure capture <i>cả</i> <code>p</code>, nên dòng <code>&amp;p.y</code> sẽ lỗi.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">So với lambda C++</div>
+  <div class="scroll"><table>
+   <tr><th>C++</th><th>Rust</th></tr>
+   <tr><td><code>[&amp;]</code> mượn tất cả</td><td>Mặc định: compiler chọn <code>&amp;</code> hoặc <code>&amp;mut</code> theo cách dùng</td></tr>
+   <tr><td><code>[=]</code> copy tất cả</td><td><code>move ||</code></td></tr>
+   <tr><td><code>[x, &amp;y]</code> liệt kê từng biến</td><td>Không có danh sách: compiler tự suy ra (cần trộn thì <code>move</code> + biến tạm)</td></tr>
+   <tr><td>Lambda giữ <code>&amp;</code> tới biến đã chết: dangling, UB</td><td><code>E0597</code>, không compile</td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Task mới gần như luôn cần move</div>
+<pre><code>let sensor_id = 7_u8;
+let samples = [120_u16, 130, 128];
+let handle = thread::spawn(move || {          // thread có thể sống lâu hơn main
+    let sum: u32 = samples.iter().map(|&amp;v| u32::from(v)).sum();
+    format!("[8] sensor {sensor_id}: avg = {}", sum / samples.len() as u32)
+});</code></pre>
+  <p>Đây chính là <code>xTaskCreate(task_fn, …, (void*)&amp;params, …)</code>: trong C, nếu <code>params</code> nằm trên stack của hàm đã return thì task đọc rác. Rust bắt lỗi này lúc compile. Output: <code>[8] sensor 7: avg = 126</code>.</p>
+ </div>
+
+ <h2 id="ch19-3"><small>19.3 <i>· bài 126, 128, 133</i></small>Closure là một struct ẩn danh</h2>
+ <p>Đây là bí mật lớn nhất của chương: compiler biến mỗi closure thành <b>một struct</b> chứa các biến capture, kèm một hàm gọi. Viết giả mã cho dễ hình dung:</p>
+<pre><code>let x = 10;
+let print = || println!("{x}");
+
+// ≈ compiler sinh ra (giả mã):
+struct __Closure1&lt;'a&gt; { x: &amp;'a i32 }                        // giỏ nguyên liệu
+impl __Closure1&lt;'_&gt; { fn call(&amp;self) { println!("{}", *self.x) } }
+let print = __Closure1 { x: &amp;x };</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bạn đã tự viết thứ này trong C</div>
+<pre><code>struct ctx { int *x; };
+void cb(void *ctx) { struct ctx *c = ctx; printf("%d\n", *c-&gt;x); }</code></pre>
+  <p>Rust sinh struct và hàm tự động, và kiểm tra kiểu giúp bạn. Không còn <code>void*</code>, không còn ép kiểu tay.</p>
+ </div>
+
+ <h3>Gán closure: copy hay move?</h3>
+ <p>Vì closure là struct, nó tuân theo đúng quy tắc ownership như mọi struct khác: closure là <code>Copy</code> (hay <code>Clone</code>) <b>khi và chỉ khi mọi thứ nó capture</b> là <code>Copy</code> (hay <code>Clone</code>).</p>
+ <div class="scroll"><table>
+  <tr><th>Closure capture</th><th>Copy?</th><th>Clone?</th><th>Gán <code>let c1 = closure;</code></th></tr>
+  <tr><td>Không gì / chỉ <code>&amp;T</code></td><td>Có</td><td>Có</td><td>Copy, dùng tiếp được</td></tr>
+  <tr><td>Có <code>&amp;mut T</code></td><td>Không</td><td>Không</td><td>Move (lỗi khi ép: <code>&amp;mut i32: Clone</code> not satisfied)</td></tr>
+  <tr><td><code>move</code> kiểu Copy (<code>i32</code>)</td><td>Có</td><td>Có</td><td>Copy</td></tr>
+  <tr><td><code>move</code> kiểu Clone (<code>String</code>, <code>Vec</code>)</td><td>Không</td><td>Có</td><td>Move; muốn hai bản thì <code>.clone()</code></td></tr>
+  <tr><td><code>move</code> kiểu không Clone</td><td>Không</td><td>Không</td><td>Move, chỉ còn một bản</td></tr>
+ </table></div>
+ <p>Closure giữ <code>&amp;mut</code> mà bị gán sang biến khác rồi gọi lại bản cũ:</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `closure`
+  note: closure cannot be moved more than once as it is not `Copy` due to moving the variable `y` out of its environment</code></pre>
+ <p>Giống hệt <code>let r = &amp;mut y; let r2 = r;</code>: <code>&amp;mut</code> không Copy, vì copy được thì sẽ có hai người cùng ghi. Mẹo kiểm tra lúc compile:</p>
+<pre><code>fn assert_copy&lt;T: Copy&gt;(_: &amp;T) {}
+fn assert_clone&lt;T: Clone&gt;(_: &amp;T) {}
+assert_copy(&amp;own_s);   // ⛔ E0277: the trait bound `String: Copy` is not satisfied in `{closure@...}`</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_128_closure_copy_move
+[1] x = 10
+[1] x = 10
+[1] x = 10
+[2] y = 11
+[2] y = 12
+[3] borrow: s = 10
+[3] borrow: s = 10
+[3] move: s = 10
+[3] move: s = 10
+[4] c1() = 10, own_n() = 10
+[5] device = NoClone(72)
+[5] only_field() = 0x68 (closure Copy vì chỉ capture u8)</code></pre>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Bẫy disjoint capture</div>
+  <p><code>move || dev2.0</code> với <code>dev2: NoClone(u8)</code> lại là <b>Copy</b>! Rust 2021 chỉ capture field <code>dev2.0</code> (một <code>u8</code>), không capture cả struct. Dòng cuối của output ở trên chính là bằng chứng.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Callback sở hữu ngoại vi không được nhân bản</div>
+  <p>Trong C, <code>struct { void (*fn)(void*); void *ctx; }</code> copy được thoải mái: hai callback cùng trỏ một <code>ctx</code> và cùng sửa (aliasing). Closure <code>move || uart.write(..)</code> sở hữu UART thì không Clone được, vì peripheral trong HAL Rust là <b>singleton không Clone</b>. Compiler chặn luôn chuyện hai callback cùng ghi một UART.</p>
+ </div>
+
+ <h3>Hai closure giống hệt nhau vẫn khác kiểu</h3>
+<pre><code>let y = 1;
+let c1 = |x: i32| x + y;
+let c2 = |x: i32| x + y;      // y hệt c1
+let v = vec![c1, c2];</code></pre>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+  expected closure, found a different closure
+  note: no two closures, even if identical, have the same type
+  help: consider boxing your closure and/or using it as a trait object</code></pre>
+ <p>Giống như viết <code>struct A { y: &amp;i32 }</code> và <code>struct B { y: &amp;i32 }</code>: cùng nội dung, khác kiểu. Buồn cười là <code>type_name_of_val</code> in ra cùng một chuỗi cho cả hai. Muốn gom nhiều closure vào một chỗ thì có các cách sau:</p>
+ <div class="scroll"><table>
+  <tr><th>Cách</th><th>Code</th><th>Heap?</th><th>Ghi chú</th></tr>
+  <tr><td><code>Box&lt;dyn Fn&gt;</code></td><td><code>Vec&lt;Box&lt;dyn Fn(i32) -&gt; i32&gt;&gt;</code></td><td>Có</td><td>Linh hoạt nhất (mục 19.6)</td></tr>
+  <tr><td><code>&amp;dyn Fn</code></td><td><code>[&amp;dyn Fn(i32) -&gt; i32; 2] = [&amp;scale, &amp;offset]</code></td><td>Không</td><td>Dùng được trên <code>no_std</code></td></tr>
+  <tr><td>Con trỏ hàm</td><td><code>[|x: i32| x + 1, |x: i32| x + 2]</code></td><td>Không</td><td>Chỉ closure <b>không capture</b>: compiler ép cả hai về <code>fn(i32) -&gt; i32</code></td></tr>
+  <tr><td>Cùng một closure</td><td><code>[c1, c1]</code></td><td>Không</td><td>Cùng kiểu (c1 là Copy)</td></tr>
+ </table></div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_133_closure_types
+[1] type c1 = s19_133_closure_types::main::{{closure}}
+[1] type c2 = s19_133_closure_types::main::{{closure}}
+[1] (tên in ra giống nhau, nhưng compiler coi là 2 kiểu khác) size c1 = 8, c2 = 8
+[2] v[0](5) = 6, v[1](5) = 51
+[3] fns[0](5) = 6, fns[1](5) = 7, kiểu phần tử = fn(i32) -&gt; i32
+[3] explicit(5) = 6
+[4] same[0](5) = 6, same[1](5) = 6
+[5] pipeline (scale → offset) 7 → 114
+[5] command 0:
+[5]   LED ← 1
+[5] command 1:
+[5]   PWM ← 75%</code></pre>
+ <p><code>v[0](5)</code> gọi được trực tiếp vì Rust tự deref <code>Box</code> rồi gọi qua vtable. Trong C, mọi callback cùng chữ ký có <b>chung một kiểu</b> <code>void (*)(uint8_t)</code>, vì chúng không mang dữ liệu. Rust phân biệt closure có capture vì <b>dữ liệu bên trong</b> mỗi cái khác nhau (kích thước, bố cục).</p>
+
+ <h2 id="ch19-4"><small>19.4 <i>· bài 127</i></small>Fn, FnMut, FnOnce: ba "hạng" của phiếu món</h2>
+ <p>Closure không có tên kiểu, nên chỉ mô tả được bằng <b>trait</b> mà nó cài đặt. Cần tới khi khai báo tham số hàm, field của struct, hay kiểu trả về nhận closure. Có đúng ba trait:</p>
+ <div class="scroll"><table>
+  <tr><th>Trait</th><th>Gọi bằng</th><th>Gọi được</th><th>Với biến capture</th></tr>
+  <tr><td><code>FnOnce</code></td><td><code>call_once(self)</code>: lấy luôn closure</td><td>Ít nhất 1 lần (chắc chắn được 1 lần)</td><td>Có thể <b>tiêu thụ</b></td></tr>
+  <tr><td><code>FnMut</code></td><td><code>call_mut(&amp;mut self)</code></td><td>Nhiều lần</td><td>Có thể <b>sửa</b></td></tr>
+  <tr><td><code>Fn</code></td><td><code>call(&amp;self)</code></td><td>Nhiều lần</td><td>Chỉ <b>đọc</b></td></tr>
+ </table></div>
+ <p><b>Mọi closure đều là <code>FnOnce</code>.</b> Không tiêu thụ capture thì có thêm <code>FnMut</code>. Không sửa capture thì có thêm <code>Fn</code>. Vì vậy ba trait lồng vào nhau như búp bê Nga:</p>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 260" role="img" aria-label="Ba tập lồng nhau: Fn nằm trong FnMut, FnMut nằm trong FnOnce, kèm ví dụ closure của từng vùng">
+   <rect x="10" y="10" width="620" height="240" rx="14" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="26" y="36" font-size="15" font-weight="600">FnOnce · mọi closure · gọi qua self</text>
+   <rect x="30" y="50" width="440" height="186" rx="12" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/>
+   <text x="46" y="76" font-size="15" font-weight="600" style="fill:var(--blue)">FnMut · không tiêu thụ capture · &amp;mut self</text>
+   <rect x="50" y="92" width="250" height="128" rx="10" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="66" y="118" font-size="15" font-weight="600" style="fill:var(--acc)">Fn · chỉ đọc · &amp;self</text>
+   <text x="66" y="148" font-size="13">|| println!("{x}")</text>
+   <text x="66" y="172" font-size="13">hàm thường, fn pointer</text>
+   <text x="66" y="196" font-size="13">|d: &amp;mut Data| sửa tham số</text>
+   <text x="320" y="148" font-size="13">|| count += 1</text>
+   <text x="320" y="172" font-size="13">move || n += 1</text>
+   <text x="484" y="148" font-size="13">|| drop(s)</text>
+   <text x="484" y="172" font-size="13">|| { s }</text>
+   <text x="484" y="196" font-size="12">|| { let o = log }</text>
+  </svg></div>
+  <figcaption><b>Hình 19-2.</b> Fn ⊂ FnMut ⊂ FnOnce. Một closure ở vòng trong dùng được ở mọi chỗ đòi vòng ngoài. Để ý <code>|d: &amp;mut Data|</code> vẫn là <code>Fn</code>: nó sửa <b>tham số</b>, không sửa biến capture.</figcaption>
+ </figure>
+ <p><b>Vì sao lồng như vậy?</b> Nhìn chữ ký hàm gọi là hiểu. Có <code>&amp;self</code> thì cũng tạo được <code>&amp;mut self</code> hay <code>self</code>, nên gọi kiểu nào cũng được. Có <code>&amp;mut self</code> thì gọi được kiểu <code>self</code>, nhưng không gọi được qua <code>&amp;self</code> (không có quyền sửa). Chỉ có <code>self</code> thì sau lần gọi đầu closure đã bị tiêu thụ.</p>
+ <p>Bạn <b>không</b> khai báo trait cho closure. Compiler đọc thân closure rồi tự gắn. Mô phỏng dưới đây đi đúng các bước compiler "hỏi" với ba closure của bài 127.</p>
+</section>
+
+<div class="sim" id="ch19-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const A='var(--acc)',R='var(--rule)',M='var(--mute)';
+const box=(x,y,w,h,s1,s2,on,col)=>rect(x,y,w,h,{rx:6,stroke:on?(col||A):R,sw:on?3:2,fill:on?hlfill(col||A):'var(--bg)'})+txt(x+14,y+24,s1,{fs:14,w:600,c:on?'var(--ink)':M})+(s2?txt(x+14,y+44,s2,{fs:12,c:M}):'');
+const tree=(who,q1,q2,res)=>{
+ const yes1=q1==='có',no1=q1==='không',yes2=q2==='có',no2=q2==='không';
+ return txt(20,24,'Đang xét: '+who,{fs:14,w:600,c:'var(--blue)'})
+ +box(20,40,380,56,'① Thân có MOVE biến capture ra ngoài?','vd: let owned = log;  hoặc trả s về',q1!=null)
+ +box(456,40,170,56,'chỉ FnOnce','gọi đúng 1 lần',res==='once')
+ +box(20,140,380,56,'② Thân có SỬA biến capture?','vd: count += 1',no1)
+ +box(456,140,170,56,'FnMut + FnOnce','gọi nhiều lần',res==='mut')
+ +box(20,240,380,56,'Fn + FnMut + FnOnce','chỉ đọc: dùng được ở mọi bound',res==='fn')
+ +line(400,68,452,68,yes1?A:R,{})+txt(426,62,'có',{a:'middle',fs:12,c:yes1?A:M})
+ +line(210,96,210,136,no1?A:R,{})+txt(222,122,'không',{fs:12,c:no1?A:M})
+ +line(400,168,452,168,yes2?A:R,{})+txt(426,162,'có',{a:'middle',fs:12,c:yes2?A:M})
+ +line(210,196,210,236,no2?A:R,{})+txt(222,222,'không',{fs:12,c:no2?A:M});
+};
+SIM.mount('ch19-sim2',{
+ title:'Mô phỏng 19-2 · Compiler chọn trait cho closure',sub:'ba closure của projects/s19_127_closure_traits',
+ W:640,H:310,
+ code:['let name = String::from("sensor-1");','let greet = || println!("reading {name}");','let mut count = 0;','let mut tick = || count += 1;','let log = String::from("boot ok");','let flush = || { let owned = log; };','call_fn(tick);       // ⛔ E0525','call_fn_mut(flush); // ⛔ E0525'],
+ steps:[
+  {l:2,t:'greet: câu hỏi ①',x:'Thân greet chỉ dùng name trong println!, không chuyển name đi đâu. Trả lời: không.',d:()=>tree('greet','không',null,null)},
+  {l:2,t:'greet: câu hỏi ②',x:'Cũng không sửa name. Vậy greet là Fn (kéo theo FnMut và FnOnce): truyền vào call_fn, call_fn_mut, call_fn_once đều được.',d:()=>tree('greet','không','không','fn')},
+  {l:4,t:'tick: câu hỏi ①',x:'tick không move count đi đâu. Trả lời: không.',d:()=>tree('tick','không',null,null)},
+  {l:4,t:'tick: câu hỏi ②',x:'count += 1 là sửa biến capture. Vậy tick là FnMut: gọi nhiều lần được, nhưng biến tick phải là let mut, và không đưa vào chỗ đòi Fn.',d:()=>tree('tick','không','có','mut')},
+  {l:6,t:'flush: câu hỏi ①',x:'let owned = log; chuyển log ra khỏi giỏ. Sau lần gọi đầu giỏ đã trống, nên flush chỉ là FnOnce.',d:()=>tree('flush','có',null,'once')},
+  {l:7,t:'Đưa tick vào chỗ đòi Fn',x:'call_fn<F: Fn()> không nhận closure chỉ là FnMut. Compiler chỉ đúng biến bị sửa.',out:'error[E0525]: expected a closure that implements the `Fn` trait, but this closure only implements `FnMut`\n  closure is `FnMut` because it mutates the variable `count` here',d:()=>tree('tick → call_fn','không','có','mut')+txt(626,276,'✕ call_fn cần Fn',{a:'end',fs:14,w:600,c:'var(--red)'})},
+  {l:8,t:'Đưa flush vào chỗ đòi FnMut',x:'call_fn_mut gọi closure hai lần, mà flush chỉ gọi được một lần.',out:'error[E0525]: expected a closure that implements the `FnMut` trait, but this closure only implements `FnOnce`\n  closure is `FnOnce` because it moves the variable `log` out of its environment',d:()=>tree('flush → call_fn_mut','có',null,'once')+txt(630,132,'✕ cần FnMut',{a:'end',fs:14,w:600,c:'var(--red)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <p>Ba hàm thử nghiệm của bài và bảng "ai vào được cửa nào":</p>
+ <div class="lcap">Listing 19-2 <span>trích từ projects/s19_127_closure_traits/src/main.rs</span></div>
+<pre><code>fn call_fn&lt;F: Fn()&gt;(f: F) { f(); f(); }              // gọi qua &amp;self
+fn call_fn_mut&lt;F: FnMut()&gt;(mut f: F) { f(); f(); }   // gọi qua &amp;mut self → cần `mut f`
+fn call_fn_once&lt;F: FnOnce()&gt;(f: F) { f(); }          // gọi qua self → chỉ 1 lần</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Closure \ hàm</th><th><code>call_fn</code></th><th><code>call_fn_mut</code></th><th><code>call_fn_once</code></th></tr>
+  <tr><td>Fn: <code>|| println!("{name}")</code></td><td>✅</td><td>✅</td><td>✅</td></tr>
+  <tr><td>FnMut: <code>|| count += 1</code></td><td>⛔ E0525</td><td>✅</td><td>✅</td></tr>
+  <tr><td>Chỉ FnOnce: <code>|| { let o = log; .. }</code></td><td>⛔</td><td>⛔ E0525</td><td>✅</td></tr>
+  <tr><td>Hàm thường <code>hello</code></td><td>✅</td><td>✅</td><td>✅</td></tr>
+ </table></div>
+ <p>Mẹo nhỏ: truyền <code>&amp;mut tick</code> thay vì <code>tick</code>. <code>&amp;mut F</code> cũng là <code>FnMut</code>, nên sau khi hàm trả về bạn vẫn dùng tiếp <code>tick</code>:</p>
+<pre><code>call_fn_mut(&amp;mut tick);   // tick không bị move
+tick();                   // ✅ vẫn dùng được</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_127_closure_traits
+[1] Fn closure → call_fn / call_fn_mut / call_fn_once:
+    reading sensor-1
+    reading sensor-1
+    reading sensor-1
+    reading sensor-1
+    reading sensor-1
+[2] FnMut closure → call_fn_mut(&amp;mut tick):
+    tick → count = 1
+    tick → count = 2
+    tick → count = 3
+    tick → count = 4
+[2] count = 4
+[3] FnOnce closure → call_fn_once:
+    flushed: boot ok
+[4] fn item → cả 3:
+    hello from fn item
+    hello from fn item
+    hello from fn item
+    hello from fn item
+    hello from fn item
+[5] led_toggles = 5, adc_reads = 2
+[5] init: write [20, 07] to sensor (chạy đúng 1 lần)
+[5] retain(|&amp;s| s &gt;= 100) → [120, 300]</code></pre>
+ <p>Greet in 5 lần: 2 trong <code>call_fn</code>, 2 trong <code>call_fn_mut</code>, 1 trong <code>call_fn_once</code>. Nó dùng lại được vì chỉ giữ <code>&amp;String</code>, tức là Copy.</p>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Viết API: chọn bound rộng nhất có thể</div>
+  <div class="scroll"><table>
+   <tr><th>Hàm của bạn gọi closure…</th><th>Chọn bound</th><th>Nhận được</th></tr>
+   <tr><td>Đúng 1 lần</td><td><code>FnOnce</code></td><td>Mọi closure</td></tr>
+   <tr><td>Nhiều lần, không chia sẻ</td><td><code>FnMut</code></td><td>Fn và FnMut</td></tr>
+   <tr><td>Nhiều lần, chia sẻ (nhiều thread, gọi qua <code>&amp;</code>)</td><td><code>Fn</code></td><td>Chỉ Fn</td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Ba trait trong firmware</div>
+  <ul class="notes">
+   <li><b>Scheduler</b> gọi task định kỳ: task là <code>FnMut</code>, vì mỗi task tự tăng bộ đếm, đổi trạng thái (<code>led_toggles = 5, adc_reads = 2</code> ở trên).</li>
+   <li><b>Callback khởi tạo một lần</b> (ghi config cho cảm biến lúc boot): <code>FnOnce</code>, được phép tiêu thụ buffer config.</li>
+   <li><b>Bộ lọc chỉ đọc</b> như <code>retain(|&amp;s| s &gt;= threshold)</code>: chỉ đọc nên là <code>Fn</code>.</li>
+  </ul>
+ </div>
+</section>
+
+<section class="body">
+ <h2 id="ch19-5"><small>19.5 <i>· bài 129–130</i></small>Truyền closure vào hàm: con trỏ hàm, generic, dyn</h2>
+ <p>Mỗi closure có kiểu riêng không tên, nên bạn không viết được <code>fn apply(f: ???, ..)</code>. Có hai cách chính, cộng một cách "động":</p>
+ <div class="scroll"><table>
+  <tr><th>Cách</th><th>Nhận được</th><th>Bài</th></tr>
+  <tr><td>① Con trỏ hàm <code>fn(i32) -&gt; i32</code></td><td>Hàm thường + closure <b>không capture</b></td><td>129</td></tr>
+  <tr><td>② Generic + trait bound <code>F: Fn(i32) -&gt; i32</code></td><td><b>Mọi</b> closure</td><td>130</td></tr>
+  <tr><td>③ Trait object <code>&amp;dyn Fn(i32) -&gt; i32</code></td><td>Mọi closure, gọi qua vtable</td><td>130</td></tr>
+ </table></div>
+
+ <h3>① Con trỏ hàm: chỉ là một địa chỉ code</h3>
+ <p><code>fn(i32) -&gt; i32</code> là một kiểu nguyên thủy: con trỏ tới một hàm nhận <code>i32</code>, trả <code>i32</code>. Đúng y <code>int (*f)(int)</code> của C.</p>
+ <div class="lcap">Listing 19-3 <span>trích từ projects/s19_129_closure_args_fnptr/src/main.rs</span></div>
+<pre><code>fn apply(f: fn(i32) -&gt; i32, arg: i32) -&gt; i32 {
+    f(arg)
+}
+
+let multiply: fn(i32) -&gt; i32 = |x| x * x;   // ghi rõ kiểu cho dễ hiểu
+apply(multiply, 4);          // 16
+apply(|x| x + 100, 4);       // 104: viết closure ngay tại chỗ
+apply(square, 4);            // 16: hàm thường cũng được
+
+let y = 2;
+let multiply_y = |x| x * y;  // capture y
+apply(multiply_y, 4);</code></pre>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+  expected fn pointer, found closure
+  note: closures can only be coerced to `fn` types if they do not capture any variables</code></pre>
+ <p><b>Vì sao?</b> Con trỏ hàm chỉ chứa <b>địa chỉ code</b> (8 byte). Closure capture <code>y</code> còn phải mang theo <b>dữ liệu</b> (<code>&amp;y</code>), mà con trỏ hàm không có chỗ để chứa. Trong C, bạn sẽ phải thêm tham số <code>void *ctx</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_129_closure_args_fnptr
+[1] apply(multiply, 4) = 16
+[1] apply(|x| x + 100, 4) = 104
+[1] apply(square, 4) = 16
+[2] multiply_y(4) = 8 (gọi trực tiếp được, nhưng không truyền vào apply được)
+[3] size_of::&lt;fn(i32) -&gt; i32&gt;() = 8, size_of::&lt;Option&lt;fn(i32) -&gt; i32&gt;&gt;() = 8
+[3] chưa đăng ký callback → bỏ qua (không có null pointer!)
+[4] opcode 0: op(20, 4) = 24
+[4] opcode 1: op(20, 4) = 16
+[4] opcode 2: op(20, 4) = 80
+[4] opcode 3: op(20, 4) = 5
+[5] 'L' → LED ON
+[5] 'P' → PWM duty 75%
+[5] 'X' → unknown command
+[5] 'R' → RESET</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">int (*f)(int) và fn(i32) -&gt; i32</div>
+<pre><code>int apply(int (*f)(int), int arg) { return f(arg); }</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>Rust</th></tr>
+   <tr><td>Kiểu</td><td><code>int (*)(int)</code></td><td><code>fn(i32) -&gt; i32</code></td></tr>
+   <tr><td>Có thể NULL?</td><td><b>Có</b>: gọi NULL là HardFault</td><td><b>Không</b>. Callback tùy chọn dùng <code>Option&lt;fn(..)&gt;</code></td></tr>
+   <tr><td>Kích thước</td><td>1 con trỏ</td><td>8 byte, và <code>Option&lt;fn&gt;</code> cũng <b>8 byte</b> (null pointer optimization)</td></tr>
+   <tr><td>Đặt tên</td><td><code>typedef int (*op_t)(int);</code></td><td><code>type Op = fn(i32) -&gt; i32;</code></td></tr>
+  </table></div>
+  <p>Gọi hàm C từ Rust (FFI) thì dùng <code>extern "C" fn(..)</code>, con trỏ hàm theo quy ước gọi của C. Phần này học sau.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Jump table và bảng lệnh CLI</div>
+  <p>Bảng vector ngắt của Cortex-M chính là <b>mảng con trỏ hàm</b> đặt ở đầu flash. Cùng ý tưởng cho bảng lệnh UART:</p>
+<pre><code>let ops: [fn(i32, i32) -&gt; i32; 4] = [add, sub, mul, div];
+ops[opcode](20, 4);                       // 24, 16, 80, 5
+
+type CmdHandler = fn(u8) -&gt; String;       // ≈ typedef
+let commands: [(u8, CmdHandler); 3] = [(b'L', cmd_led), (b'P', cmd_pwm), (b'R', cmd_reset)];</code></pre>
+  <p>Không heap, không capture, đặt được trong flash (<code>static</code>). Đúng kiểu code firmware C quen thuộc, chỉ thiếu mỗi NULL.</p>
+ </div>
+
+ <h3>② Generic + trait bound: nhận mọi closure</h3>
+<pre><code>fn apply&lt;F&gt;(f: F, arg: i32) -&gt; i32
+where
+    F: Fn(i32) -&gt; i32,       // F: "một kiểu bất kỳ gọi được như hàm i32 → i32"
+{
+    f(arg)
+}
+let y = 2;
+let multiply = |x| x * y;    // capture y
+apply(multiply, 4);          // 8 ✅ (con trỏ hàm thì không được)</code></pre>
+ <p>Mỗi bound đi kèm một cách khai báo tham số riêng. Bảng này đáng in ra dán cạnh màn hình:</p>
+ <div class="scroll"><table>
+  <tr><th>Bound</th><th>Nhận</th><th>Bên trong hàm</th><th>Khai báo tham số</th></tr>
+  <tr><td><code>F: Fn(..)</code></td><td>Fn</td><td>Gọi nhiều lần</td><td><code>f: F</code></td></tr>
+  <tr><td><code>F: FnMut(..)</code></td><td>Fn, FnMut</td><td>Gọi nhiều lần</td><td><b><code>mut f: F</code></b> (thiếu: E0596)</td></tr>
+  <tr><td><code>F: FnOnce(..)</code></td><td>Mọi closure</td><td>Gọi 1 lần (lần 2: E0382)</td><td><code>f: F</code></td></tr>
+  <tr><td><code>&amp;mut F</code> với <code>F: FnMut</code></td><td>Fn, FnMut</td><td>Nhiều lần, người gọi <b>giữ lại</b> closure</td><td><code>f: &amp;mut F</code></td></tr>
+ </table></div>
+ <p>Ba lỗi kinh điển, tất cả đã chạy thử:</p>
+<pre><code>let mut y = 2;
+let multiply = |x| { y += x; y };         // FnMut (sửa y)
+apply(multiply, 4);                       // ⛔ E0525: expected `Fn`, closure only implements `FnMut`
+
+fn apply_mut&lt;F: FnMut(i32) -&gt; i32&gt;(f: F, arg: i32) -&gt; i32 { f(arg) }
+// ⛔ E0596: cannot borrow `f` as mutable, as it is not declared as mutable → sửa: `mut f: F`
+
+apply_mut(multiply, 4); apply_mut(multiply, 4);</code></pre>
+<pre class="err"><code><span class="e">error[E0382]</span>: use of moved value: `multiply`
+  note: closure cannot be moved more than once as it is not `Copy` due to moving the variable `y` ...
+  help: consider mutably borrowing `multiply`</code></pre>
+ <p>Compiler gợi ý đúng cách sửa: cho mượn <code>&amp;mut</code>.</p>
+<pre><code>fn apply_ref&lt;F: FnMut(i32) -&gt; i32&gt;(f: &amp;mut F, arg: i32) -&gt; i32 { f(arg) }
+apply_ref(&amp;mut accumulate, 4);   // 4
+apply_ref(&amp;mut accumulate, 6);   // 10: accumulate vẫn dùng được
+
+fn execute_closure&lt;F: FnOnce()&gt;(f: F) { f(); f(); }
+// ⛔ E0382: use of moved value: `f` — note: `FnOnce` closures can only be called once</code></pre>
+
+ <h3>③ impl Fn và &amp;dyn Fn</h3>
+<pre><code>fn apply_impl(f: impl Fn(i32) -&gt; i32, arg: i32) -&gt; i32 { f(arg) }  // = generic, viết gọn
+fn apply_dyn(f: &amp;dyn Fn(i32) -&gt; i32, arg: i32) -&gt; i32 { f(arg) }   // trait object: KHÔNG generic</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th>Generic <code>F: Fn</code> / <code>impl Fn</code></th><th><code>&amp;dyn Fn</code></th></tr>
+  <tr><td>Dispatch</td><td><b>Tĩnh</b>: biết hàm nào lúc compile</td><td><b>Động</b>: gọi qua vtable</td></tr>
+  <tr><td>Code sinh ra</td><td>Một bản <code>apply</code> cho mỗi kiểu closure (monomorphization)</td><td>Một bản duy nhất</td></tr>
+  <tr><td>Inline được?</td><td>Có, thường thành gọi trực tiếp</td><td>Khó</td></tr>
+  <tr><td>Kích thước binary</td><td>Lớn hơn nếu nhiều kiểu closure</td><td>Nhỏ hơn</td></tr>
+ </table></div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_130_closure_args_generic
+[1] apply(multiply, 4) = 8
+[1] apply(multiply, 5) = 10 (Fn chỉ mượn → Copy → dùng lại được)
+[2] apply_mut(multiply, 4) = 10 (gọi 2 lần bên trong: 2+4+4)
+[2] y = 10
+[3] apply_ref(&amp;mut accumulate, 4) = 4
+[3] apply_ref(&amp;mut accumulate, 6) = 10
+[3] total = 10
+[4] hello
+[4] (Fn) hello
+[4] (Fn) hello
+[4] execute_once_returning → "hello!"
+[5] apply_impl(|x| x * k, 7) = 21, apply_dyn(&amp;|x| x - k, 7) = 4
+[6]   attempt 1 failed: "NACK" → retry
+[6]   attempt 2 failed: "NACK" → retry
+[6] result = Ok(66) sau 3 lần gọi
+[6]   attempt 1 failed: "bus busy" → retry
+[6] result = Err("bus busy") sau 2 lần gọi</code></pre>
+ <p>Dòng <code>[4] execute_once_returning</code> dùng closure <code>move || { s.push('!'); s }</code>: trả <code>s</code> ra ngoài nên chỉ là FnOnce. Đưa nó vào bound <code>FnMut() -&gt; String</code> thì gặp E0525 với ghi chú <code>closure is `FnOnce` because it moves the variable `s` out of its environment</code>.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">retry cho thao tác I2C hay lỗi</div>
+<pre><code>fn retry&lt;T, E: Debug, F: FnMut() -&gt; Result&lt;T, E&gt;&gt;(attempts: u32, mut op: F) -&gt; Result&lt;T, E&gt; { ... }
+
+let result = retry(5, || {
+    calls += 1;
+    if calls &lt; 3 { Err("NACK") } else { Ok(0x42_u8) }   // giả lập I2C lỗi 2 lần
+});</code></pre>
+  <p>Bound là <code>FnMut</code>: gọi nhiều lần, và closure được sửa bộ đếm <code>calls</code>. Một mẫu khác rất hay gặp là crate <code>critical-section</code>: <code>critical_section::with(|cs| { ... })</code>. Closure <code>FnOnce</code> chạy đúng một lần trong vùng tắt ngắt. Trong C đó là cặp <code>__disable_irq(); …; __enable_irq();</code>, và quên mở lại ngắt là chuyện có thật.</p>
+ </div>
+
+ <h2 id="ch19-6"><small>19.6 <i>· bài 131–132</i></small>Cất closure vào struct bằng trait object</h2>
+ <p>Lưu closure trong struct để làm gì? Slide liệt kê: <b>event handler</b>, <b>hành vi tùy biến</b> (strategy), <b>thực thi trễ</b> (cất lại, chạy sau), iterator adapter. Có hai cách: trait object (mục này) và struct generic (mục 19.7).</p>
+ <p>Field của struct phải có kiểu cụ thể, kích thước biết trước. Closure thì không có tên kiểu. Giảng viên thử từng bước, và compiler từ chối từng bước:</p>
+ <div class="scroll"><table>
+  <tr><th>Thử</th><th>Kết quả (đã chạy thử)</th></tr>
+  <tr><td><code>action: Fn(i32) -&gt; i32</code></td><td><code>error[E0782]: expected a type, found a trait</code> · <code>help: you can add the `dyn` keyword</code></td></tr>
+  <tr><td><code>action: dyn Fn(i32) -&gt; i32</code></td><td><code>error[E0277]: the size for values of type `(dyn Fn(i32) -&gt; i32 + 'static)` cannot be known at compilation time</code></td></tr>
+  <tr><td><code>action: &amp;dyn Fn(i32) -&gt; i32</code></td><td><code>error[E0106]: missing lifetime specifier</code> → sửa thành <code>&amp;'a dyn Fn(..)</code> với <code>struct MyStruct&lt;'a&gt;</code> ✅</td></tr>
+  <tr><td><b><code>action: Box&lt;dyn Fn(i32) -&gt; i32&gt;</code></b></td><td>✅ (giảng viên chọn cách này)</td></tr>
+ </table></div>
+ <ul class="notes">
+  <li><b><code>dyn Trait</code></b> là <b>trait object</b>: "một giá trị bất kỳ cài đặt trait này". Kích thước không biết trước (closure 0, 8, 24 byte…), nên phải nằm <b>sau một con trỏ</b>: <code>&amp;dyn</code>, <code>Box&lt;dyn&gt;</code>, <code>Rc&lt;dyn&gt;</code>…</li>
+  <li><code>Box&lt;dyn Fn&gt;</code>: dữ liệu closure nằm trên heap, struct chỉ giữ con trỏ.</li>
+ </ul>
+ <div class="lcap">Listing 19-4 <span>trích từ projects/s19_131_closure_field_dyn/src/main.rs</span></div>
+<pre><code>struct MyStruct {
+    val: i32,
+    action: Box&lt;dyn Fn(i32) -&gt; i32&gt;,
+}
+
+let y = 10;
+let s = MyStruct { val: 10, action: Box::new(move |x: i32| x * y) };
+println!("[1] (s.action)(s.val) = {}", (s.action)(s.val));</code></pre>
+ <p>Để ý cặp ngoặc <code>(s.action)(…)</code>. Viết <code>s.action(10)</code> thì Rust hiểu là <b>gọi method</b> tên <code>action</code>:</p>
+<pre class="err"><code><span class="e">error[E0599]</span>: no method named `action` found for struct `MyStruct`
+  help: to call the trait object stored in `action`, surround the field access with parentheses</code></pre>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Box&lt;dyn Fn&gt; ngầm là + 'static</div>
+<pre><code>fn make_struct() -&gt; MyStruct {
+    let y = 10;
+    MyStruct { val: 1, action: Box::new(|x| x * y) }   // mượn y
+}</code></pre>
+<pre class="err"><code><span class="e">error[E0597]</span>: `y` does not live long enough
+  note: due to object lifetime defaults, `Box&lt;dyn Fn(i32) -&gt; i32&gt;` actually means
+        `Box&lt;(dyn Fn(i32) -&gt; i32 + 'static)&gt;`</code></pre>
+  <p>Closure cất trong <code>Box&lt;dyn Fn&gt;</code> không được mượn biến sống ngắn hơn chương trình. Hai cách sửa: thêm <code>move</code> (thường dùng), hoặc khai báo lifetime <code>Box&lt;dyn Fn(i32) -&gt; i32 + 'a&gt;</code>.</p>
+ </div>
+
+ <div class="scroll"><table>
+  <tr><th>Field</th><th>Gọi</th><th>Lưu ý</th></tr>
+  <tr><td><code>Box&lt;dyn Fn(..)&gt;</code></td><td><code>(s.f)(x)</code> qua <code>&amp;self</code></td><td>Gọi bao nhiêu lần cũng được</td></tr>
+  <tr><td><code>Box&lt;dyn FnMut(..)&gt;</code></td><td><code>(self.f)(x)</code> cần <b><code>&amp;mut self</code></b></td><td>Closure tự giữ trạng thái</td></tr>
+  <tr><td><code>Box&lt;dyn FnOnce(..)&gt;</code></td><td><code>(s.f)(x)</code> lấy luôn Box</td><td>Lần 2: <code>E0382 use of moved value: `once.action`</code></td></tr>
+ </table></div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_131_closure_field_dyn
+[1] (s.action)(s.val) = 100
+[1] make_struct → (s2.action)(7) = 70
+[2] (r.action)(r.val) = 15
+[3] (once.action)(10) = 100
+[4] tick → 1, 2, 3
+[5] log: button on pin 2 pressed
+[5] toggle LED on pin 13 (from button 2)
+[5] long press #1 → enter config mode
+[5] long press #2 → enter config mode</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Danh sách callback, kiểu Rust</div>
+<pre><code>struct ButtonEvents {
+    handlers: Vec&lt;Box&lt;dyn Fn(u8)&gt;&gt;,           // nhiều handler KHÁC kiểu closure, chung một Vec
+    on_long_press: Option&lt;Box&lt;dyn FnMut()&gt;&gt;,  // chưa đăng ký thì None, không phải NULL
+}</code></pre>
+  <p><code>HAL_UART_RegisterCallback(&amp;huart, HAL_UART_RX_COMPLETE_CB_ID, my_cb)</code> của STM32 HAL chỉ lưu con trỏ hàm; dữ liệu phải để ở biến toàn cục hoặc một <code>void *ctx</code> riêng. <code>Box&lt;dyn Fn&gt;</code> gói cả hàm lẫn dữ liệu vào một giá trị, và tự giải phóng khi hết dùng. Đổi lại, <code>Box</code> cần heap: MCU <code>no_std</code> không có allocator thì dùng struct generic (19.7), <code>&amp;'static dyn Fn</code>, hoặc con trỏ hàm.</p>
+ </div>
+
+ <h3>Bên trong một Box&lt;dyn Fn&gt; (bài 132)</h3>
+ <p>Bài 132 vẽ bố cục bộ nhớ cho chương trình sau. Code mẫu dùng <code>unsafe { transmute }</code> để tách con trỏ ra hai nửa, <b>chỉ để quan sát</b>; code thật không làm vậy.</p>
+<pre><code>struct MyStruct&lt;'a&gt; {
+    val: i32,
+    action: Box&lt;dyn Fn(i32) -&gt; i32 + 'a&gt;,    // + 'a: cho phép closure MƯỢN biến cục bộ
+}
+let y = 10;
+let closure = Box::new(|x| x * y);           // closure mượn &amp;y
+let s = MyStruct { val: 10, action: closure };   // Box bị MOVE vào s.action
+(s.action)(10);                              // 100
+closure(2);                                  // ⛔ E0382: borrow of moved value: `closure`</code></pre>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Hai chỗ cần sửa trong bài 132</div>
+  <ul class="notes">
+   <li>Bài giảng không ghi <code>+ 'a</code>. Nhưng closure <b>không</b> <code>move</code> mượn <code>y</code> thì <b>bắt buộc</b> phải có, nếu không sẽ gặp E0597 như hộp cảnh báo ở trên. Đã kiểm chứng: thiếu <code>+ 'a</code> thì không compile.</li>
+   <li>Hình trong bài giảng đặt "dữ liệu closure + con trỏ vtable" cùng trong vùng heap. Ý tưởng "gọi qua vtable" là đúng, nhưng <b>con trỏ vtable không nằm trên heap</b>. <code>Box&lt;dyn Fn&gt;</code> là một <b>fat pointer</b> (con trỏ béo) 16 byte gồm data pointer + vtable pointer, nằm ngay trong <code>s</code> trên stack. Heap chỉ chứa dữ liệu capture.</li>
+  </ul>
+ </div>
+
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 700 330" role="img" aria-label="Stack chứa y và s gồm val, padding, data_ptr, vtable_ptr. data_ptr trỏ tới heap chứa &amp;y, quay lại y. vtable_ptr trỏ tới vtable ở .rodata, vtable trỏ tới code x * y.">
+   <defs>
+    <marker id="ch19-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="var(--acc)"/></marker>
+    <marker id="ch19-ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="var(--blue)"/></marker>
+   </defs>
+   <text x="20" y="22" font-size="13" class="lab">STACK</text>
+   <rect x="20" y="32" width="250" height="286" fill="var(--tint)" stroke="var(--rule)"/>
+   <rect x="36" y="46" width="218" height="46" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="48" y="66" font-size="13" style="fill:var(--mute)">y: i32 · 0xb9d59ff72c</text>
+   <text x="48" y="84" font-size="15" font-weight="600">10</text>
+   <text x="36" y="122" font-size="13" style="fill:var(--mute)">s: MyStruct · 24 byte · 0x…f760</text>
+   <g font-size="13">
+    <rect x="36" y="130" width="218" height="34" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="48" y="152">val = 10        (4)</text>
+    <rect x="36" y="164" width="218" height="30" fill="var(--tint)" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 5"/><text x="48" y="184" style="fill:var(--mute)">padding         (4)</text>
+    <rect x="36" y="194" width="218" height="38" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="48" y="218" font-weight="600" style="fill:var(--acc)">data_ptr        (8)</text>
+    <rect x="36" y="232" width="218" height="38" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="48" y="256" font-weight="600" style="fill:var(--blue)">vtable_ptr      (8)</text>
+   </g>
+   <text x="36" y="300" font-size="12" style="fill:var(--mute)">fat pointer = 16 byte</text>
+   <text x="330" y="22" font-size="13" class="lab">HEAP</text>
+   <rect x="330" y="32" width="170" height="104" fill="var(--tint)" stroke="var(--rule)"/>
+   <rect x="346" y="58" width="138" height="54" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="356" y="78" font-size="12" style="fill:var(--mute)">0x20edcab7c50</text>
+   <text x="356" y="100" font-size="15" font-weight="600">&amp;y   (8 byte)</text>
+   <text x="330" y="172" font-size="13" class="lab">.RODATA (flash) · .TEXT</text>
+   <rect x="330" y="182" width="356" height="136" fill="var(--tint)" stroke="var(--rule)"/>
+   <rect x="346" y="196" width="222" height="108" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <g font-size="12"><text x="356" y="216" style="fill:var(--mute)">vtable · 0x7ff6a9ba4098</text><text x="356" y="240">drop_in_place</text><text x="356" y="262">size = 8, align = 8</text><text x="356" y="286">call / call_mut / call_once</text></g>
+   <rect x="584" y="252" width="100" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="596" y="279" font-size="15" font-weight="600">x * y</text>
+   <path d="M254 213 C300 213 300 90 342 90" fill="none" stroke="var(--acc)" stroke-width="3" marker-end="url(#ch19-ah)"/>
+   <path d="M346 104 C306 104 300 72 258 72" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ch19-ah)"/>
+   <path d="M254 251 C300 251 300 230 342 230" fill="none" stroke="var(--blue)" stroke-width="3" marker-end="url(#ch19-ahb)"/>
+   <path d="M568 281 L580 276" fill="none" stroke="var(--blue)" stroke-width="3" marker-end="url(#ch19-ahb)"/>
+  </svg></div>
+  <figcaption><b>Hình 19-3.</b> Bố cục thật của <code>s</code> (địa chỉ lấy từ một lần chạy, mỗi lần chạy sẽ khác). Gọi <code>(s.action)(10)</code>: lấy <code>vtable_ptr</code> → hàm <code>call</code> → code closure, truyền <code>data_ptr</code> làm "self" → đọc <code>&amp;y</code> → <code>y = 10</code> → trả <code>10 * 10 = 100</code>.</figcaption>
+ </figure>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_132_closure_layout
+[1] closure capture &amp;y: size_of_val(&amp;*closure) = 8 byte (1 reference)
+[1] (s.action)(10) = 100
+[2] size_of::&lt;MyStruct&lt;'static&gt;&gt;() = <span class="hl">24 byte</span> = val (4) + padding (4) + fat pointer (16)
+[2] size_of::&lt;Box&lt;dyn Fn(i32) -&gt; i32&gt;&gt;() = <span class="hl">16 byte</span> (data ptr + vtable ptr)
+[2] size_of::&lt;Box&lt;i32&gt;&gt;() = 8 byte (thin pointer)
+[2] &amp;y               = 0xb9d59ff72c   (STACK)
+[2] &amp;s               = 0xb9d59ff760   (STACK: s nằm trên stack)
+[2] data_ptr         = 0x20edcab7c50   (HEAP: nơi lưu &amp;y của closure)
+[2] vtable_ptr       = 0x7ff6a9ba4098   (.rodata: bảng hàm của kiểu closure)
+[2] heap chứa reference trỏ tới 0xb9d59ff72c → giá trị 10 (chính là y)
+[2] vtable cho biết: size = 8, align = 8
+[3] closure move y: size_of_val(&amp;*s_move.action) = 4 byte (1 i32), (s_move.action)(10) = 100
+[4] closure không capture: size_of_val(&amp;*s_zero.action) = 0 byte → Box không cần heap</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Closure</th><th><code>size_of_val(&amp;*action)</code></th><th>Heap chứa</th></tr>
+  <tr><td><code>|x| x * y</code> (mượn)</td><td>8</td><td><code>&amp;y</code></td></tr>
+  <tr><td><code>move |x| x * y</code></td><td>4</td><td>bản sao <code>y: i32</code></td></tr>
+  <tr><td><code>|x| x + 1</code> (không capture)</td><td>0</td><td>Không cấp phát gì: Box của kiểu 0 byte không đụng tới heap</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Box&lt;dyn Fn&gt; chính là struct callback của C</div>
+<pre><code>struct callback {
+    int (*call)(void *ctx, int x);   /* ≈ vtable (chỉ 1 hàm) */
+    void *ctx;                       /* ≈ data_ptr */
+};</code></pre>
+  <p>Khác biệt: <code>ctx</code> trong Rust được <b>sở hữu</b> và tự giải phóng (<code>drop_in_place</code> nằm sẵn trong vtable). C++ cũng khác: object có hàm virtual chứa <b>vptr bên trong object</b>. Rust để vtable pointer <b>ở con trỏ</b>, nên kiểu nào cũng làm trait object được mà không đổi bố cục của nó.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Mỗi Box::new(closure) là một lần malloc</div>
+  <p>Closure có capture thì mỗi <code>Box::new</code> là một lần cấp phát heap. Trên MCU, heap nhỏ và dễ phân mảnh, nên đừng rải loại callback này khắp nơi. Cách thay thế: struct generic ở mục sau, không heap, không vtable.</p>
+ </div>
+
+ <h2 id="ch19-7"><small>19.7 <i>· bài 134–135</i></small>Bài tập máy tính thuế và struct generic</h2>
+ <p>Đề bài 134: tính hai loại thuế, <b>VAT</b> = amount × 0.2 và <b>IncomeTax</b> = amount × 0.3. Mỗi công thức là một closure, cất trong struct <code>TaxCalculator</code>. Cùng một kiểu struct, nhiều cách tính, chọn lúc chạy. Đây là <b>strategy pattern</b>.</p>
+ <div class="lcap">Listing 19-5 <span>trích từ exercises/s19_134_tax_calculator/src/main.rs</span></div>
+<pre><code>struct TaxCalculator {
+    calculation: Box&lt;dyn Fn(f32) -&gt; f32&gt;,
+}
+
+impl TaxCalculator {
+    fn new(calculation: Box&lt;dyn Fn(f32) -&gt; f32&gt;) -&gt; Self {
+        Self { calculation }
+    }
+    /// API gọn hơn: nhận closure "trần", tự Box bên trong (bổ sung)
+    fn from_fn(calculation: impl Fn(f32) -&gt; f32 + 'static) -&gt; Self {
+        Self { calculation: Box::new(calculation) }
+    }
+    fn calculate(&amp;self, amount: f32) -&gt; f32 {
+        (self.calculation)(amount)
+    }
+}
+
+let vat_calculator = TaxCalculator::new(Box::new(|amount| amount * 0.2));
+let income_tax_calculator = TaxCalculator::new(Box::new(|amount| amount * 0.3));</code></pre>
+ <p>Giảng viên dùng <code>i32</code> trước rồi mới đổi sang <code>f32</code>, vì Rust không cho nhân số nguyên với số thực: <code>let amount: i32 = 1000; amount * 0.2</code> báo <code>error[E0277]: cannot multiply `i32` by `{float}`</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_134_tax_calculator
+[1] VAT on 1000        = 200
+[1] Income tax on 1000 = 300
+[2] VAT 20%      on 1000 = 200
+[2] Income 30%   on 1000 = 300
+[2] Local 7%     on 1000 = 70
+[2] Progressive  on 1000 = 125
+[3] 0.1 + 0.2 = 0.30000000000000004 (f64), 0.1_f32 + 0.2_f32 = 0.3
+[3] VAT on 1234.56 (f32) = <span class="hl">246.91202</span>
+[3] VAT 20%    on 1234.56 = 246.91 (cents chính xác)
+[3] Income 30% on 1234.56 = 370.36 (cents chính xác)
+[4] TMP36 (linear)  raw 1000 → 29.39
+[4] raw percent     raw 1000 → 24.42</code></pre>
+ <ul class="notes">
+  <li><b>[2]</b> (bổ sung): bốn quy tắc khác nhau nằm chung một <code>Vec&lt;(&amp;str, TaxCalculator)&gt;</code> được, vì <code>Box&lt;dyn Fn&gt;</code> "xóa" kiểu closure: mọi <code>TaxCalculator</code> cùng một kiểu. Quy tắc <code>Local 7%</code> là <code>from_fn(move |a| a * rate)</code>, closure mang theo cấu hình.</li>
+  <li><b>[3]</b> (bổ sung): <code>f32</code>/<code>f64</code> không biểu diễn chính xác <code>0.1</code>. Tính tiền thì dùng số nguyên đơn vị nhỏ nhất (cents): <code>Box::new(|c| c * 20 / 100)</code> với <code>c: u64</code>, 123_456 cents → 24_691 = 246.91.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Strategy trong C: con trỏ hàm + void*</div>
+<pre><code>typedef struct { float (*calc)(float amount, void *ctx); void *ctx; } tax_calc_t;
+float vat(float a, void *ctx) { (void)ctx; return a * 0.2f; }
+float local(float a, void *ctx) { return a * *(float *)ctx; }   /* ép void* → float*: tự chịu */</code></pre>
+  <p>Rust: <code>move |a| a * rate</code> gói luôn <code>rate</code>, không cần <code>void*</code> hay ép kiểu. Cùng mẫu này dùng cho <b>chiến lược hiệu chuẩn cảm biến</b> chọn lúc chạy theo loại cảm biến đọc từ EEPROM: <code>struct Sensor { name: &amp;'static str, calibrate: Box&lt;dyn Fn(u16) -&gt; f32&gt; }</code> (dòng <code>[4]</code> ở trên).</p>
+ </div>
+
+ <h3>Cách 2: struct generic (bài 135)</h3>
+<pre><code>struct TaxCalculator&lt;F: Fn(f32) -&gt; f32&gt; {
+    calculation: F,                      // closure lưu TRỰC TIẾP, không Box
+}
+
+impl&lt;T: Fn(f32) -&gt; f32&gt; TaxCalculator&lt;T&gt; {     // tên tham số kiểu tùy ý: T, F...
+    fn new(calculation: T) -&gt; TaxCalculator&lt;T&gt; { TaxCalculator { calculation } }
+    fn calculate(&amp;self, amount: f32) -&gt; f32 {
+        (self.calculation)(amount)               // gọi trực tiếp, không qua vtable
+    }
+}
+let vat_calculator = TaxCalculator::new(|amount| amount * 0.2);   // không cần Box::new</code></pre>
+ <p>Giảng viên mô tả việc compiler làm (<b>monomorphization</b>) bằng giả mã: mỗi closure sinh ra một struct kiểu riêng, và <code>TaxCalculator</code> cũng được nhân bản thành từng phiên bản:</p>
+<pre><code>struct ClosureType_VAT;      impl Fn(f32) -&gt; f32 for ClosureType_VAT    { call: amount * 0.2 }
+struct ClosureType_Income;   impl Fn(f32) -&gt; f32 for ClosureType_Income { call: amount * 0.3 }
+struct TaxCalculator_VAT    { calculation: ClosureType_VAT }
+struct TaxCalculator_Income { calculation: ClosureType_Income }</code></pre>
+ <p>Mọi thứ quyết định lúc compile: không vtable, không heap, compiler inline được. Cái giá là <code>TaxCalculator&lt;ClosureA&gt;</code> và <code>TaxCalculator&lt;ClosureB&gt;</code> là <b>hai kiểu khác nhau</b>:</p>
+<pre><code>let v = vec![vat_calculator, income_tax_calculator];
+// ⛔ E0308: expected `TaxCalculator&lt;{closure@..}&gt;`, found `TaxCalculator&lt;{closure@..}&gt;`
+//    note: no two closures, even if identical, have the same type
+let mut c = TaxCalculator::new(|a| a * 0.2);
+c = TaxCalculator::new(|a| a * 0.3);
+// ⛔ E0308: mismatched types — expected closure, found a different closure</code></pre>
+ <div class="bars" role="img" aria-label="Kích thước struct: generic không capture 0 byte, generic capture f32 4 byte, con trỏ hàm 8 byte, Box dyn Fn 16 byte">
+  <div class="bar"><code>generic (không capture)</code><div class="tr"><div class="fill" style="width:0%;min-width:3px"></div></div><span class="v">0 B</span></div>
+  <div class="bar"><code>generic (capture f32)</code><div class="tr"><div class="fill" style="width:25%"></div></div><span class="v">4 B</span></div>
+  <div class="bar"><code>fn(f32) -&gt; f32</code><div class="tr"><div class="fill b" style="width:50%"></div></div><span class="v">8 B</span></div>
+  <div class="bar"><code>Box&lt;dyn Fn&gt;</code><div class="tr"><div class="fill b" style="width:100%"></div></div><span class="v">16 B</span></div>
+ </div>
+ <p class="cap"><b>Hình 19-4.</b> Kích thước struct thuế theo ba cách cất closure. Output thật: <code>[3] size: generic (không capture) = 0, generic (capture f32) = 4, Box&lt;dyn Fn&gt; = 16, fn ptr = 8</code>.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>Box&lt;dyn Fn&gt;</code></th><th>Generic <code>F: Fn</code></th><th>Con trỏ hàm <code>fn(..)</code></th></tr>
+  <tr><td>Dispatch</td><td>Động (vtable)</td><td><b>Tĩnh</b> (inline được)</td><td>Gián tiếp qua con trỏ</td></tr>
+  <tr><td>Heap</td><td>Có (nếu closure capture)</td><td><b>Không</b></td><td>Không</td></tr>
+  <tr><td>Closure có capture</td><td>✅</td><td>✅</td><td>❌</td></tr>
+  <tr><td>Gom vào <code>Vec</code></td><td>✅</td><td>❌</td><td>✅</td></tr>
+  <tr><td>Gán lại closure khác</td><td>✅</td><td>❌</td><td>✅ (<code>rules[0].calculation = |a| a * 0.1;</code>)</td></tr>
+  <tr><td>Kích thước binary</td><td>Nhỏ</td><td>Lớn hơn (mỗi closure một bản)</td><td>Nhỏ</td></tr>
+  <tr><td><code>no_std</code> không heap</td><td>❌</td><td>✅</td><td>✅</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Generic là lựa chọn mặc định trên no_std: ví dụ debouncer</div>
+<pre><code>struct Debouncer&lt;F: FnMut(bool)&gt; { stable: bool, counter: u8, threshold: u8, on_change: F }
+
+fn sample(&amp;mut self, level: bool) {          // gọi mỗi 1 ms với mức GPIO
+    if level == self.stable { self.counter = 0; return; }
+    self.counter += 1;
+    if self.counter &gt;= self.threshold {
+        self.stable = level;
+        self.counter = 0;
+        (self.on_change)(level);
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_135_closure_field_generic
+[1] VAT on 1000        = 200
+[1] Income tax on 1000 = 300
+[3] size: generic (không capture) = 0, generic (capture f32) = 4, Box&lt;dyn Fn&gt; = 16, fn ptr = 8
+[3] local 7% on 1000 = 70, dyn = 200, ptr = 200
+[4] fn-ptr rule on 1000 = 100
+[4] fn-ptr rule on 1000 = 300
+[5] t= 0 ms level=1
+[5] t= 1 ms level=0
+[5] t= 2 ms level=1
+[5] t= 3 ms level=1
+[5] t= 4 ms level=1 <span class="hl">[5]   on_change → PRESSED</span>
+
+[5] t= 5 ms level=1
+[5] t= 6 ms level=0
+[5] t= 7 ms level=1
+[5] t= 8 ms level=0
+[5] t= 9 ms level=0
+[5] t=10 ms level=0 <span class="hl">[5]   on_change → RELEASED</span>
+
+[5] presses = 1</code></pre>
+  <p>Dòng <code>on_change</code> in ra ngay giữa dòng <code>t=4</code> và <code>t=10</code>, vì callback được gọi bên trong <code>sample()</code>, trước khi <code>println!()</code> kết thúc dòng. Tín hiệu dội ở <code>t=0..2</code> và <code>t=6..8</code> bị lọc bỏ (cần 3 ms ổn định liên tiếp). Nhiều driver HAL trong Rust cũng generic theo cách này. Chỉ dùng <code>dyn</code> khi thật sự cần một danh sách nhiều loại handler khác nhau.</p>
+ </div>
+
+ <h2 id="ch19-8"><small>19.8 <i>· bài 136</i></small>Closure và xử lý sự kiện</h2>
+ <p>Bài 136 dựng hai nút kiểu GUI: <b>Subscribe</b> (mỗi lần bấm tăng số người đăng ký) và <b>Send</b> (gửi tin nhắn). Mỗi nút cất một closure xử lý click và dữ liệu riêng của nó:</p>
+ <div class="lcap">Listing 19-6 <span>trích từ projects/s19_136_event_handling/src/main.rs</span></div>
+<pre><code>enum ButtonData { Count(u32), Message(String) }
+
+struct Button&lt;F&gt; where F: Fn(&amp;mut ButtonData) {
+    click_handler: F,           // hành vi khi click
+    button_data: ButtonData,    // dữ liệu do NÚT sở hữu
+}
+
+impl&lt;F&gt; Button&lt;F&gt; where F: Fn(&amp;mut ButtonData) {
+    fn click(&amp;mut self) { (self.click_handler)(&amp;mut self.button_data); }
+    fn set_message(&amp;mut self, msg: String) { self.button_data = ButtonData::Message(msg); }
+}
+
+let mut subscribe_btn = Button::new(
+    |btn_data| {
+        if let ButtonData::Count(sub_count) = btn_data {   // sub_count: &amp;mut u32
+            *sub_count += 1;
+            println!("[1] Subscriber count: {sub_count}");
+        }
+    },
+    ButtonData::Count(0),
+);
+subscribe_btn.click();
+subscribe_btn.click();</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Code sai</th><th>Lỗi gặp trong bài</th></tr>
+  <tr><td><code>sub_count += 1;</code></td><td><code>error[E0368]: binary assignment operation `+=` cannot be applied to type `&amp;mut u32`</code> · <code>help: `+=` can be used on `u32` if you dereference the left-hand side</code></td></tr>
+  <tr><td><code>let subscribe_btn = …; subscribe_btn.click();</code></td><td><code>error[E0596]: cannot borrow `subscribe_btn` as mutable, as it is not declared as mutable</code></td></tr>
+ </table></div>
+ <p>Closure của nút nhận <code>&amp;mut ButtonData</code> làm <b>tham số</b> và sửa nó, nhưng vẫn là <code>Fn</code>: trait chỉ phụ thuộc vào cách closure dùng <b>biến capture</b>. Có hai cách giữ trạng thái:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Nút giữ dữ liệu, closure nhận <code>&amp;mut ButtonData</code> (bài giảng)</th><th>Closure tự giữ trạng thái <code>move || { count += 1 }</code></th></tr>
+  <tr><td>Trait</td><td><b><code>Fn</code></b></td><td><code>FnMut</code></td></tr>
+  <tr><td>Ai sở hữu dữ liệu</td><td>Nút: đọc/sửa được từ ngoài (<code>set_message</code>)</td><td>Closure: dữ liệu bị giấu bên trong</td></tr>
+  <tr><td>Tái sử dụng closure</td><td>Một closure dùng cho nhiều nút</td><td>Mỗi closure một trạng thái riêng</td></tr>
+ </table></div>
+ <p><b>Event loop (bổ sung).</b> Các nút <code>Button&lt;F&gt;</code> generic không bỏ chung một <code>Vec</code> được. Muốn một danh sách handler thì quay về <code>Box&lt;dyn FnMut&gt;</code>:</p>
+<pre><code>type Handler = Box&lt;dyn FnMut(&amp;mut ButtonData)&gt;;
+struct EventBus { handlers: Vec&lt;(&amp;'static str, Handler)&gt; }
+
+impl EventBus {
+    fn dispatch(&amp;mut self, event: &amp;str, data: &amp;mut ButtonData) {
+        for (name, handler) in self.handlers.iter_mut() {
+            if *name == event { handler(data); }
+        }
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_136_event_handling
+[1] Subscriber count: 1
+[1] Subscriber count: 2
+[2] Your message sent: Hello
+[2] Your message sent: Hi, please call me
+[3] (closure tự đếm) Subscriber count: 1
+[3] (closure tự đếm) Subscriber count: 2
+[4] subscribe → count = 11
+[4] logger: subscribe event #1
+[4] send → Ping
+[4] subscribe → count = 12
+[4] logger: subscribe event #2
+[4] counter cuối = Count(12)
+[5] EXTI2: button pressed 1 time(s)
+[5] EXTI0: no handler registered
+[5] EXTI3: door sensor opened
+[5] EXTI2: button pressed 2 time(s)</code></pre>
+ <p>Một sự kiện <code>"subscribe"</code> gọi <b>cả hai</b> handler (tăng bộ đếm và ghi log). Sự kiện <code>"unknown"</code> không gọi handler nào.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bảng handler EXTI theo chân</div>
+<pre><code>typedef struct { void (*cb)(void *ctx); void *ctx; } exti_handler_t;
+exti_handler_t handlers[16];
+void EXTI2_IRQHandler(void) { if (handlers[2].cb) handlers[2].cb(handlers[2].ctx); }</code></pre>
+  <p>Phần <code>[5]</code> của chương trình làm đúng việc đó với <code>[Option&lt;Box&lt;dyn FnMut()&gt;&gt;; 4]</code>: <code>ctx</code> đúng kiểu, không có NULL (dùng <code>Option</code>), dữ liệu tự giải phóng.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Nút bấm thật = ngắt GPIO</div>
+  <div class="scroll"><table>
+   <tr><th>GUI</th><th>Firmware</th></tr>
+   <tr><td>Click chuột</td><td>Ngắt EXTI khi chân GPIO đổi mức (sau debounce)</td></tr>
+   <tr><td><code>Button</code> + closure</td><td>Bảng handler theo chân: <code>[Option&lt;Box&lt;dyn FnMut()&gt;&gt;; 16]</code>, hoặc generic/con trỏ hàm khi không có heap</td></tr>
+   <tr><td><code>ButtonData</code></td><td>Trạng thái riêng của từng handler (bộ đếm nhấn, chế độ…)</td></tr>
+  </table></div>
+  <p>Framework như <b>RTIC</b> và <b>Embassy</b> đi xa hơn: mỗi ngắt hay sự kiện là một task (async), dữ liệu chia sẻ được kiểm tra lúc compile.</p>
+ </div>
+
+ <p>Xong nửa đầu. Closure là phiếu món: công thức kèm giỏ nguyên liệu. Giờ ta vào bếp, nơi các phiếu món này được dùng nhiều nhất: <b>iterator</b>.</p>
+</section>
+
+<section class="body">
+ <h2 id="ch19-9"><small>19.9 <i>· bài 137, 139</i></small>Iterator là gì? Bóc vỏ vòng for</h2>
+ <p><b>Iterator</b> (bộ duyệt) là cơ chế đi lần lượt qua từng phần tử của một dãy. Bạn đã dùng nó ngầm trong mọi vòng <code>for</code> trên array, <code>Vec</code>, <code>HashMap</code>. Lợi ích: <b>trừu tượng</b> (không cần biết dữ liệu nằm thế nào), <b>an toàn</b> (không tràn index), <b>gọn</b> và <b>nhanh</b>.</p>
+ <p>Trong Rust, iterator là <b>bất kỳ kiểu nào implement trait <code>Iterator</code></b>. Trait này chỉ bắt bạn viết đúng một method:</p>
+<pre><code>pub trait Iterator {
+    type Item;                                  // kiểu phần tử (associated type, chương 18)
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt;;   // Some(phần tử tiếp) hoặc None khi hết
+    // + khoảng 76 method có sẵn: map, filter, sum, take, count, collect...
+}</code></pre>
+ <ul class="notes">
+  <li><code>next()</code> trả <code>Some(giá trị tiếp)</code>, hoặc <code>None</code> khi iterator đã cạn. Cạn rồi thì gọi nữa vẫn <code>None</code>.</li>
+  <li><code>&amp;mut self</code>: mỗi lần gọi, iterator <b>cập nhật trạng thái</b> bên trong (đang ở đâu). Trong căn bếp, đó là cuốn sổ ghi "đã ra món thứ mấy".</li>
+ </ul>
+
+ <h3>Vì sao for chạy được trên array?</h3>
+ <p>Vì array implement trait <b><code>IntoIterator</code></b>: "cách biến tôi thành iterator". <code>for e in arr</code> thật ra là <code>for e in arr.into_iter()</code>. Array có <b>ba</b> impl, và compiler chọn theo biểu thức đứng sau chữ <code>in</code>:</p>
+<pre><code>impl&lt;T, const N: usize&gt;     IntoIterator for [T; N]          // Item = T       (theo giá trị)
+impl&lt;'a, T, const N: usize&gt; IntoIterator for &amp;'a [T; N]      // Item = &amp;T      (mượn)
+impl&lt;'a, T, const N: usize&gt; IntoIterator for &amp;'a mut [T; N]  // Item = &amp;mut T  (mượn để sửa)</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Viết</th><th>Tương đương</th><th><code>e</code> có kiểu</th><th>Array sau vòng lặp</th></tr>
+  <tr><td><code>for e in arr</code></td><td><code>arr.into_iter()</code></td><td><code>T</code></td><td><code>T: Copy</code> thì còn dùng được, <code>String</code> thì <b>bị move</b></td></tr>
+  <tr><td><code>for e in &amp;arr</code></td><td><code>arr.iter()</code></td><td><code>&amp;T</code></td><td>Còn nguyên</td></tr>
+  <tr><td><code>for e in &amp;mut arr</code></td><td><code>arr.iter_mut()</code></td><td><code>&amp;mut T</code></td><td>Còn, và đã bị sửa</td></tr>
+ </table></div>
+<pre><code>let names = [String::from("UART"), String::from("SPI")];
+for e in names { ... }
+println!("{names:?}");</code></pre>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `names`
+  `names` moved due to this implicit call to `.into_iter()`</code></pre>
+ <p>Còn lặp bằng <code>iter()</code> (ra <code>&amp;T</code>) mà cố sửa, như <code>for e in arr.iter() { *e += 1; }</code>, thì gặp <code>error[E0594]: cannot assign to `*e`, which is behind a `&amp;` reference</code>.</p>
+ <p>Giờ bóc vỏ vòng <code>for</code> ra xem bên trong. Bấm từng bước:</p>
+</section>
+
+<div class="sim" id="ch19-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const VAL=[10,20,30],X=[40,150,260];
+const arr=(pos,cur)=>VAL.map((v,i)=>i<pos&&i!==cur?cell(X[i],70,96,56,'['+i+']','',{dead:1,deadText:'đã lấy'}):cell(X[i],70,96,56,'['+i+']',String(v),{hl:i===cur})).join('');
+const cursor=(pos)=>pos<3?line(X[pos]+48,168,X[pos]+48,132,'var(--blue)')+txt(X[pos]+48,186,'vị trí kế tiếp',{a:'middle',fs:12,c:'var(--blue)'}):txt(210,180,'hết phần tử',{a:'middle',fs:13,c:'var(--blue)'});
+const ret=(s,hl,bad)=>cell(440,60,180,58,'it.next() trả về',s,{hl:hl,c:bad?'var(--red)':'var(--acc)'});
+const ev=(s,hl)=>cell(440,150,180,58,'e (biến của vòng)',s,{hl:hl,c:'var(--blue)'});
+const P='[4] while let Some(e) = it.next():';
+const it=(pos,cur,r,e,o)=>region(20,40,380,160,'it: array::IntoIter<i32, 3>')+arr(pos,cur)+cursor(pos)+ret(r,o&&o.rh,o&&o.bad)+ev(e,o&&o.eh);
+SIM.mount('ch19-sim3',{
+ title:'Mô phỏng 19-3 · Vòng for thật ra là gì',sub:'code và output từ projects/s19_137_iterators_intro, khối [4]',
+ W:640,H:260,
+ code:['// for e in [10, 20, 30] { print!(" {e}"); }','// ⇣ compiler hiểu thành:','let mut it = IntoIterator::into_iter([10, 20, 30]);','while let Some(e) = it.next() {','    print!(" {e}");','}'],
+ steps:[
+  {l:1,t:'Vòng for quen thuộc',x:'Bạn viết for. Compiler không có "for trên array": nó đổi vòng for thành hai việc, tạo iterator rồi gọi next() lặp lại.',d:()=>VAL.map((v,i)=>cell(X[i],70,96,56,'['+i+']',String(v))).join('')+txt(20,56,'mảng [10, 20, 30]',{fs:13,c:'var(--mute)'})},
+  {l:3,t:'into_iter(): dựng iterator',x:'IntoIterator::into_iter nhận mảng (theo giá trị) và trả về một struct iterator giữ mảng cùng một vị trí, bắt đầu ở 0. Chưa có phần tử nào được lấy.',out:P,d:()=>it(0,null,'(chưa gọi)','—',{})},
+  {l:4,t:'next() lần 1',x:'next() lấy phần tử ở vị trí hiện tại, tiến vị trí lên 1, trả Some(10). while let khớp mẫu Some(e), nên e = 10.',out:P,d:()=>it(1,0,'Some(10)','10',{rh:1,eh:1})},
+  {l:5,t:'Thân vòng lặp',x:'print!(" {e}") in ra 10. Rồi quay lại đầu while.',out:P+' 10',d:()=>it(1,null,'Some(10)','10',{eh:1})},
+  {l:[4,5],t:'next() lần 2',x:'Iterator nhớ mình đang ở vị trí 1, nên trả Some(20). In 20.',out:P+' 10 20',d:()=>it(2,1,'Some(20)','20',{rh:1,eh:1})},
+  {l:[4,5],t:'next() lần 3',x:'Some(30), in 30. Vị trí giờ là 3, bằng độ dài mảng.',out:P+' 10 20 30',d:()=>it(3,2,'Some(30)','30',{rh:1,eh:1})},
+  {l:4,t:'next() lần 4: None',x:'Hết phần tử, next() trả None. Mẫu Some(e) không khớp, vòng while dừng. Không có index nào để bạn quên kiểm tra.',out:P+' 10 20 30',d:()=>it(3,null,'None','—',{rh:1,bad:1})},
+  {l:6,t:'Gọi tiếp vẫn None',x:'Iterator đã cạn thì gọi next() bao nhiêu lần cũng ra None. Khối [5] của cùng chương trình gọi tay next() bốn lần trên [\'a\', \'b\'] để chứng minh.',out:P+' 10 20 30\n[5] next() = Some(\'a\'), Some(\'b\'), None, None',d:()=>it(3,null,'None','—',{bad:1})}
+ ]
+});
+}</script>
+
+<section class="body">
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_137_iterators_intro
+[1] for e in arr: 1 2 3 4 5 · arr vẫn dùng được (i32 là Copy): [1, 2, 3, 4, 5]
+[2] for e in names.iter(): UART SPI · names vẫn còn: ["UART", "SPI"]
+[2] sở hữu: UART [2] sở hữu: SPI
+[3] &amp;100 [3] &amp;200 [3] &amp;300 → sau &amp;mut: [10, 20, 30]
+[4] while let Some(e) = it.next(): 10 20 30
+[5] next() = Some('a'), Some('b'), None, None
+[6] peak = Some(530) · sau khi đổi mV: [412, 401, 427, 378]</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Index, con trỏ chạy, begin/end</div>
+<pre><code>for (size_t i = 0; i &lt; N; i++) { use(arr[i]); }          /* C: tự quản lý index */
+for (int *p = arr; p != arr + N; p++) { use(*p); }       /* C: con trỏ chạy */
+for (auto it = v.begin(); it != v.end(); ++it) { use(*it); }   // C++: begin/end</code></pre>
+  <p>Iterator Rust gộp "còn phần tử không?" và "lấy phần tử" vào <b>một lần gọi <code>next()</code></b>, nên không thể quên kiểm tra điều kiện dừng, cũng không thể đọc quá cuối mảng.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Buffer DMA: hai lỗi thật khi viết code mẫu</div>
+<pre><code>let mut dma_buf = [512u16, 498, 530, 470];
+let peak = dma_buf.iter().max().copied();      // .copied(): lấy GIÁ TRỊ ra → hết mượn
+for s in dma_buf.iter_mut() {
+    *s = (u32::from(*s) * 3300 / 4095) as u16; // nhân trong u32 rồi mới thu về u16
+}</code></pre>
+  <ul class="notes">
+   <li>Viết <code>let peak = dma_buf.iter().max();</code> (không <code>.copied()</code>) rồi <code>iter_mut()</code> và in <code>peak</code>: E0502, vì <code>peak: Option&lt;&amp;u16&gt;</code> vẫn đang mượn buffer.</li>
+   <li>Viết <code>*s = *s * 3300 / 4095;</code> thì 512 × 3300 tràn <code>u16</code>: panic <code>attempt to multiply with overflow</code> (chương 3).</li>
+  </ul>
+ </div>
+
+ <h3>Iterator đầu tiên của bạn: Counter (bài 139)</h3>
+ <div class="lcap">Listing 19-7 <span>trích từ projects/s19_139_iterator_trait/src/main.rs</span></div>
+<pre><code>struct Counter { count: u32, max: u32 }
+
+impl Iterator for Counter {
+    type Item = u32;
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt; {   // method BẮT BUỘC duy nhất
+        if self.count &lt; self.max {
+            self.count += 1;
+            Some(self.count)
+        } else {
+            None                                // hết → vòng for dừng
+        }
+    }
+}
+
+let sum: u32 = Counter::new(5).sum();
+let squares: Vec&lt;u32&gt; = Counter::new(5).map(|x| x * x).collect();
+let first3: Vec&lt;u32&gt; = Counter::new(100).take(3).collect();
+let evens = Counter::new(10).filter(|x| x % 2 == 0).count();</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_139_iterator_trait
+[1] for n in Counter::new(5): 1 2 3 4 5
+[2] next() → Some(1), Some(2), None, None
+[3] sum = 15, map(x²) = [1, 4, 9, 16, 25], take(3) = [1, 2, 3], số chẵn ≤ 10 = 5
+[4] ring [40, 50, 10, 20, 30], head = 2 → theo thời gian: [10, 20, 30, 40, 50]</code></pre>
+ <p>Đây là điểm "lời to" của trait: bạn chỉ viết <code>next()</code>, và kiểu của bạn có ngay <code>sum</code>, <code>map</code>, <code>take</code>, <code>filter</code>, <code>count</code>… Tất cả là method mặc định của trait, cài sẵn dựa trên <code>next()</code> (chương 18). Riêng <code>.map(...)</code> mà không ai tiêu thụ thì <b>không chạy gì cả</b>, compiler còn nhắc:</p>
+<pre class="err"><code>warning: unused `Map` that must be used
+   = note: iterators are lazy and do nothing unless consumed</code></pre>
+ <p>Tính lười này là chủ đề của mục 19.15.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Duyệt ring buffer từ cũ tới mới</div>
+<pre><code>struct RingIndices { pos: usize, remaining: usize, cap: usize }
+
+impl Iterator for RingIndices {
+    type Item = usize;
+    fn next(&amp;mut self) -&gt; Option&lt;usize&gt; {
+        if self.remaining == 0 { return None; }
+        let i = self.pos;
+        self.pos = (self.pos + 1) % self.cap;   // quay vòng
+        self.remaining -= 1;
+        Some(i)
+    }
+}</code></pre>
+  <p>Ring <code>[40, 50, 10, 20, 30]</code> với head = 2 cho ra <code>[10, 20, 30, 40, 50]</code> theo thứ tự thời gian (dòng <code>[4]</code> ở trên). Iterator này chỉ trả về <b>chỉ số</b>, không copy dữ liệu, không cấp phát.</p>
+ </div>
+
+ <h2 id="ch19-10"><small>19.10 <i>· bài 140, 142</i></small>Tự viết iterator: sổ đặt phòng khách sạn</h2>
+ <p>Đề bài 140: quản lý booking khách sạn. Viết iterator <code>BookingOnDate</code> chỉ trả về <b>các booking của một ngày</b>.</p>
+ <div class="lcap">Listing 19-8 <span>trích từ projects/s19_140_custom_iterator/src/main.rs</span></div>
+<pre><code>#[derive(Debug)]                      // thiếu → E0277: `Booking` doesn't implement `Debug`
+struct Booking { date: String, guest_name: String, room_number: u32 }
+
+struct BookingOnDate&lt;'a&gt; {
+    date: &amp;'a str,
+    all_bookings: &amp;'a Vec&lt;Booking&gt;,   // (bổ sung: &amp;'a [Booking] tổng quát hơn)
+    index: usize,                     // TRẠNG THÁI: đã duyệt tới đâu
+}
+
+impl&lt;'a&gt; Iterator for BookingOnDate&lt;'a&gt; {
+    type Item = &amp;'a Booking;          // trả THAM CHIẾU vào Vec gốc, sống theo 'a
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt; {
+        while self.index &lt; self.all_bookings.len() {
+            let booking = &amp;self.all_bookings[self.index];
+            self.index += 1;          // lần gọi sau TIẾP TỤC từ đây
+            if self.date == booking.date {
+                return Some(booking);
+            }
+        }
+        None
+    }
+}</code></pre>
+ <p>Chưa có <code>impl Iterator</code> mà đã viết <code>for b in bookings</code> thì compiler nói thẳng: <code>error[E0277]: `BookingOnDate&lt;'_&gt;` is not an iterator</code>, kèm <code>help: the trait `Iterator` is not implemented for `BookingOnDate&lt;'_&gt;`</code>.</p>
+ <p>Lần theo <code>index</code> với dữ liệu mẫu (Alice 24, Bob 25, Charlie 24, Diana 24; tìm ngày 24):</p>
+ <div class="scroll"><table>
+  <tr><th>Lần gọi <code>next()</code></th><th>index trước → sau</th><th>Trả về</th></tr>
+  <tr><td>1</td><td>0 → 1</td><td><code>Some(Alice)</code></td></tr>
+  <tr><td>2</td><td>1 → 3 (bỏ qua Bob)</td><td><code>Some(Charlie)</code></td></tr>
+  <tr><td>3</td><td>3 → 4</td><td><code>Some(Diana)</code></td></tr>
+  <tr><td>4</td><td>4 → 4</td><td><code>None</code>: vòng for dừng</td></tr>
+ </table></div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_140_custom_iterator
+[1] Booking ngày 2024-08-24:
+    Alice – phòng 101 (Booking { date: "2024-08-24", guest_name: "Alice", room_number: 101 })
+    Charlie – phòng 103 (Booking { date: "2024-08-24", guest_name: "Charlie", room_number: 103 })
+    Diana – phòng 104 (Booking { date: "2024-08-24", guest_name: "Diana", room_number: 104 })
+[1] Booking ngày 2024-08-25:
+    Bob – phòng 102 (Booking { date: "2024-08-25", guest_name: "Bob", room_number: 102 })
+[1] Booking ngày 2024-12-31:
+    (không có)
+[2] next() lần 1: Some("Alice") → index = 1
+[2] next() lần 2: Some("Charlie") → index = 3
+[2] next() lần 3: Some("Diana") → index = 4
+[2] next() lần 4: None → index = 4
+[3] cách idiomatic (filter): ["Alice", "Charlie", "Diana"]</code></pre>
+ <ul class="notes">
+  <li><code>type Item = &amp;'a Booking</code>: phần tử trả ra <b>mượn từ Vec gốc</b> với lifetime <code>'a</code>, nên Vec không thể bị hủy khi iterator còn dùng (chương 17).</li>
+  <li>Ngày không có booking nào (<code>2024-12-31</code>): <code>next()</code> trả <code>None</code> ngay lần đầu. Có test <code>no_match_returns_none_immediately</code> cho việc này (4 test của crate đều pass).</li>
+  <li>Dòng <code>[3]</code> là cách idiomatic, một dòng thay cả struct lẫn impl: <code>all.iter().filter(move |b| b.date == date)</code>.</li>
+ </ul>
+
+ <h3>Gọt next() bằng find (bài 142)</h3>
+ <p><code>iter()</code> trả về struct <code>std::slice::Iter&lt;'a, T&gt;</code>, <code>iter_mut()</code> trả <code>std::slice::IterMut&lt;'a, T&gt;</code>: đó là những struct implement <code>Iterator</code>, tự nhớ vị trí. Vậy thì cất luôn một cái vào struct của mình, khỏi cần <code>index</code>:</p>
+<pre><code>struct BookingOnDate&lt;'a&gt; {
+    date: &amp;'a str,
+    booking_iter: std::slice::Iter&lt;'a, Booking&gt;,   // thay cho index
+}
+fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt; {
+    // find: dừng ở phần tử khớp ĐẦU TIÊN; lần gọi sau đi tiếp từ đó
+    self.booking_iter.find(|booking| booking.date == self.date)
+}</code></pre>
+ <ul class="notes">
+  <li><b><code>find(pred)</code></b> chạy tới phần tử khớp đầu tiên thì dừng (short-circuit), trả <code>Some(phần tử)</code>, hoặc <code>None</code> nếu hết.</li>
+  <li>Closure đọc <code>self.date</code> trong khi <code>self.booking_iter</code> đang bị mượn <code>&amp;mut</code>, mà vẫn compile được. Lý do: disjoint capture, closure chỉ chụp đúng field <code>self.date</code>.</li>
+ </ul>
+ <p><b>Vì sao lại <code>**x</code>?</b> <code>find</code> truyền vào closure một <b>tham chiếu tới Item</b>. Với <code>iter()</code>, Item đã là <code>&amp;i32</code>, nên tham số là <code>&amp;&amp;i32</code>:</p>
+<pre><code>[1, 2, -1, 4].iter().find(|x| **x &lt; 0);         // Some(-1)
+[1, 2, -1, 4].iter().find(|&amp;&amp;x| x &lt; 0);         // pattern bóc 2 lớp
+[1, 2, -1, 4].iter().copied().find(|x| *x &lt; 0);  // copied(): &amp;i32 → i32, chỉ còn 1 lớp
+[1, 2, -1, 4].iter().find(|x| *x &lt; 0);          // ⛔ E0308 — help: consider dereferencing the borrow</code></pre>
+ <p>Với struct thì khỏi lo: <code>booking.date</code> tự deref qua mọi lớp <code>&amp;</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_142_refactor_next
+[A] UART [A] SPI · arr còn: ["UART", "SPI", "I2C"]
+[A] sau iter_mut: ["UART_EN", "SPI_EN", "I2C_EN"]
+[A] sở hữu UART_EN [A] sở hữu SPI_EN [A] sở hữu I2C_EN
+[A] find(**x &lt; 0) = Some(-1), find(|&amp;&amp;x| x &lt; 0) = Some(-1)
+[A] .copied().find(*x &lt; 0) = Some(-1)
+[B] 2024-08-24: ["Alice", "Charlie"]
+[B] 2024-08-25: ["Bob", "Diana"]
+[B] bookings_on (filter) 2024-08-25: ["Bob", "Diana"]
+[C] '\n' ở vị trí Some(7) · thiết bị 0x76 = Some((118, "BME280"))</code></pre>
+ <p>Phần <code>[A]</code>: <code>arr[..2].iter()</code> chỉ mượn 2 phần tử đầu, <code>iter_mut()</code> sửa tại chỗ (thêm <code>"_EN"</code>), <code>into_iter()</code> lấy luôn từng <code>String</code>; dùng <code>arr</code> sau đó là <code>E0382</code> (<code>`arr` moved due to this method call</code>).</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>find</code> trong <code>next()</code></th><th><code>filter</code></th></tr>
+  <tr><td>Cần struct riêng</td><td>Có</td><td>Không</td></tr>
+  <tr><td>Dùng khi</td><td>Iterator có thêm logic hoặc trạng thái riêng</td><td>Chỉ cần lọc</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Tìm kiếm có điều kiện trong C</div>
+<pre><code>const Booking *find(const Booking *p, const Booking *end,
+                    bool (*pred)(const Booking *));</code></pre>
+  <p>Muốn <code>pred</code> biết ngày cần tìm thì lại phải thêm <code>void *ctx</code>. Closure Rust chụp <code>date</code> luôn.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">find và position trên buffer</div>
+<pre><code>let rx_buf = b"TEMP=25\nHUM";
+let end = rx_buf.iter().position(|&amp;b| b == b'\n');                  // Some(7): cuối frame
+let devices = [(0x48u8, "TMP117"), (0x76, "BME280"), (0x3C, "SSD1306")];
+let dev = devices.iter().find(|&amp;&amp;(addr, _)| addr == 0x76);           // tìm thiết bị I2C</code></pre>
+  <p>Iterator lọc bản ghi log theo loại sự kiện trên buffer có sẵn (Flash/RAM) cũng y hệt <code>BookingOnDate</code>: chỉ giữ <code>&amp;[Record]</code> + vị trí, <b>không cấp phát</b>.</p>
+ </div>
+
+ <h2 id="ch19-11"><small>19.11 <i>· bài 141</i></small>Lặp trên iterator: theo giá trị, mượn sửa, mượn đọc</h2>
+ <p>Iterator có trạng thái, nên cách bạn đưa nó vào vòng <code>for</code> quan trọng. Theo giá trị thì vòng <code>for</code> <b>tiêu thụ</b> iterator:</p>
+<pre><code>let bookings = BookingOnDate::new("2024-08-24", &amp;all);   // KHÔNG mut
+for b in bookings { ... }
+println!("{}", bookings.date);   // ⛔ E0382: borrow of moved value — moved due to this implicit call to `.into_iter()`
+bookings.next();                 // ⛔ E0596: cannot borrow `bookings` as mutable, as it is not declared as mutable</code></pre>
+ <p>Khoan đã: <code>next()</code> cần <code>&amp;mut self</code>, gọi trên biến không <code>mut</code> thì lỗi E0596. Vậy sao vòng <code>for</code> lại chạy được trên chính biến đó? Vì compiler viết lại vòng <code>for</code> thành (theo Rust Reference):</p>
+<pre><code>match IntoIterator::into_iter(bookings) {   // MOVE giá trị vào...
+    mut iter =&gt; loop {                      // ...một biến MỚI có `mut`
+        match Iterator::next(&amp;mut iter) {
+            None =&gt; break,
+            Some(b) =&gt; { /* thân vòng for */ }
+        }
+    },
+}</code></pre>
+ <p>Code mẫu chạy đúng dạng này ở khối <code>[2]</code> và cho kết quả giống hệt vòng <code>for</code>.</p>
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Tự xem dạng "bóc vỏ" của compiler</div>
+  <p>Giảng viên xem dạng này bằng <code>rustc +nightly -Zunpretty=hir src/main.rs</code>. Máy soạn sách chỉ có toolchain stable, chưa cài nightly, nên dạng ở trên được viết lại bằng tay theo Rust Reference. Muốn tự xem: <code>rustup toolchain install nightly</code> rồi chạy lệnh trên.</p>
+ </div>
+ <p><b>Theo <code>&amp;mut</code></b>: iterator không bị tiêu thụ, nhờ impl có sẵn <code>impl&lt;I: Iterator&gt; Iterator for &amp;mut I</code>. Nhưng nó <b>vẫn tiến tới cuối</b>, nên lặp lần hai ra rỗng. <b>Theo <code>&amp;</code></b> thì không được, vì <code>next()</code> cần <code>&amp;mut self</code> để cập nhật vị trí:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: `&amp;BookingOnDate&lt;'_&gt;` is not an iterator
+  note: required for `&amp;BookingOnDate&lt;'_&gt;` to implement `IntoIterator`
+  help: consider removing the leading `&amp;`-reference</code></pre>
+ <div class="scroll"><table>
+  <tr><th><code>for x in EXPR</code></th><th><code>into_iter()</code> nhận</th><th>Tiêu thụ?</th><th>Biến cần</th></tr>
+  <tr><td><code>it</code></td><td><code>it</code> (move)</td><td>Có</td><td>Không cần <code>mut</code></td></tr>
+  <tr><td><code>&amp;mut it</code></td><td><code>&amp;mut it</code></td><td>Không (nhưng tiến tới cuối)</td><td><code>let mut</code></td></tr>
+  <tr><td><code>&amp;it</code></td><td><code>&amp;it</code></td><td>⛔ E0277: không phải iterator</td><td></td></tr>
+  <tr><td><code>it.by_ref()</code></td><td><code>&amp;mut it</code></td><td>Không</td><td><code>let mut</code></td></tr>
+ </table></div>
+ <p><code>by_ref()</code> hữu ích khi muốn lấy một phần rồi đi tiếp: <code>let first = names(it.by_ref().take(1)); let rest = names(it);</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_141_iterate_by_value_ref
+[1] Alice
+[1] Charlie
+[1] Diana
+[2] (desugar) Alice
+[2] (desugar) Charlie
+[2] (desugar) Diana
+[3] lần 1: Alice
+[3] lần 1: Charlie
+[3] lần 1: Diana
+[3] bookings vẫn dùng được: date = 2024-08-24, index = 4
+[3] lần 2 → <span class="hl">[]</span> (index đã ở cuối nên không còn gì)
+[5] by_ref().take(1) → ["Alice"], phần còn lại → ["Charlie", "Diana"]
+[6] header = ["AT+A"], body = ["AT+B", "AT+C"]</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Iterator = struct trạng thái truyền bằng con trỏ</div>
+  <p>Trong C, iterator là một struct trạng thái truyền <b>bằng con trỏ</b> vào hàm <code>next(&amp;state)</code>. Truyền theo giá trị (copy) thì bản gốc không tiến. Rust làm rõ chuyện này bằng move và <code>&amp;mut</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Parser đọc dở buffer UART rồi đọc tiếp</div>
+<pre><code>let rx = b"AT+A\nAT+B\nAT+C\n";
+let mut lines = rx.split(|&amp;c| c == b'\n').filter(|l| !l.is_empty());
+let header: Vec&lt;_&gt; = lines.by_ref().take(1).collect();   // đọc header
+let body: Vec&lt;_&gt; = lines.collect();                       // phần còn lại</code></pre>
+  <p>Kết quả ở dòng <code>[6]</code>: <code>header = ["AT+A"]</code>, <code>body = ["AT+B", "AT+C"]</code>.</p>
+ </div>
+
+ <h2 id="ch19-12"><small>19.12 <i>· bài 138</i></small>Iterator và IntoIterator: hai vai khác nhau</h2>
+ <p class="cap">Bài 138 trên Udemy tiếp nối bài tập Hotel bookings của bài 140 (thứ tự trên Udemy có thể khác), nên sách đặt nó ở đây, sau 140 và 141.</p>
+ <p>Vấn đề: <code>BookingOnDate</code> chỉ trả <code>&amp;Booking</code>, nên không sửa được:</p>
+<pre><code>for b in bookings.on("2024-08-24") { b.guest_name = String::from("X"); }
+// ⛔ E0594: cannot assign to `b.guest_name`, which is behind a `&amp;` reference</code></pre>
+ <p>Muốn sửa thì cần iterator trả <code>&amp;mut Booking</code>. Nhưng không thể implement <code>Iterator</code> hai lần cho cùng một struct: <code>error[E0119]: conflicting implementations of trait `Iterator` for type `BookingOnDate`</code>. Cách làm: tạo <b>struct riêng</b> <code>BookingOnDateMut</code> chứa <code>std::slice::IterMut&lt;'a, Booking&gt;</code>, với <code>type Item = &amp;'a mut Booking</code>. Collection phải được mượn <code>&amp;mut</code>, nên biến gốc phải là <code>let mut</code> (không thì E0596).</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>Iterator</code></th><th><code>IntoIterator</code></th></tr>
+  <tr><td>Trả lời câu hỏi</td><td>"Kiểu này <b>sinh giá trị</b> theo thứ tự thế nào?"</td><td>"Kiểu này <b>biến thành iterator</b> thế nào?"</td></tr>
+  <tr><td>Method bắt buộc</td><td><code>fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt;</code></td><td><code>fn into_iter(self) -&gt; Self::IntoIter</code></td></tr>
+  <tr><td>Ai implement</td><td>Struct iterator (<code>slice::Iter</code>, <code>BookingOnDate</code>…)</td><td>Collection (<code>Vec</code>, <code>HashMap</code>, mảng, <code>Bookings</code>…)</td></tr>
+  <tr><td>Dùng ở</td><td><code>next()</code>, mọi adaptor và consumer</td><td>Vòng <code>for</code>, <code>.into_iter()</code></td></tr>
+  <tr><td>Trong bếp</td><td>Trạm bếp: hỏi là ra món</td><td>Kho nguyên liệu: biết cách dựng một dây chuyền</td></tr>
+ </table></div>
+<pre><code>pub trait IntoIterator {
+    type Item;
+    type IntoIter: Iterator&lt;Item = Self::Item&gt;;   // trait bound: phải là Iterator, cùng Item
+    fn into_iter(self) -&gt; Self::IntoIter;
+}</code></pre>
+ <ul class="notes">
+  <li>Có <b>hai</b> associated type. <code>IntoIter</code> bị ràng buộc phải implement <code>Iterator</code> với <b>cùng <code>Item</code></b>.</li>
+  <li><b>Mọi <code>Iterator</code> đều tự có <code>IntoIterator</code></b> (blanket impl). Vì vậy <code>for x in some_iterator</code> chạy được: dòng <code>[5]</code> bên dưới.</li>
+ </ul>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 700 250" role="img" aria-label="Ba đường đi của vòng for: coll chọn impl cho Vec, ra vec::IntoIter, Item T; &amp;coll ra slice::Iter, Item &amp;T; &amp;mut coll ra slice::IterMut, Item &amp;mut T. Sau đó gọi next() tới khi None.">
+   <defs><marker id="ch19-ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="var(--acc)"/></marker></defs>
+   <g font-size="13" class="lab"><text x="20" y="24">BẠN VIẾT</text><text x="196" y="24">IMPL INTOITERATOR</text><text x="410" y="24">ITERATOR (next)</text><text x="630" y="24">ITEM</text></g>
+   <g font-size="12">
+    <rect x="20" y="40" width="150" height="42" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="66">for x in coll</text>
+    <rect x="196" y="40" width="180" height="42" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="208" y="66">for Vec&lt;T&gt;</text>
+    <rect x="410" y="40" width="190" height="42" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="422" y="66">vec::IntoIter&lt;T&gt;</text>
+    <text x="630" y="66" font-weight="600">T</text>
+    <rect x="20" y="106" width="150" height="42" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="132">for x in &amp;coll</text>
+    <rect x="196" y="106" width="180" height="42" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="208" y="132">for &amp;'a Vec&lt;T&gt;</text>
+    <rect x="410" y="106" width="190" height="42" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="422" y="132">slice::Iter&lt;'a, T&gt;</text>
+    <text x="630" y="132" font-weight="600">&amp;T</text>
+    <rect x="20" y="172" width="150" height="42" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="198">for x in &amp;mut coll</text>
+    <rect x="196" y="172" width="180" height="42" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="208" y="198">for &amp;'a mut Vec&lt;T&gt;</text>
+    <rect x="410" y="172" width="190" height="42" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="422" y="198">slice::IterMut&lt;'a, T&gt;</text>
+    <text x="630" y="198" font-weight="600">&amp;mut T</text>
+   </g>
+   <g stroke="var(--acc)" stroke-width="2.5" fill="none" marker-end="url(#ch19-ah2)">
+    <path d="M170 61H192"/><path d="M376 61H406"/><path d="M600 61H624"/>
+    <path d="M170 127H192"/><path d="M376 127H406"/><path d="M600 127H624"/>
+    <path d="M170 193H192"/><path d="M376 193H406"/><path d="M600 193H624"/>
+   </g>
+   <text x="196" y="242" font-size="12" style="fill:var(--mute)">into_iter() một lần, rồi next() lặp lại tới khi None</text>
+  </svg></div>
+  <figcaption><b>Hình 19-5.</b> Ba đường đi của vòng <code>for</code> qua <code>Vec</code>. Chữ sau <code>in</code> quyết định impl nào được chọn. <code>Bookings</code> ở bài 138 và <code>CarCollection</code> ở mục 19.14 làm y hệt.</figcaption>
+ </figure>
+ <div class="lcap">Listing 19-9 <span>trích từ projects/s19_138_iterator_vs_intoiterator/src/main.rs</span></div>
+<pre><code>impl IntoIterator for Bookings {
+    type Item = Booking;                          // theo GIÁ TRỊ: tiêu thụ cả bộ sưu tập
+    type IntoIter = std::vec::IntoIter&lt;Booking&gt;;
+    fn into_iter(self) -&gt; Self::IntoIter { self.list.into_iter() }
+}
+impl&lt;'a&gt; IntoIterator for &amp;'a Bookings {
+    type Item = &amp;'a Booking;                      // mượn chỉ đọc
+    type IntoIter = std::slice::Iter&lt;'a, Booking&gt;;
+    fn into_iter(self) -&gt; Self::IntoIter { self.list.iter() }
+}
+impl&lt;'a&gt; IntoIterator for &amp;'a mut Bookings {
+    type Item = &amp;'a mut Booking;                  // mượn để sửa
+    type IntoIter = std::slice::IterMut&lt;'a, Booking&gt;;
+    fn into_iter(self) -&gt; Self::IntoIter { self.list.iter_mut() }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_138_iterator_vs_intoiterator
+[1] Đọc (BookingOnDate):
+    Alice – phòng 101
+    Charlie – phòng 103
+[2] Sau khi sửa qua BookingOnDateMut:
+    2024-08-24 – Alice (VIP) – phòng 201
+    2024-08-25 – Bob – phòng 102
+    2024-08-24 – Charlie (VIP) – phòng 203
+[3] for b in &amp;mut bookings → đổi năm:
+[3] next() tường minh: Some("2025-08-24")
+[4] for theo giá trị (tiêu thụ) → ["Alice (VIP)", "Bob", "Charlie (VIP)"]
+[5] for x in &lt;một iterator&gt;: 10 20 30</code></pre>
+ <p>Lợi ích của việc tách vai: mỗi nhu cầu một iterator riêng, dễ dùng lại, và đúng thói quen Rust (<code>Vec</code>, <code>HashMap</code>, <code>BTreeMap</code>, mảng đều có đủ ba impl).</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Ba cách duyệt một vùng log</div>
+  <p>Collection các bản ghi log trong Flash/RAM: <code>&amp;log</code> trả <code>&amp;Record</code> (đọc để gửi lên server), <code>&amp;mut log</code> trả <code>&amp;mut Record</code> (đánh dấu đã gửi), theo giá trị thì drain sau khi lưu.</p>
+ </div>
+
+ <h2 id="ch19-13"><small>19.13 <i>· bài 143–144</i></small>Bài tập: iterator theo mức ưu tiên</h2>
+ <p>Đề bài 143: to-do list, mỗi task có mức <b>High / Medium / Low</b>. Implement <code>Iterator</code> cho <code>PriorityIterator</code> để vòng <code>for</code> trả task theo thứ tự High → Medium → Low, và <b>giữ thứ tự gốc trong cùng một mức</b>. Mức bắt đầu cấu hình được.</p>
+<pre><code>Task-1 High · Task-2 Low · Task-3 Medium · Task-4 High · Task-5 High · Task-6 Low
+→ mong đợi: Task-1, Task-4, Task-5 | Task-3 | Task-2, Task-6</code></pre>
+ <p>Gợi ý của slide: bắt đầu ở mức cao nhất; mỗi lần <code>next()</code> tìm trong các task <b>còn lại</b> (từ vị trí đã lưu) một task đúng mức; thấy thì trả về và cập nhật vị trí; hết task ở mức này thì <b>hạ mức</b> và quét lại từ đầu; hết Low thì <code>None</code>.</p>
+ <p>Giảng viên giải bằng <b><code>position(pred)</code></b>: trả <code>Option&lt;usize&gt;</code>, chỉ số của phần tử khớp đầu tiên, dừng sớm. Bước 1 là hàm thường, bước 2 đóng gói thành iterator:</p>
+ <div class="lcap">Listing 19-10 <span>trích từ exercises/s19_143_priority_iterator/src/main.rs</span></div>
+<pre><code>struct PriorityIterator&lt;'a&gt; {
+    tasks: &amp;'a [Task],
+    current_priority: Priority,
+    index: usize,       // u32 → ⛔ E0277: the type `[Task]` cannot be indexed by `u32`
+}
+
+impl&lt;'a&gt; Iterator for PriorityIterator&lt;'a&gt; {
+    type Item = &amp;'a Task;
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt; {
+        loop {
+            if let Some(pos) = self.tasks[self.index..]
+                .iter()
+                .position(|t| t.priority == self.current_priority)
+            {
+                self.index += pos + 1;
+                return Some(&amp;self.tasks[self.index - 1]); // thiếu &amp; → expected `&amp;Task`, found `Task`
+            } else {
+                self.current_priority = match self.current_priority {
+                    Priority::High =&gt; Priority::Medium,
+                    Priority::Medium =&gt; Priority::Low,
+                    Priority::Low =&gt; return None,  // `None` trần → match arms have incompatible types
+                };
+                self.index = 0;
+            }
+        }
+    }
+}</code></pre>
+ <p>⭐ Chỗ dễ sai nhất: <b><code>pos</code> tính từ <code>index</code></b> (trong sub-slice <code>tasks[index..]</code>), không phải từ đầu mảng:</p>
+ <div class="scroll"><table>
+  <tr><th>Bước</th><th>index</th><th>Sub-slice</th><th>pos (High)</th><th>index mới = index + pos + 1</th><th>Task</th></tr>
+  <tr><td>1</td><td>0</td><td>T1..T6</td><td>0</td><td>1</td><td><code>tasks[0]</code> = T1</td></tr>
+  <tr><td>2</td><td>1</td><td>T2..T6</td><td>2 (T4)</td><td>4</td><td><code>tasks[3]</code> = T4</td></tr>
+  <tr><td>3</td><td>4</td><td>T5, T6</td><td>0</td><td>5</td><td><code>tasks[4]</code> = T5</td></tr>
+  <tr><td>4</td><td>5</td><td>T6</td><td><code>None</code></td><td>hạ xuống Medium, index = 0</td><td></td></tr>
+ </table></div>
+ <p><b>Cần <code>loop</code></b>: sau khi hạ mức phải tìm tiếp ngay trong cùng lần gọi <code>next()</code>, nếu không sẽ trả về mà chẳng có task nào. <code>Priority</code> cần <code>#[derive(PartialEq)]</code> để so bằng <code>==</code>; code mẫu derive thêm <code>Clone, Copy</code> để gán lại <code>current_priority</code> thoải mái.</p>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Bug của giảng viên: in tasks[pos]</div>
+  <p>Lúc đầu giảng viên in <code>all_tasks[pos]</code> (vị trí <b>tương đối</b>) thay vì <code>all_tasks[index - 1]</code>. Chạy lại bug này cho output sai, lặp <code>Task-1</code>, <code>Task-3</code> và lẫn lộn các mức:</p>
+<pre class="term"><code>Executing Task-1 (Priority: High)   [pos = 0, index = 1]
+Executing Task-3 (Priority: Medium)   [pos = 2, index = 4]
+Executing Task-1 (Priority: High)   [pos = 0, index = 5]
+Executing Task-3 (Priority: Medium)   [pos = 2, index = 3]
+Executing Task-2 (Priority: Low)   [pos = 1, index = 2]
+Executing Task-4 (Priority: High)   [pos = 3, index = 6]</code></pre>
+ </div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_143_priority_iterator
+[1] execute_task_by_priority(High):
+    Executing Task-1 (Priority: High)
+    Executing Task-4 (Priority: High)
+    Executing Task-5 (Priority: High)
+    Executing Task-3 (Priority: Medium)
+    Executing Task-2 (Priority: Low)
+    Executing Task-6 (Priority: Low)
+[2] for task in PriorityIterator::new(&amp;all_tasks, High):
+    Executing Task-1 (Priority: High)
+    Executing Task-4 (Priority: High)
+    Executing Task-5 (Priority: High)
+    Executing Task-3 (Priority: Medium)
+    Executing Task-2 (Priority: Low)
+    Executing Task-6 (Priority: Low)
+[3] bắt đầu từ Medium:
+    Executing Task-3 (Priority: Medium)
+    Executing Task-2 (Priority: Low)
+    Executing Task-6 (Priority: Low)
+[4] iterator kết hợp adaptor: .take(2) → ["Task-1", "Task-4"]
+[5] bổ sung — derive Ord + sort_by_key: ["Task-1", "Task-4", "Task-5", "Task-3", "Task-2", "Task-6"]</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th>Hàm <code>execute_task_by_priority</code></th><th><code>PriorityIterator</code></th></tr>
+  <tr><td>Làm gì với task</td><td>Cố định (gọi <code>execute_task</code>)</td><td>Người dùng tự quyết</td></tr>
+  <tr><td>Kết hợp được</td><td>Không</td><td><code>.take(2)</code>, <code>.filter()</code>, <code>.map()</code>…</td></tr>
+ </table></div>
+ <p><b>Cách idiomatic (bổ sung):</b> <code>#[derive(PartialOrd, Ord)]</code> cho enum (thứ tự khai báo: <code>High &lt; Medium &lt; Low</code>), rồi <code>tasks.sort_by_key(|t| t.priority)</code>. Sort của Rust <b>ổn định</b>, nên cùng mức giữ nguyên thứ tự cũ: dòng <code>[5]</code> giống hệt iterator (có test so sánh, 4 test đều pass). Độ phức tạp của iterator: mỗi <code>next()</code> quét O(n), tổng khoảng O(3n) với 3 mức. Hoàn toàn ổn.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Đây là ready list của RTOS</div>
+  <p>Luôn lấy task mức cao nhất trước, cùng mức thì FIFO. FreeRTOS thật dùng <b>mảng danh sách theo mức + bitmap</b> để tìm mức cao nhất có task trong O(1) (lệnh <code>CLZ</code> trên Cortex-M). Cùng ý tưởng cho hàng đợi công việc trì hoãn của ngắt (deferred work).</p>
+ </div>
+
+ <h2 id="ch19-14"><small>19.14 <i>· bài 145–148</i></small>Implement IntoIterator cho kiểu của bạn</h2>
+ <p>Implement <code>IntoIterator</code> cho kiểu của mình được bốn lợi ích (slide trang 268): dùng trực tiếp trong <code>for</code>; linh hoạt theo giá trị, <code>&amp;</code>, <code>&amp;mut</code>; dùng được adaptor (<code>map</code>, <code>filter</code>, <code>fold</code>…); đúng thói quen Rust. Làm theo <b>hai bước</b>: có một iterator (chưa có thì tự viết <code>Iterator</code>), rồi implement <code>IntoIterator</code> chỉ ra cách đổi sang iterator đó.</p>
+ <p>Đề bài: bộ sưu tập xe, chỉ duyệt <b>các xe có giá trong khoảng</b>, ở cả ba dạng:</p>
+<pre><code>struct Car { make: String, model: String, price: u32 }
+struct CarCollection { cars: Vec&lt;Car&gt;, price_range: (u32, u32) }
+
+for car in car_collection_1 { .. }         // theo giá trị
+for car in &amp;car_collection_2 { .. }        // đọc
+for car in &amp;mut car_collection_2 { .. }    // sửa (cần let mut)</code></pre>
+ <p>Khi chưa có impl, compiler báo <code>error[E0277]: `CarCollection` is not an iterator</code> (kèm <code>= note: required for `CarCollection` to implement `IntoIterator`</code>) và <code>error[E0277]: `&amp;CarCollection` is not an iterator</code>.</p>
+ <div class="scroll"><table>
+  <tr><th>Impl</th><th><code>self</code> trong <code>into_iter</code></th><th><code>Item</code></th><th><code>IntoIter</code></th><th>Vec dùng</th></tr>
+  <tr><td><code>for CarCollection</code></td><td><code>CarCollection</code></td><td><code>Car</code></td><td><code>CarPriceRangeIteratorByValue</code></td><td><code>vec::IntoIter&lt;T&gt;</code></td></tr>
+  <tr><td><code>for &amp;'a CarCollection</code></td><td><code>&amp;CarCollection</code></td><td><code>&amp;'a Car</code></td><td><code>CarPriceRangeIteratorByRef&lt;'a&gt;</code></td><td><code>slice::Iter&lt;'a, T&gt;</code></td></tr>
+  <tr><td><code>for &amp;'a mut CarCollection</code></td><td><code>&amp;mut CarCollection</code></td><td><code>&amp;'a mut Car</code></td><td><code>CarPriceRangeIteratorByMutRef&lt;'a&gt;</code></td><td><code>slice::IterMut&lt;'a, T&gt;</code></td></tr>
+ </table></div>
+ <p><b>Bài 146: khung trước, ruột sau.</b> Giảng viên viết khung ba impl với <code>todo!()</code> trong thân. <code>todo!()</code> compile được (kiểu của nó khớp mọi kiểu trả về), nhưng chạy tới thì panic với <code>not yet implemented</code>, kèm cảnh báo <code>unreachable statement</code> cho code phía sau. Lifetime trên impl là bắt buộc:</p>
+<pre><code>impl IntoIterator for &amp;CarCollection { type Item = &amp;Car; ... }
+// ⛔ error: missing lifetime in associated type
+//    help: add a lifetime to the impl block and use it in the self type and associated type</code></pre>
+ <p><code>&amp;Car</code> trả ra mượn từ collection, compiler cần biết nó sống bao lâu: bằng đúng <code>'a</code> của <code>&amp;'a CarCollection</code>. Nhớ rằng <code>IntoIterator</code> không định nghĩa cách lấy phần tử tiếp; việc đó thuộc <code>Iterator</code>. Thông thường ta viết <code>Iterator</code> trước, giảng viên làm ngược lại để thấy khung trước.</p>
+ <p><b>Bài 147: theo giá trị.</b> <code>std::vec::IntoIter&lt;Car&gt;</code> <b>sở hữu</b> các <code>Car</code> và move từng chiếc ra. Bản đầu của giảng viên dùng <code>while let</code>, rồi gọt bằng <code>find</code>:</p>
+ <div class="lcap">Listing 19-11 <span>trích từ exercises/s19_145_into_iterator_cars/src/main.rs</span></div>
+<pre><code>struct CarPriceRangeIteratorByValue {
+    remaining_cars: std::vec::IntoIter&lt;Car&gt;,
+    price_range: (u32, u32),
+}
+impl Iterator for CarPriceRangeIteratorByValue {
+    type Item = Car;
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt; {
+        // Bản đầu của giảng viên:
+        //   while let Some(car) = self.remaining_cars.next() {
+        //       if car.price &gt;= self.price_range.0 &amp;&amp; car.price &lt;= self.price_range.1 { return Some(car); }
+        //   }
+        //   None
+        let (lo, hi) = self.price_range;
+        self.remaining_cars.find(|car| (lo..=hi).contains(&amp;car.price))
+    }
+}
+impl IntoIterator for CarCollection {
+    type Item = Car;
+    type IntoIter = CarPriceRangeIteratorByValue;
+    fn into_iter(self) -&gt; Self::IntoIter {
+        CarPriceRangeIteratorByValue { remaining_cars: self.cars.into_iter(), price_range: self.price_range }
+    }
+}
+
+// Bài 148 (giảng viên): &amp;CarCollection — mượn chỉ đọc
+impl&lt;'a&gt; Iterator for CarPriceRangeIteratorByRef&lt;'a&gt; {     // remaining_cars: slice::Iter&lt;'a, Car&gt;
+    type Item = &amp;'a Car;
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt; {
+        let (lo, hi) = self.price_range;
+        self.remaining_cars.find(|car| (lo..=hi).contains(&amp;car.price))
+    }
+}
+impl&lt;'a&gt; IntoIterator for &amp;'a CarCollection {
+    type Item = &amp;'a Car;
+    type IntoIter = CarPriceRangeIteratorByRef&lt;'a&gt;;
+    fn into_iter(self) -&gt; Self::IntoIter {                       // self: &amp;CarCollection
+        CarPriceRangeIteratorByRef { remaining_cars: self.cars.iter(), price_range: self.price_range }
+    }
+}
+// Bài tập về nhà (lời giải, bổ sung): &amp;mut CarCollection dùng slice::IterMut, iter_mut() — y hệt</code></pre>
+ <ul class="notes">
+  <li>Trong <code>find</code>, <code>car</code> là <code>&amp;Car</code> (với <code>vec::IntoIter</code>) hoặc <code>&amp;&amp;Car</code> (với <code>slice::Iter</code>), nhưng <code>car.price</code> tự deref nên viết như nhau.</li>
+  <li><code>(lo..=hi).contains(&amp;car.price)</code> là cách kiểm tra khoảng idiomatic (bổ sung). Lint clippy <code>manual_range_contains</code> <b>không</b> bật với điều kiện của giảng viên (vì so một truy cập field); nó chỉ bật khi so một biến đơn giản như <code>x &gt;= 8000 &amp;&amp; x &lt;= 10000</code>. Đã chạy thử.</li>
+  <li>Dùng lại một collection đã bị vòng <code>for</code> theo giá trị tiêu thụ: <code>E0382</code> (borrow of moved value).</li>
+ </ul>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_145_into_iterator_cars
+[1] for car in car_collection_1 (8000..=10000, theo giá trị):
+    Car { make: "Toyota", model: "Vios", price: 9000 }
+    Car { make: "Kia", model: "Morning", price: 8500 }
+    Car { make: "Hyundai", model: "i10", price: 10000 }
+[2] for car in &amp;car_collection_2:
+    Toyota Vios – 9000
+    Kia Morning – 8500
+    Hyundai i10 – 10000
+[3] sau khi giảm 5% qua &amp;mut (toàn bộ danh sách):
+    Toyota Vios – <span class="hl">8550</span>
+    Honda City – 12000
+    Kia Morning – <span class="hl">8075</span>
+    Ford Ranger – 25000
+    Hyundai i10 – <span class="hl">9500</span>
+[4] khoảng 11000..=13000 → ["City"]</code></pre>
+ <p>Xe ngoài khoảng giá (City, Ranger) không bị đụng tới, vì iterator <code>&amp;mut</code> bỏ qua chúng. Test <code>by_mut_only_touches_cars_in_range</code> khẳng định điều này (3 test đều pass).</p>
+
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">#[cfg(feature = "not_yet_ready")] và cảnh báo check-cfg</div>
+  <p>Ở bài 147, giảng viên đặt <code>#[cfg(feature = "not_yet_ready")]</code> trên khối code chưa xong. Feature này không tồn tại nên khối bị loại khỏi compile. Rust bản hiện tại cảnh báo:</p>
+<pre class="err"><code>warning: unexpected `cfg` condition value: `not_yet_ready`
+   = note: no expected values for `feature`
+   = help: consider adding `not_yet_ready` as a feature in `Cargo.toml`</code></pre>
+  <p>Đây là <b>check-cfg</b>: compiler kiểm tra tên trong <code>cfg</code> có thật không, để bắt lỗi gõ sai kiểu <code>#[cfg(featrue = ...)]</code>, một lỗi C preprocessor không bao giờ báo. Muốn hết cảnh báo thì khai báo <code>[features] not_yet_ready = []</code> trong <code>Cargo.toml</code>, hoặc dùng comment hay <code>todo!()</code>.</p>
+ </div>
+ <p><b>Cách idiomatic (bổ sung):</b> không cần ba struct, chỉ cần một method trả <code>impl Iterator</code>:</p>
+<pre><code>fn in_range(&amp;self) -&gt; impl Iterator&lt;Item = &amp;Car&gt; + '_ {
+    let (lo, hi) = self.price_range;
+    self.cars.iter().filter(move |c| (lo..=hi).contains(&amp;c.price))
+}</code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Buffer mẫu chỉ cho duyệt giá trị hợp lệ</div>
+  <p>Một kiểu buffer mẫu cảm biến chỉ cho duyệt các mẫu <b>trong khoảng hợp lệ</b>: theo giá trị (drain để gửi đi), <code>&amp;</code> (đọc để hiển thị), <code>&amp;mut</code> (hiệu chỉnh offset tại chỗ). Người dùng buffer viết <code>for s in &amp;mut buf</code> như với <code>Vec</code>, không cần biết bên trong lọc ra sao.</p>
+ </div>
+</section>
+
+<section class="body">
+ <h2 id="ch19-15"><small>19.15 <i>· bài 149</i></small>Adaptor lười và consumer: bếp chỉ nấu khi có order</h2>
+ <p>Method của iterator chia làm hai loại. Trong căn bếp: <b>adaptor</b> là trạm sơ chế, <b>consumer</b> là thực khách.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Adaptor (trạm bếp)</th><th>Consumer (thực khách)</th></tr>
+  <tr><td>Làm gì</td><td>Biến iterator thành <b>iterator mới</b></td><td>Duyệt hết để <b>ra kết quả</b></td></tr>
+  <tr><td>Ví dụ</td><td><code>map</code>, <code>filter</code>, <code>skip</code>, <code>take</code>, <code>enumerate</code>, <code>zip</code></td><td><code>collect</code>, <code>sum</code>, <code>max</code>, <code>count</code>, <code>for_each</code>, <code>find</code></td></tr>
+  <tr><td>Khi nào chạy</td><td><b>Lười</b>: chỉ khi có consumer kéo</td><td>Ngay lập tức</td></tr>
+  <tr><td>Trả về</td><td>Struct implement <code>Iterator</code> (<code>Map</code>, <code>Filter</code>…)</td><td>Giá trị (<code>Vec</code>, <code>i32</code>, <code>Option</code>…)</td></tr>
+  <tr><td>Dùng lại iterator sau đó</td><td>(vẫn là iterator)</td><td>Không: đã tiêu thụ</td></tr>
+ </table></div>
+ <p>Ví dụ mở màn của bài 149: bình phương từng phần tử. Vòng index dài dòng (clippy còn nhắc <code>needless_range_loop</code>), <code>for_each</code> gọn hơn:</p>
+<pre><code>for i in 0..numbers.len() { numbers[i] = numbers[i] * numbers[i]; }
+numbers.iter_mut().for_each(|number| *number *= *number);</code></pre>
+ <p>Giảng viên lúc đầu viết thiếu dấu <code>*</code>, và compiler bắt ngay: <code>number</code> là <code>&amp;mut i32</code>, phải deref mới nhân được.</p>
+<pre class="err"><code><span class="e">error[E0368]</span>: binary assignment operation `*=` cannot be applied to type `&amp;mut {integer}`</code></pre>
+
+ <h3>Thấy tận mắt tính lười</h3>
+ <p>Chương trình bài 149 gọi <code>.map()</code> có <code>println!</code> bên trong, nhưng không tiêu thụ. Không có dòng <code>map …</code> nào được in. Thêm <code>.collect()</code> thì mới chạy:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_149_iterator_methods
+[1] vòng index: [1, 4, 9, 16, 25]
+[2] iter_mut().for_each: [1, 4, 9, 16, 25]
+[2] &gt; 10 ? false false false true true
+<span class="hl">[3] gọi .map() mà không tiêu thụ → không in gì ở trên</span>
+    map 1
+    map 2
+    map 3
+[3] sau .collect(): [2, 4, 6]
+[4] count = 3, sum = 6, max = Some(3)
+[5] tổng bình phương các số chẵn 1..=10 = 220
+[6] sau khi trừ offset 20: [80, 10, 2028, 0]</code></pre>
+ <p>Còn <b>thứ tự</b> chạy thì sao? Có phải <code>map</code> xử lý hết mảng rồi mới tới <code>filter</code>? Không. Ví dụ nhỏ dưới đây cài <code>println!</code> vào từng trạm để lộ ra thứ tự thật:</p>
+ <div class="lcap">Listing 19-12 <span>ví dụ riêng của sách, chạy bằng rustc (không nằm trong projects/)</span></div>
+<pre><code>let v = [1, 2, 3, 4];
+let pipeline = v
+    .iter()
+    .map(|x| {
+        println!("  map    {x} -&gt; {}", x * x);
+        x * x
+    })
+    .filter(|x| {
+        println!("  filter {x} chẵn? {}", x % 2 == 0);
+        x % 2 == 0
+    });
+println!("đã dựng pipeline, chưa có gì chạy");
+let total: i32 = pipeline.sum();
+println!("sum = {total}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> rustc --edition 2021 -O lazy.rs -o lazy.exe &amp;&amp; ./lazy.exe
+<span class="hl">đã dựng pipeline, chưa có gì chạy</span>
+  map    1 -&gt; 1
+  filter 1 chẵn? false
+  map    2 -&gt; 4
+  filter 4 chẵn? true
+  map    3 -&gt; 9
+  filter 9 chẵn? false
+  map    4 -&gt; 16
+  filter 16 chẵn? true
+sum = 20</code></pre>
+ <p><code>map</code> và <code>filter</code> chạy <b>xen kẽ</b>, từng phần tử một. Mô phỏng sau đi đúng từng nhịp của output trên. Đây là mô phỏng quan trọng nhất chương:</p>
+</section>
+
+<div class="sim" id="ch19-sim4"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const SX=[20,190,360,530],TOP=['v.iter()','map |x| x * x','filter chẵn?','sum (consumer)'];
+const src=(done,cur)=>txt(20,36,'v = [1, 2, 3, 4]',{fs:13,c:'var(--mute)'})+[1,2,3,4].map((n,i)=>i<done&&i!==cur?cell(20+i*58,48,50,42,null,String(n),{dead:1,deadText:'✓'}):cell(20+i*58,48,50,42,null,String(n),{hl:i===cur})).join('');
+const st=(i,val,o)=>cell(SX[i],150,130,74,TOP[i],val,o||{});
+const req=(n)=>[0,1,2].map(k=>k<n?arrow(SX[3-k]-2,172,SX[2-k]+132,172,'var(--blue)',{dash:1}):'').join('');
+const flow=(f)=>f.map((on,k)=>on?arrow(SX[k]+132,208,SX[k+1]-2,208,'var(--acc)'):'').join('');
+const legend=txt(300,110,'xanh nét đứt: hỏi next()   ·   cam: trả giá trị',{fs:12,c:'var(--mute)'});
+const P=(vals,o)=>vals.map((v,i)=>st(i,v,(o&&o[i])||{})).join('');
+const L0='đã dựng pipeline, chưa có gì chạy';
+const E=[['  map    1 -> 1','  filter 1 chẵn? false'],['  map    2 -> 4','  filter 4 chẵn? true'],['  map    3 -> 9','  filter 9 chẵn? false'],['  map    4 -> 16','  filter 16 chẵn? true']];
+const out=(n,end)=>[L0].concat(...E.slice(0,n)).concat(end?['sum = 20']:[]).join('\n');
+const H={hl:1},B={hl:1,c:'var(--blue)'},D={dash:1};
+SIM.mount('ch19-sim4',{
+ title:'Mô phỏng 19-4 · Dây chuyền lười: kéo từng phần tử',sub:'thứ tự theo output thật của Listing 19-12',
+ W:680,H:250,
+ code:['let v = [1, 2, 3, 4];','let pipeline = v.iter()','    .map(|x| x * x)','    .filter(|x| x % 2 == 0);','println!("đã dựng pipeline...");','let total: i32 = pipeline.sum();'],
+ steps:[
+  {l:1,t:'Nguyên liệu',x:'Mảng v có 4 phần tử. Chưa có iterator nào.',d:()=>src(0,null)},
+  {l:[2,3,4],t:'Dựng dây chuyền',x:'iter(), map(), filter() chỉ lắp các trạm: kết quả là một struct Filter<Map<Iter>> lồng nhau. Chưa trạm nào đụng tới phần tử nào (khung nét đứt).',d:()=>src(0,null)+P(['chờ','chờ','chờ'],[D,D,D])},
+  {l:5,t:'Vẫn chưa chạy gì',x:'Dòng println! chạy trước mọi closure. Bằng chứng: dòng đầu tiên của output.',out:out(0),d:()=>src(0,null)+P(['chờ','chờ','chờ'],[D,D,D])},
+  {l:6,t:'sum gọi món',x:'sum là consumer. Nó gọi filter.next(), filter gọi map.next(), map gọi iter.next(). Lệnh "món tiếp?" đi ngược dây chuyền, từ phải sang trái.',out:out(0),d:()=>src(0,null)+legend+P(['?','?','?','total = 0'],[B,B,B,H])+req(3)},
+  {l:[3,4],t:'Phần tử 1: bị loại',x:'iter trả Some(&1). map biến 1 thành 1. filter thấy 1 lẻ nên loại, và tự hỏi map.next() lần nữa. sum vẫn đang chờ, chưa nhận được gì.',out:out(1),d:()=>src(1,0)+legend+P(['Some(&1)','1 → 1','1 ✗ loại','total = 0'],[H,H,{hl:1,c:'var(--red)'},{}])+flow([1,1,0])+req(2)},
+  {l:[3,4,6],t:'Phần tử 2: tới tay sum',x:'iter trả &2, map ra 4, filter thấy 4 chẵn nên đưa cho sum. sum cộng: total = 4, rồi hỏi món tiếp.',out:out(2),d:()=>src(2,1)+legend+P(['Some(&2)','2 → 4','4 ✓','total = 4'],[H,H,H,H])+flow([1,1,1])},
+  {l:[3,4],t:'Phần tử 3: bị loại',x:'map ra 9, filter loại 9. Để ý: map của phần tử 3 chạy SAU filter của phần tử 2. Không có chuyện map chạy hết mảng trước.',out:out(3),d:()=>src(3,2)+legend+P(['Some(&3)','3 → 9','9 ✗ loại','total = 4'],[H,H,{hl:1,c:'var(--red)'},{}])+flow([1,1,0])+req(2)},
+  {l:[3,4,6],t:'Phần tử 4',x:'map ra 16, filter cho qua, sum cộng: total = 20.',out:out(4),d:()=>src(4,3)+legend+P(['Some(&4)','4 → 16','16 ✓','total = 20'],[H,H,H,H])+flow([1,1,1])},
+  {l:6,t:'None: dọn bếp',x:'iter hết phần tử, trả None. None truyền qua map, qua filter, tới sum. sum dừng và trả 20. Mỗi phần tử đi qua dây chuyền đúng một lần, không có Vec trung gian nào.',out:out(4,true),d:()=>src(4,null)+legend+P(['None','None','None','trả 20'],[{hl:1,c:'var(--red)'},{},{},H])+req(3)}
+ ]
+});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Không có consumer thì không có gì chạy cả</div>
+  <p>Adaptor chỉ lắp trạm. Consumer mới kéo từng phần tử đi qua mọi trạm, mỗi lần một phần tử. Consumer cũng chỉ dùng được một lần: <code>let it = v.iter(); it.count(); it.count();</code> báo <code>error[E0382]: use of moved value: `it`</code>, vì <code>count(self)</code> lấy luôn iterator.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Callback cho từng phần tử</div>
+<pre><code>void for_each(int *a, size_t n, void (*f)(int *));</code></pre>
+  <p>Trong C, muốn "map rồi filter rồi sum" mà không tạo mảng trung gian, bạn phải tự viết một vòng lặp gộp cả ba. Chuỗi iterator Rust cho bạn viết tách bạch từng bước, còn compiler gộp lại thành một vòng.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Zero-cost, và trừ offset ADC tại chỗ</div>
+  <ul class="notes">
+   <li>Chuỗi iterator được coi là <b>zero-cost</b>: compiler tối ưu thành vòng lặp giống viết tay, và thường bỏ được bounds check. Máy soạn sách chưa cài <code>cargo asm</code>, nên chương này chưa chứng minh bằng mã máy.</li>
+   <li>Trừ offset ADC tại chỗ, không xuống dưới 0: <code>samples.iter_mut().for_each(|s| *s = s.saturating_sub(offset))</code> → <code>[80, 10, 2028, 0]</code> (dòng <code>[6]</code> ở trên).</li>
+  </ul>
+ </div>
+
+ <h2 id="ch19-16"><small>19.16 <i>· bài 150</i></small>for_each hay vòng for?</h2>
+ <div class="scroll"><table>
+  <tr><th>Tình huống</th><th><code>for_each</code></th><th><code>for</code></th></tr>
+  <tr><td>Làm một việc với mỗi phần tử (in, sửa, gửi)</td><td>✅</td><td>✅</td></tr>
+  <tr><td>Cuối chuỗi <code>.filter().map()…</code></td><td>✅ gọn</td><td></td></tr>
+  <tr><td>Cần <code>break</code> / <code>continue</code></td><td>❌</td><td>✅</td></tr>
+  <tr><td>Logic phức tạp, nhiều nhánh, lồng nhau</td><td></td><td>✅ dễ đọc</td></tr>
+  <tr><td>Cần <code>return</code> khỏi <b>hàm</b> / dừng sớm</td><td>❌</td><td>✅</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">return trong closure của for_each chỉ là continue</div>
+<pre><code>v.iter().for_each(|x| {
+    if *x == 3 { return; }   // chỉ thoát CLOSURE cho phần tử này
+    print!(" {x}");
+});</code></pre>
+  <p>Kết quả là <code>1 2 4 5</code>: vẫn chạy tiếp tới 5. Còn <code>for</code> + <code>break</code> dừng hẳn ở <code>1 2</code>.</p>
+ </div>
+ <p>Cần dừng sớm thì dùng method có sẵn (trên <code>[1, 2, 3, 4, 5]</code>, điều kiện <code>&gt; 3</code>): <code>find</code> → <code>Some(4)</code>, <code>any</code> → <code>true</code>, <code>position</code> → <code>Some(3)</code>, <code>try_for_each(|x| if *x &gt; 3 { Err(*x) } else { Ok(()) })</code> → <code>Err(4)</code>, dừng ngay khi gặp <code>Err</code>. Còn <code>for</code> + <code>return</code> thoát khỏi cả hàm (clippy gợi ý viết lại thành <code>.find()</code>). Về sở hữu: <code>names.iter().for_each(..)</code> chỉ mượn, <code>names.into_iter().for_each(..)</code> tiêu thụ <code>names</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_150_for_each_vs_for
+[1] chẵn × 10: 20 40
+[2] for_each với return khi x == 3: 1 2 4 5  ← vẫn chạy tiếp tới 5
+[2] for với break khi x == 3: 1 2
+[3] try_for_each → Err(4) · find(&gt;3) = Some(4) · any(&gt;3) = true · position(&gt;3) = Some(3)
+[3] first_negative_for([4, -2, -7]) = Some(-2)
+[4] mượn A [4] mượn B · names còn: ["A", "B"]
+[4] sở hữu A [4] sở hữu B · names đã bị tiêu thụ
+[5] UART TX = [41, 54, 0D, 0A]
+[5] nhận ACK sau 3 lần đọc</code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Gửi UART thì for_each, chờ ACK thì for</div>
+  <p>Gửi buffer ra UART từng byte: <code>b"AT\r\n".iter().for_each(|&amp;b| uart.write(b))</code>, rất hợp với <code>for_each</code> (dòng <code>[5]</code>). Chờ ACK thì phải dừng khi nhận được, nên dùng <code>for</code> + <code>break</code>.</p>
+ </div>
+
+ <h2 id="ch19-17"><small>19.17 <i>· bài 151</i></small>iter, iter_mut, into_iter trên từng loại collection</h2>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th>Item</th><th>Collection sau đó</th><th>Dùng khi</th></tr>
+  <tr><td><code>iter()</code></td><td><code>&amp;T</code></td><td>Còn nguyên</td><td>Chỉ đọc, tránh clone</td></tr>
+  <tr><td><code>iter_mut()</code></td><td><code>&amp;mut T</code></td><td>Còn, phải <code>mut</code></td><td>Sửa tại chỗ</td></tr>
+  <tr><td><code>into_iter()</code></td><td><code>T</code></td><td><b>Bị tiêu thụ</b></td><td>Không cần collection nữa, đổi sang kiểu khác mà không clone</td></tr>
+ </table></div>
+ <p>Bảng tham chiếu dưới đây được kiểm chứng bằng cách in kiểu thật (<code>type_name_of_val</code>) của phần tử đầu tiên:</p>
+ <div class="scroll"><table>
+  <tr><th>Collection</th><th><code>iter()</code></th><th><code>iter_mut()</code></th><th><code>into_iter()</code></th><th>Ghi chú</th></tr>
+  <tr><td><code>Vec&lt;String&gt;</code></td><td><code>&amp;String</code></td><td><code>&amp;mut String</code></td><td><code>String</code></td><td>Vec bị tiêu thụ</td></tr>
+  <tr><td><code>VecDeque&lt;i32&gt;</code></td><td><code>&amp;i32</code></td><td><code>&amp;mut i32</code></td><td><code>i32</code></td><td>Theo thứ tự <b>logic</b></td></tr>
+  <tr><td><code>LinkedList&lt;i32&gt;</code></td><td><code>&amp;i32</code></td><td><code>&amp;mut i32</code></td><td><code>i32</code></td><td></td></tr>
+  <tr><td><code>[i32; N]</code></td><td><code>&amp;i32</code></td><td><code>&amp;mut i32</code></td><td><code>i32</code></td><td>Copy → mảng <b>vẫn dùng được</b></td></tr>
+  <tr><td><code>[String; N]</code></td><td><code>&amp;String</code></td><td><code>&amp;mut String</code></td><td><code>String</code></td><td>Mảng bị move (E0382)</td></tr>
+  <tr><td><code>HashMap&lt;K, V&gt;</code></td><td><code>(&amp;K, &amp;V)</code></td><td><code>(&amp;K, &amp;mut V)</code></td><td><code>(K, V)</code></td><td><b>Không bao giờ</b> <code>&amp;mut K</code>: sửa khóa sẽ phá bảng băm</td></tr>
+  <tr><td><code>BTreeMap&lt;K, V&gt;</code></td><td><code>(&amp;K, &amp;V)</code></td><td><code>(&amp;K, &amp;mut V)</code></td><td><code>(K, V)</code></td><td>Theo thứ tự khóa</td></tr>
+  <tr><td><code>&amp;[T]</code></td><td><code>&amp;T</code></td><td></td><td><code>&amp;T</code></td><td><code>into_iter()</code> trên <code>&amp;[T]</code> chính là <code>iter()</code></td></tr>
+  <tr><td><code>&amp;mut [T]</code></td><td><code>&amp;T</code></td><td><code>&amp;mut T</code></td><td><code>&amp;mut T</code></td><td></td></tr>
+  <tr><td><code>String</code>, <code>&amp;str</code></td><td>❌</td><td>❌</td><td>❌</td><td>Dùng <code>chars()</code>, <code>bytes()</code>, <code>char_indices()</code>, <code>into_bytes()</code></td></tr>
+ </table></div>
+<pre class="err"><code><span class="e">error[E0599]</span>: no method named `iter` found for struct `String` in the current scope
+  help: because of the in-memory representation of `&amp;str`, to obtain an `Iterator`
+        over each of its codepoint use method `chars`</code></pre>
+ <p><b>Vì sao String không có <code>iter_mut()</code>?</b> Chuỗi là byte UTF-8. Sửa từng "ký tự" có thể đổi số byte và phá vỡ mã hóa. Muốn sửa chuỗi thì dùng <code>push</code>, <code>push_str</code>, <code>insert</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_151_iter_methods_by_collection
+[Vec]        iter → &amp;String            iter_mut → &amp;mut String
+[VecDeque]   iter → &amp;i32               iter_mut → &amp;mut i32 · thứ tự logic: [0, 1, 2]
+[LinkedList] iter → &amp;i32               iter_mut → &amp;mut i32
+[Vec]        into_iter → String (Vec bị tiêu thụ)
+[Array i32]  into_iter → i32 · a vẫn dùng được: [1, 2, 3]
+[Array Str]  into_iter → String (mảng bị move)
+[HashMap]    iter → (&amp;&amp;str, &amp;i32) · iter_mut → (&amp;&amp;str, &amp;mut i32)
+[HashMap]    into_iter → (&amp;str, i32)
+[BTreeMap]   iter theo THỨ TỰ khóa: [(1, 'a'), (2, 'b'), (3, 'c')]
+[&amp;[T]]       iter → &amp;i32 · into_iter → &amp;i32 (không tiêu thụ)
+[&amp;mut [T]]   iter_mut → &amp;mut i32
+[String]     chars → ['V', 'i', 'ệ', 't'] (4 char) · bytes → [56, 69, E1, BB, 87, 74] (6 byte)
+[String]     char_indices → [(0, 'V'), (1, 'i'), (2, 'ệ'), (5, 't')]
+[String]     into_bytes → alloc::vec::Vec&lt;u8&gt;
+[UART]       bytes(): 41 54 0D 0A
+[Flash]      LOOKUP.iter() → &amp;u8 = [0, 127, 255]</code></pre>
+ <p>Chữ <code>ệ</code> chiếm 3 byte, nên <code>"Việt"</code> có 4 char nhưng 6 byte, và <code>t</code> nằm ở byte thứ 5. Clippy cảnh báo <code>into_iter()</code> trên <code>&amp;[T]</code> ("this `.into_iter()` call is equivalent to `.iter()` and will not consume the slice"); code mẫu cố ý giữ lại để minh họa.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">bytes() cho UART, chars() cho LCD</div>
+  <p>Gửi <code>&amp;str</code> ra UART: <code>cmd.bytes()</code> → <code>41 54 0D 0A</code>. Vẽ chữ lên LCD: <code>chars()</code> (nhớ chữ có dấu chiếm nhiều byte). Bảng tra trong Flash <code>static LOOKUP: &amp;[u8]</code>: <code>LOOKUP.iter()</code> trả <code>&amp;u8</code>, không copy bảng.</p>
+ </div>
+
+ <h2 id="ch19-18"><small>19.18 <i>· bài 152, 153, 157</i></small>map, filter và đám adaptor</h2>
+ <h3>map: biến đổi từng phần tử</h3>
+<pre><code>let mut doubled = Vec::new();                                    // cách truyền thống
+for number in &amp;numbers { doubled.push(number * 2); }
+
+let doubled: Vec&lt;_&gt; = numbers.iter().map(|&amp;n| n * 2).collect();   // iterator, không cần mut</code></pre>
+ <ul class="notes">
+  <li><code>|&amp;n|</code>: tham số là <code>&amp;i32</code>, pattern <code>&amp;n</code> bóc ra thành <code>i32</code>.</li>
+  <li><code>collect()</code> cần biết kiểu đích. Bỏ chú thích kiểu thì gặp <code>error[E0283]: type annotations needed</code> · <code>= note: the type must implement `FromIterator&lt;i32&gt;`</code>. Để thừa <code>mut</code> thì gặp <code>warning: variable does not need to be mutable</code>.</li>
+  <li>Cách khác: hàm đặt tên <code>.map(double)</code>; turbofish <code>.collect::&lt;Vec&lt;i32&gt;&gt;()</code>; gom vào <code>String</code> từ các <code>char</code>, vào <code>HashMap</code> từ các tuple.</li>
+ </ul>
+ <p>Chữ ký của <code>map</code>: nhận <code>self</code>, áp <code>f</code> lên từng phần tử, trả về iterator mới, và kiểu phần tử <code>B</code> có thể khác kiểu cũ:</p>
+<pre><code>fn map&lt;B, F&gt;(self, f: F) -&gt; Map&lt;Self, F&gt;
+where F: FnMut(Self::Item) -&gt; B</code></pre>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">map để biến đổi, không phải để sửa tại chỗ</div>
+<pre><code>let _ = numbers.iter_mut().map(|n| *n += 1);   // numbers KHÔNG đổi!</code></pre>
+  <p><code>map</code> lười, mà <code>let _ =</code> còn nuốt luôn cảnh báo <code>unused Map</code>, nên lỗi này rất khó thấy. Thêm <code>.collect()</code> thì chạy, nhưng nhận về <code>Vec&lt;()&gt;</code> = <code>[(), (), ()]</code>: đúng mà khó hiểu. Cách đúng: <code>numbers.iter_mut().for_each(|n| *n += 1)</code>.</p>
+ </div>
+ <p><b>map sang kiểu tự định nghĩa.</b> <code>coords.iter().map(|(x, y)| Point { x, y })</code> báo <code>error[E0308]: mismatched types</code> · <code>help: consider dereferencing the borrow</code>: Item là <code>&amp;(i32, i32)</code>, pattern <code>(x, y)</code> khớp xuyên tham chiếu nên <code>x</code>, <code>y</code> là <code>&amp;i32</code>. Ba cách sửa: <code>Point { x: *x, y: *y }</code>; pattern <code>|&amp;(x, y)|</code>; hoặc <code>impl From&lt;(i32, i32)&gt; for Point</code> rồi <code>.into_iter().map(Point::from)</code>. Tên của <b>tuple struct</b> cũng là một hàm: <code>.map(Millivolts)</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_153_map_examples
+[1] [1, 2, 3] → ["1", "2", "3"]
+[2] sau `let _ = iter_mut().map(..)`: [1, 2, 3] ← <span class="hl">KHÔNG đổi</span>
+[2] thêm .collect(): [2, 3, 4], nhận về [(), (), ()] ← chạy nhưng khó hiểu
+[2] iter_mut().for_each: [3, 4, 5]
+[3] *x,*y = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }, Point { x: 5, y: 6 }]
+[3] |&amp;(x, y)| = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }, Point { x: 5, y: 6 }]
+[3] map(Point::from) = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }, Point { x: 5, y: 6 }]
+[3] map(Millivolts) = [Millivolts(3300), Millivolts(1650)]
+[4] thấy 1 [4] thấy 2 [4] thấy 3 → tổng = 60
+[5] Some("42").map(len) = Some(2) · Err.map_err(to_string) = Err("invalid digit found in string")
+[6] [01, 02, 7F] → [LedOn, LedOff, Unknown(127)]</code></pre>
+ <ul class="notes">
+  <li><b>[4]</b> <code>inspect(|x| print!(..))</code>: cách "nhìn trộm" hợp lệ giữa chuỗi, thay vì nhét <code>println!</code> vào <code>map</code>.</li>
+  <li><b>[5]</b> <code>map</code> trên <code>Option</code>/<code>Result</code> cùng ý tưởng: biến đổi giá trị <b>bên trong</b>. <code>map_err</code> đổi kiểu lỗi (chương 15).</li>
+  <li><b>[6]</b> Embedded: byte nhận được → lệnh, <code>rx.iter().copied().map(Command::from_byte)</code>.</li>
+ </ul>
+
+ <h3>Tour nhanh các adaptor (bổ sung)</h3>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_152_iterator_adapters
+[1] for + push = [2, 4, 6, 8, 10] · map + collect = [2, 4, 6, 8, 10]
+[1] map(double) + turbofish = [2, 4, 6, 8, 10]
+[1] String = "rust" · HashMap có 2 khóa · tổng bình phương lẻ = 35
+[2] filter(&gt;25)       = [30, 40, 50]
+[2] enumerate         = [(0, 10), (1, 20)]
+[2] zip               = [(10, 'a'), (20, 'b')]
+[2] skip(3)           = [40, 50]
+[2] take(2)           = [10, 20]
+[2] chain             = [10, 20, 40, 50]
+[2] rev               = [50, 40, 30, 20, 10]
+[2] flat_map          = [1, 2, 3, 4]
+[2] take_while(&lt;35)   = [10, 20, 30]
+[2] skip_while(&lt;35)   = [40, 50]
+[2] peekable: peek = Some(10), next = Some(10), peek = Some(20)
+[3] ADC → mV = [0, 825, 1650, 3300] · XOR checksum = 0x01</code></pre>
+ <p>Dữ liệu của khối <code>[2]</code> là <code>[10, 20, 30, 40, 50]</code>. Một cái bẫy với <code>peekable</code>: gọi <code>p.peek()</code> và <code>p.next()</code> trong <b>cùng một</b> <code>println!</code> báo <code>error[E0499]: cannot borrow `p` as mutable more than once at a time</code>. <code>peek()</code> trả <code>&amp;</code> vẫn đang mượn <code>p</code> trong khi <code>next()</code> cần <code>&amp;mut p</code>. Tách thành các câu lệnh riêng và <code>.copied()</code> giá trị ra.</p>
+
+ <h3>filter: chọn, không biến đổi (bài 157)</h3>
+<pre><code>fn filter&lt;P&gt;(self, predicate: P) -&gt; Filter&lt;Self, P&gt;
+where P: FnMut(&amp;Self::Item) -&gt; bool</code></pre>
+ <p>Trả iterator lười, <b>cùng kiểu phần tử</b> với đầu vào. Closure nhận <b><code>&amp;Self::Item</code></b>, nên lại gặp chuyện hai lớp <code>&amp;</code>:</p>
+ <div class="scroll"><table>
+  <tr><th>Nguồn</th><th>Item</th><th>Tham số closure</th><th>Viết</th><th>collect ra</th></tr>
+  <tr><td><code>numbers.iter()</code></td><td><code>&amp;i32</code></td><td><code>&amp;&amp;i32</code></td><td><code>|x| **x % 2 == 0</code> hoặc <code>|&amp;&amp;x| x % 2 == 0</code></td><td><code>Vec&lt;&amp;i32&gt;</code></td></tr>
+  <tr><td><code>numbers.iter().copied()</code></td><td><code>i32</code></td><td><code>&amp;i32</code></td><td><code>|x| x % 2 == 0</code> (<code>%</code> tự xử lý <code>&amp;i32</code>)</td><td><code>Vec&lt;i32&gt;</code></td></tr>
+  <tr><td><code>numbers.into_iter()</code></td><td><code>i32</code></td><td><code>&amp;i32</code></td><td><code>|&amp;x| x % 2 == 0</code></td><td><code>Vec&lt;i32&gt;</code></td></tr>
+ </table></div>
+ <p>Với struct thì field tự deref: <code>points.iter().filter(|p| p.x &lt; 5)</code>, không cần <code>(**p).x</code>. Với <code>String</code> có ba cách, ba chi phí: <code>iter().filter(..)</code> ra <code>Vec&lt;&amp;String&gt;</code> (rẻ nhất, chỉ mượn); thêm <code>.cloned()</code> ra <code>Vec&lt;String&gt;</code> (copy trên heap); <code>into_iter().filter(..)</code> ra <code>Vec&lt;String&gt;</code> không copy, nhưng tiêu thụ vector gốc.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_157_filter
+[1] for trên filter: 2 4 6
+[1] iter → [2, 4, 6] (Vec&lt;&amp;i32&gt;) · copied → [2, 4, 6] · into_iter → [2, 4, 6]
+[2] x &lt; 5 → [Point { x: 1, y: 9 }, Point { x: 3, y: 4 }]
+[3] iter (mượn) → ["UART", "SPI"] · cloned (copy heap) → ["UART", "SPI"]
+[3] into_iter (tiêu thụ strings) → ["UART", "SPI"]
+[4] filter_map(parse) = [12, 7, -3] · count(&gt;2) = 4 · partition(≤3) = [1, 2, 3] | [4, 5, 6] · retain(%3) = [3, 6]
+[5] mẫu ADC hợp lệ = [512, 498, 530] · cảnh báo đang bật = ["OVERTEMP", "DOOR"]</code></pre>
+ <ul class="notes">
+  <li>Họ hàng của <code>filter</code> (bổ sung): <code>filter_map</code> lọc và biến đổi trong một bước (<code>["12", "abc", "7", "-3", "x9"]</code> → <code>[12, 7, -3]</code>); <code>partition</code> chia làm hai Vec; <code>retain</code> lọc tại chỗ trên Vec; <code>copied()</code> cho kiểu Copy (rẻ), <code>cloned()</code> gọi <code>.clone()</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Sơ đồ "iterator vào → closure → iterator ra" chỉ để hình dung</div>
+  <p>Hình của giảng viên vẽ <code>filter</code> nhận cả iterator đầu vào rồi nhả ra cả iterator kết quả. Thực tế <code>filter</code> xử lý <b>từng phần tử một</b>, mỗi lần dây chuyền được kéo tiếp, đúng như mô phỏng 19-4. Và đừng dùng <code>filter</code> cho tác dụng phụ: nó <b>chọn</b>, không <b>biến đổi</b>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Lọc mẫu ADC, lấy cảnh báo đang bật, tính checksum</div>
+<pre><code>let valid: Vec&lt;u16&gt; = samples.iter().copied().filter(|&amp;s| s &lt;= 4095).collect();   // bỏ mẫu vượt 12-bit
+let active: Vec&lt;&amp;str&gt; = alarms.iter().filter(|(_, on)| *on).map(|(name, _)| *name).collect();
+let mv: Vec&lt;u32&gt; = raw.iter().map(|&amp;r| r as u32 * 3300 / 4095).collect();      // ADC → mV
+let checksum = frame.iter().fold(0u8, |acc, &amp;b| acc ^ b);                       // XOR checksum</code></pre>
+  <p>Trên <code>no_std</code>, <code>heapless::Vec&lt;T, N&gt;</code> cũng implement <code>FromIterator</code>, nên vẫn <code>collect</code> được mà không cần heap.</p>
+ </div>
+
+ <h2 id="ch19-19"><small>19.19 <i>· bài 154–156</i></small>collect và FromIterator</h2>
+ <p><code>collect</code> là thực khách "gói mang về": gom mọi món vào một hộp. Nhưng hộp gì thì bạn phải nói, bằng chú thích kiểu biến (<code>let v: Vec&lt;String&gt; = …</code>) hoặc turbofish (<code>.collect::&lt;Vec&lt;_&gt;&gt;()</code>, dấu <code>_</code> để compiler tự suy). Không nói thì <code>error[E0283]: type annotations needed</code>.</p>
+ <div class="scroll"><table>
+  <tr><th>Từ</th><th>Đích</th><th>Kết quả</th></tr>
+  <tr><td><code>Vec&lt;(&amp;str, i32)&gt;</code></td><td><code>HashMap&lt;_, _&gt;</code></td><td>Tra <code>banana</code> → <code>Some(5)</code></td></tr>
+  <tr><td></td><td><code>BTreeMap&lt;&amp;str, i32&gt;</code></td><td>Sắp xếp theo khóa</td></tr>
+  <tr><td>các <code>char</code> (<code>iter()</code> hoặc <code>into_iter()</code>)</td><td><code>String</code></td><td><code>"hello"</code>: String implement cả <code>FromIterator&lt;char&gt;</code> lẫn <code>&lt;&amp;char&gt;</code></td></tr>
+  <tr><td><code>["AT", "+", "RST"]</code></td><td><code>String</code></td><td><code>"AT+RST"</code></td></tr>
+  <tr><td><code>[3, 1, 3, 2, 1]</code></td><td><code>HashSet</code></td><td>Loại trùng → <code>{1, 2, 3}</code></td></tr>
+ </table></div>
+ <p><b>Gom <code>Result</code> / <code>Option</code> (bổ sung, rất hay dùng).</b> Collect một loạt <code>Result</code> vào <code>Result&lt;Vec&lt;_&gt;, E&gt;</code>: một phần tử lỗi thì cả kết quả là <code>Err</code>, dừng ở lỗi đầu tiên.</p>
+<pre><code>let ok: Result&lt;Vec&lt;i32&gt;, _&gt;  = ["1", "2", "3"].iter().map(|s| s.parse::&lt;i32&gt;()).collect();  // Ok([1, 2, 3])
+let bad: Result&lt;Vec&lt;i32&gt;, _&gt; = ["1", "x", "3"].iter().map(|s| s.parse::&lt;i32&gt;()).collect();  // Err(InvalidDigit)
+let none: Option&lt;Vec&lt;i32&gt;&gt;   = [Some(1), None].into_iter().collect();                        // None</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_154_collect
+[1] ["RUST", "C", "EMBEDDED"] · [4, 1, 8]
+[2] HashMap có 3 khóa, banana = Some(5) · BTreeMap (sắp xếp) = {"apple": 3, "banana": 5, "cherry": 7}
+[3] hello · hello · AT+RST
+[4] [2, 4, 6]
+[5] HashSet loại trùng → [1, 2, 3]
+[5] Result: Ok([1, 2, 3]) · Err(ParseIntError { kind: InvalidDigit }) (dừng ở lỗi đầu tiên)
+[5] Option: Some([1, 2]) · None
+[5] unzip → ["An", "Bình"] [20, 30]
+[5] extend → [0, 1, 2]
+[6] Ok([12, 34, 56]) · câu hỏng → Err(ParseIntError { kind: InvalidDigit })</code></pre>
+ <ul class="notes">
+  <li><code>collect</code> tiêu thụ iterator: collect lần hai → <code>E0382: use of moved value</code>.</li>
+  <li><code>unzip</code> tách cặp thành hai Vec. <code>extend</code> thêm vào Vec <b>có sẵn</b>, còn <code>collect</code> tạo mới. <code>collect</code> dùng <code>size_hint</code> để cấp phát trước đúng kích thước.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Parse câu NMEA, dừng ở trường hỏng đầu tiên</div>
+<pre><code>let fields: Result&lt;Vec&lt;u8&gt;, _&gt; = "$GPXXX,12,34,56".split(',').skip(1).map(|f| f.parse::&lt;u8&gt;()).collect();</code></pre>
+  <p>Ra <code>Ok([12, 34, 56])</code>; câu hỏng <code>"12,ZZ,56"</code> ra <code>Err(..InvalidDigit..)</code> (dòng <code>[6]</code>). Trên <code>no_std</code> thì collect vào <code>heapless::Vec&lt;u8, N&gt;</code>.</p>
+ </div>
+
+ <h3>collect vào kiểu của bạn: FromIterator (bài 155–156)</h3>
+ <p><code>collect()</code> làm được với chừng ấy kiểu là nhờ <b>kiểu đích implement <code>FromIterator&lt;Item&gt;</code></b>. <code>iter.collect::&lt;X&gt;()</code> thực chất là <code>&lt;X as FromIterator&lt;Item&gt;&gt;::from_iter(iter)</code>: compiler chọn impl theo <b>kiểu đích</b> X.</p>
+<pre><code>pub trait FromIterator&lt;A&gt;: Sized {
+    fn from_iter&lt;T: IntoIterator&lt;Item = A&gt;&gt;(iter: T) -&gt; Self;
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Phần</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>A</code></td><td>Kiểu phần tử iterator sinh ra (ở đây <code>Transaction</code>)</td></tr>
+  <tr><td><code>T: IntoIterator&lt;Item = A&gt;</code></td><td><b>Bất kỳ</b> thứ gì duyệt được ra <code>A</code></td></tr>
+  <tr><td><code>Self</code></td><td>Kiểu được tạo ra (kiểu đích của <code>collect</code>)</td></tr>
+  <tr><td><code>: Sized</code></td><td>Kiểu đích phải biết kích thước lúc compile (DST như <code>str</code>, <code>[T]</code> không được)</td></tr>
+ </table></div>
+ <p>Đề bài 155: tổng hợp giao dịch thành <code>(tổng tiền, số giao dịch)</code> bằng một lần <code>collect</code>. Chưa implement gì thì:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: a value of type `(f64, usize)` cannot be built from an iterator over elements of type `Transaction`
+  = help: the trait `FromIterator&lt;Transaction&gt;` is not implemented for `(f64, usize)`</code></pre>
+ <div class="lcap">Listing 19-13 <span>trích từ exercises/s19_155_from_iterator_summary/src/main.rs</span></div>
+<pre><code>// Bài 156 (giảng viên)
+impl FromIterator&lt;Transaction&gt; for (f64, usize) {
+    fn from_iter&lt;T: IntoIterator&lt;Item = Transaction&gt;&gt;(iter: T) -&gt; Self {
+        let mut total_amount = 0.0;
+        let mut total_transactions = 0;
+        for transaction in iter {
+            total_amount += transaction.amount;
+            total_transactions += 1;
+        }
+        (total_amount, total_transactions)
+    }
+}
+
+// Bài tập về nhà (lời giải): cùng mô tả → cộng dồn
+impl FromIterator&lt;Transaction&gt; for HashMap&lt;String, f64&gt; {
+    fn from_iter&lt;T: IntoIterator&lt;Item = Transaction&gt;&gt;(iter: T) -&gt; Self {
+        let mut map = HashMap::new();
+        for t in iter {
+            *map.entry(t.description).or_insert(0.0) += t.amount;
+        }
+        map
+    }
+}
+
+let summary: (f64, usize) = all.into_iter().collect();   // 50 + 120 + 30 → (200.0, 3)</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s19_155_from_iterator_summary
+[1] summary (theo giá trị) = (200.0, 3) · (theo &amp;) = (200.0, 3)
+[2] HashMap (impl tự viết) = [("Electricity", 120.0), ("Groceries", 80.0)]
+[2] map → (k, v) → collect: Groceries = Some(30.0) (bị ghi đè, không cộng dồn)
+[3] Summary = Summary { total: 200.0, count: 3 } · fold = (200.0, 3)
+[4] Stats nhiệt độ ×10 = Stats { min: 228, max: 251, sum: 954, count: 4 }</code></pre>
+ <ul class="notes">
+  <li><b>Orphan rule (chương 15):</b> <code>(f64, usize)</code>, <code>HashMap</code> và <code>FromIterator</code> đều là của std, nhưng tham số kiểu của trait (<code>Transaction</code>) là kiểu <b>local</b>, nên impl được phép. Impl cho <code>HashMap</code> cũng không xung đột với impl có sẵn <code>FromIterator&lt;(K, V)&gt;</code>, vì <code>Transaction</code> khác <code>(K, V)</code>. Cả hai đều đã compile thử.</li>
+  <li>Chú thích kiểu viết <code>(_, _)</code> cũng được, compiler vẫn suy ra. Kiểu phần tử phải khớp: impl cho <code>FromIterator&lt;i32&gt;</code> thì chỉ collect được từ iterator ra <code>i32</code>.</li>
+  <li>(Bổ sung) Thêm <code>impl&lt;'a&gt; FromIterator&lt;&amp;'a Transaction&gt;</code> (cần lifetime) để collect từ <code>iter()</code> mà không tiêu thụ Vec gốc: phần <code>(theo &amp;)</code> của dòng <code>[1]</code>.</li>
+  <li>Cách idiomatic không cần impl: <code>.map(|t| (t.description, t.amount)).collect::&lt;HashMap&lt;_, _&gt;&gt;()</code>. Nhưng khóa trùng thì giá trị <b>sau ghi đè</b> giá trị trước: <code>Groceries</code> = 30.0, không phải 80.0.</li>
+  <li>(Bổ sung) <code>struct Summary { total, count }</code> rõ nghĩa hơn tuple trần; <code>fold((0.0, 0), |(t, c), tx| (t + tx.amount, c + 1))</code> cho cùng kết quả mà không cần impl. Tiền bằng <code>f64</code> có sai số làm tròn, thực tế nên lưu số xu kiểu <code>i64</code>.</li>
+ </ul>
+ <p>Vì sao tuple collect được vào <code>HashMap</code> mà số thì không? Std chỉ có <code>impl&lt;K, V, S&gt; FromIterator&lt;(K, V)&gt; for HashMap&lt;K, V, S&gt;</code>: iterator phải sinh ra <b>cặp</b>.</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: a value of type `HashMap&lt;_, _&gt;` cannot be built from an iterator over elements of type `{integer}`
+  help: ... expected `(_, _)`, found `{integer}`</code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Thống kê mẫu cảm biến, không cần heap</div>
+<pre><code>struct Stats { min: i16, max: i16, sum: i32, count: u16 }
+impl FromIterator&lt;i16&gt; for Stats { /* cập nhật min, max, sum, count cho từng mẫu */ }
+
+let stats: Stats = [235i16, 240, 228, 251].into_iter().collect();</code></pre>
+  <p>Ra <code>Stats { min: 228, max: 251, sum: 954, count: 4 }</code> (dòng <code>[4]</code>): một lần duyệt, không Vec, không heap. Hợp với buffer DMA.</p>
+ </div>
+
+ <h2 id="ch19-20"><small>19.20 <i>· tổng hợp</i></small>Bẫy thường gặp</h2>
+ <div class="scroll"><table>
+  <tr><th>Bẫy</th><th>Triệu chứng</th><th>Sửa</th></tr>
+  <tr><td>Gọi closure với kiểu khác lần đầu</td><td>E0308 (kiểu đã chốt)</td><td>Ghi rõ kiểu tham số, hoặc viết hàm generic</td></tr>
+  <tr><td>Closure sửa capture mà biến không <code>mut</code></td><td>E0596</td><td><code>let mut inc = || …</code></td></tr>
+  <tr><td>Closure mượn biến sống ngắn hơn nó</td><td>E0597 (cả khi cất vào <code>Box&lt;dyn Fn&gt;</code>, vì ngầm <code>'static</code>)</td><td><code>move ||</code>, hoặc <code>+ 'a</code></td></tr>
+  <tr><td>Truyền closure FnMut vào chỗ đòi Fn</td><td>E0525</td><td>Đổi bound thành <code>FnMut</code> (và <code>mut f</code>), hoặc truyền <code>&amp;mut f</code></td></tr>
+  <tr><td>Closure có capture vào tham số <code>fn(..)</code></td><td>E0308: closures can only be coerced to `fn` types if they do not capture any variables</td><td>Generic <code>F: Fn(..)</code></td></tr>
+  <tr><td><code>s.action(10)</code></td><td>E0599</td><td><code>(s.action)(10)</code></td></tr>
+  <tr><td><code>map</code> để sửa dữ liệu</td><td>Không chạy gì (lười), không báo lỗi nếu có <code>let _ =</code></td><td><code>for_each</code> hoặc vòng <code>for</code></td></tr>
+  <tr><td><code>return</code> trong <code>for_each</code></td><td>Chỉ như <code>continue</code></td><td><code>for</code> + <code>break</code>, hoặc <code>find</code> / <code>any</code> / <code>try_for_each</code></td></tr>
+  <tr><td>Dùng lại iterator hay collection đã bị tiêu thụ</td><td>E0382</td><td>Lặp bằng <code>&amp;coll</code> / <code>iter()</code>, hoặc <code>by_ref()</code></td></tr>
+  <tr><td><code>find</code>/<code>filter</code> trên <code>iter()</code> viết <code>*x</code></td><td>E0308 (tham số là <code>&amp;&amp;T</code>)</td><td><code>**x</code>, <code>|&amp;&amp;x|</code>, hoặc <code>.copied()</code> trước</td></tr>
+  <tr><td><code>collect()</code> không có kiểu đích</td><td>E0283</td><td><code>let v: Vec&lt;_&gt;</code> hoặc <code>::&lt;Vec&lt;_&gt;&gt;</code></td></tr>
+  <tr><td><code>peek()</code> và <code>next()</code> trong cùng biểu thức</td><td>E0499</td><td>Tách câu lệnh, <code>.copied()</code></td></tr>
+ </table></div>
+
+ <h2 id="ch19-21"><small>19.21</small>Thử sức</h2>
+ <p class="cap">Các lời giải dưới đây được gom vào một file và chạy bằng <code>rustc --edition 2021</code>; output là output thật của lần chạy đó.</p>
+ <div class="try"><div class="t">✎ Thử sức 19-1: Sắp mẫu ADC quanh điểm giữa</div>
+  <p style="margin:6px 0 0">Sắp xếp mảng ADC <code>[100, 2100, 4000, 1990]</code> theo <b>độ lệch so với 2048</b> (điểm giữa thang 12-bit), gần nhất đứng trước. Chỉ dùng một closure.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut adc = [100_i32, 2100, 4000, 1990];
+adc.sort_by_key(|v| (v - 2048).abs());
+println!("gần 2048 nhất trước: {adc:?}");</code></pre>
+<pre class="term"><code>gần 2048 nhất trước: [2100, 1990, 100, 4000]</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 19-2: Đếm mẫu vượt ngưỡng</div>
+  <p style="margin:6px 0 0">Dùng một closure <code>check(v: u16)</code> để đếm số mẫu vượt 3000 trong <code>[100, 3500, 4000, 2000]</code>. Closure này là Fn, FnMut hay FnOnce? Vì sao in <code>over</code> ở cuối lại được?</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut over = 0;
+let mut check = |v: u16| {
+    if v &gt; 3000 {
+        over += 1;            // sửa capture → FnMut, biến check phải mut
+    }
+};
+for v in [100, 3500, 4000, 2000] {
+    check(v);
+}
+println!("số mẫu &gt; 3000 = {over}");   // check không còn dùng → hết mượn &amp;mut over</code></pre>
+<pre class="term"><code>số mẫu &gt; 3000 = 2</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 19-3: Nhà máy sản xuất closure</div>
+  <p style="margin:6px 0 0">Viết <code>fn make_threshold(limit: u16) -&gt; impl Fn(u16) -&gt; bool</code>, <b>trả về</b> closure kiểm tra vượt ngưỡng. Vì sao bắt buộc có <code>move</code>?</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn make_threshold(limit: u16) -&gt; impl Fn(u16) -&gt; bool {
+    move |v| v &gt; limit        // limit chết khi hàm return → closure phải sở hữu nó
+}
+
+let is_high = make_threshold(3000);
+println!("is_high(3500) = {}, is_high(100) = {}", is_high(3500), is_high(100));</code></pre>
+<pre class="term"><code>is_high(3500) = true, is_high(100) = false</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 19-4: Timer gọi callback theo chu kỳ</div>
+  <p style="margin:6px 0 0">Struct <code>Timer { period_ms, elapsed, callback: Box&lt;dyn FnMut()&gt; }</code> có method <code>tick(&amp;mut self, ms)</code>: cộng dồn thời gian, đủ chu kỳ thì gọi callback. Gọi <code>tick(250)</code> năm lần với chu kỳ 500 ms.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>impl Timer {
+    fn tick(&amp;mut self, ms: u32) {
+        self.elapsed += ms;
+        while self.elapsed &gt;= self.period_ms {
+            self.elapsed -= self.period_ms;
+            (self.callback)();               // FnMut → method cần &amp;mut self
+        }
+    }
+}
+
+let mut blinks = 0;
+let mut t = Timer {
+    period_ms: 500,
+    elapsed: 0,
+    callback: Box::new(move || {
+        blinks += 1;
+        println!("blink #{blinks}");
+    }),
+};
+for _ in 0..5 {
+    t.tick(250);                             // 1250 ms → 2 lần
+}</code></pre>
+<pre class="term"><code>blink #1
+blink #2</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 19-5: Iterator Fibonacci không bao giờ tràn</div>
+  <p style="margin:6px 0 0">Viết <code>struct Fibonacci { a: u64, b: u64 }</code> implement <code>Iterator&lt;Item = u64&gt;</code>. Lấy 8 số đầu. Khi phép cộng tràn <code>u64</code> thì iterator phải dừng (trả <code>None</code>) thay vì panic. Đếm xem nó sinh được bao nhiêu số.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>impl Iterator for Fibonacci {
+    type Item = u64;
+    fn next(&amp;mut self) -&gt; Option&lt;u64&gt; {
+        let r = self.a;
+        self.a = self.b;
+        self.b = r.checked_add(self.b)?;   // tràn → None (dừng), không panic
+        Some(r)
+    }
+}
+
+let fib: Vec&lt;u64&gt; = Fibonacci { a: 0, b: 1 }.take(8).collect();
+println!("{fib:?}");
+println!("số phần tử trước khi tràn u64: {}", Fibonacci { a: 0, b: 1 }.count());</code></pre>
+<pre class="term"><code>[0, 1, 1, 2, 3, 5, 8, 13]
+số phần tử trước khi tràn u64: 92</code></pre>
+  <p style="margin:6px 0 0">Chỉ viết <code>next()</code>, mà dùng được ngay <code>take</code>, <code>collect</code>, <code>count</code>. Toán tử <code>?</code> trên <code>Option</code> trả <code>None</code> sớm (chương 15).</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 19-6: Cảm biến nào đang nóng?</div>
+  <p style="margin:6px 0 0">Từ <code>&amp;[(u8, u16)]</code> (id, giá trị ADC) = <code>[(1, 120), (2, 3500), (3, 2900), (4, 4000)]</code>, lấy <b>id</b> các cảm biến có giá trị &gt; 3000. Viết hai cách: <code>filter</code> + <code>map</code>, và <code>filter_map</code> một bước.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let hot: Vec&lt;u8&gt; = readings
+    .iter()
+    .filter(|(_, v)| *v &gt; 3000)
+    .map(|(id, _)| *id)
+    .collect();
+let hot2: Vec&lt;u8&gt; = readings
+    .iter()
+    .filter_map(|&amp;(id, v)| (v &gt; 3000).then_some(id))
+    .collect();
+println!("id nóng = {hot:?} · filter_map = {hot2:?}");</code></pre>
+<pre class="term"><code>id nóng = [2, 4] · filter_map = [2, 4]</code></pre>
+ </div>
+
+ <h2 id="ch19-22"><small>19.22</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>let c = |x| x; c(5); c(5.0);</code> thì sao? <span class="o">A. Chạy được, closure là generic · B. Lỗi E0308, kiểu đã chốt ở lần gọi đầu</span></li>
+  <li><code>let add = |a, b| a + b; add(2, 3); add(5, 7u32);</code>: lần gọi <code>add(2, 3)</code> có kiểu gì? <span class="o">A. <code>i32</code>, và 7u32 bị đổi ngầm · B. <code>u32</code>, cả hai lần gọi được chốt là <code>u32</code></span></li>
+  <li><code>size_of_val</code> của closure <code>move || s.len()</code> với <code>s: String</code> là bao nhiêu trên máy 64-bit? <span class="o">A. 8 · B. 24</span></li>
+  <li>Truyền <code>|| count += 1</code> vào <code>fn f&lt;F: Fn()&gt;(f: F)</code>? <span class="o">A. Chạy được · B. Lỗi E0525: closure chỉ là FnMut</span></li>
+  <li>Hàm của bạn chỉ gọi callback đúng một lần. Nên chọn bound nào? <span class="o">A. <code>Fn</code> · B. <code>FnOnce</code></span></li>
+  <li><code>let y = 2; apply(|x| x * y, 4)</code> với <code>apply(f: fn(i32) -&gt; i32, ..)</code>? <span class="o">A. Chạy được · B. Lỗi E0308: closure có capture không ép được thành con trỏ hàm</span></li>
+  <li><code>size_of::&lt;Box&lt;dyn Fn(i32) -&gt; i32&gt;&gt;()</code> trên máy 64-bit, và con trỏ vtable nằm ở đâu? <span class="o">A. 8 byte, vtable pointer nằm trên heap cạnh dữ liệu · B. 16 byte, vtable pointer nằm ngay trong fat pointer</span></li>
+  <li>Mảng <code>names: [String; 2]</code>, chạy <code>for e in names { }</code> rồi <code>println!("{names:?}")</code>? <span class="o">A. In ra bình thường · B. Lỗi E0382, mảng đã bị move vào <code>into_iter()</code></span></li>
+  <li><code>v.iter().map(|x| { println!("{x}"); x * 2 });</code> (không có gì phía sau) in ra gì? <span class="o">A. Mọi phần tử của v · B. Không gì cả, chỉ có cảnh báo unused <code>Map</code></span></li>
+  <li><code>v.iter().filter(..).map(..).sum()</code> chạy theo thứ tự nào? <span class="o">A. filter hết mảng, rồi map hết, rồi sum · B. Từng phần tử đi qua filter → map → sum, rồi mới tới phần tử sau</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Không ghi kiểu thì kiểu chốt theo lần dùng đầu tiên</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td><code>{integer}</code> chưa chốt, <code>7u32</code> chốt cho cả hai. Rust không đổi kiểu ngầm (đính chính slide 221)</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Closure chứa trọn String: ptr + len + cap</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Sửa capture thì không phải Fn</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Bound rộng nhất, nhận được mọi closure</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Con trỏ hàm chỉ chứa địa chỉ code, không có chỗ cho dữ liệu capture</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Fat pointer = data ptr + vtable ptr; vtable ở .rodata (đính chính bài 132)</td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Theo giá trị, <code>String</code> không Copy. Dùng <code>&amp;names</code> nếu muốn giữ lại</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Adaptor lười, không có consumer thì không chạy</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Consumer kéo từng phần tử qua cả dây chuyền (mô phỏng 19-4)</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li><b>Closure</b> = hàm ẩn danh <code>|x| x + 1</code>, bắt được biến bên ngoài. Kiểu tham số tự suy từ lần gọi đầu rồi cố định. Mỗi closure là một kiểu riêng, hai closure giống hệt vẫn khác kiểu.</li>
+   <li><b>Capture</b>: mượn đọc (<code>&amp;</code>), mượn sửa (<code>&amp;mut</code>, closure phải <code>let mut</code>), hoặc <code>move</code> (kiểu Copy thì là bản sao). Closure là struct ẩn danh chứa phần bắt được, 0 byte nếu không bắt gì.</li>
+   <li><code>Fn</code> đọc · <code>FnMut</code> sửa · <code>FnOnce</code> tiêu thụ. Fn ⊂ FnMut ⊂ FnOnce. Compiler tự gắn trait; bạn chọn bound rộng nhất có thể.</li>
+   <li>Truyền closure: <code>fn(..)</code> (chỉ khi không capture) · generic <code>F: Fn(..)</code> (tĩnh, nhanh, không heap) · <code>&amp;dyn Fn</code> / <code>Box&lt;dyn Fn&gt;</code> (động, gom được vào Vec, Box ngầm <code>'static</code>). Gọi field bằng <code>(s.action)(x)</code>.</li>
+   <li><b>Iterator</b> = <code>type Item</code> + <code>fn next(&amp;mut self) -&gt; Option&lt;Item&gt;</code>. Vòng <code>for</code> = <code>into_iter()</code> rồi gọi <code>next()</code> tới khi <code>None</code>.</li>
+   <li><b>IntoIterator</b> cho <code>T</code> / <code>&amp;T</code> / <code>&amp;mut T</code> ↔ <code>for x in c</code> / <code>&amp;c</code> / <code>&amp;mut c</code>; tương ứng <code>into_iter</code> / <code>iter</code> / <code>iter_mut</code>. String không có <code>iter()</code>: dùng <code>chars()</code>, <code>bytes()</code>.</li>
+   <li><b>Adaptor</b> (<code>map</code>, <code>filter</code>, <code>take</code>…) lười; <b>consumer</b> (<code>collect</code>, <code>sum</code>, <code>count</code>, <code>find</code>, <code>for_each</code>) kéo từng phần tử qua cả dây chuyền. <code>collect</code> cần kiểu đích và dựa trên <code>FromIterator</code>.</li>
+   <li>Bẫy: <code>map</code> để sửa dữ liệu (không chạy) · <code>return</code> trong <code>for_each</code> = <code>continue</code> · dùng lại iterator đã tiêu thụ (E0382).</li>
+   <li>Embedded: closure generic không cần heap · bảng <code>[fn(u8); N]</code> cho handler · chuỗi iterator compile ra vòng lặp như viết tay · <code>heapless</code> cho <code>collect</code> trên <code>no_std</code>.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 19</span><span>Tiếp theo: Phần V · Tổ chức và nâng cao (Chương 20)</span></div>
+</div></div>
+</section>

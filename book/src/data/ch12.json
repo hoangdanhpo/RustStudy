@@ -1,0 +1,30 @@
+{"errors":[
+ {"code":"E0063","msg":"missing field `address` in initializer of `Person`","hint":"Khởi tạo struct phải ghi đủ mọi field. Muốn bỏ bớt thì dùng ..Default::default().","where":"ch12-1"},
+ {"code":"E0594","msg":"cannot assign to `p.age`, as `p` is not declared as mutable","hint":"Mutability theo cả instance: khai báo let mut p. Không có mut cho từng field.","where":"ch12-1"},
+ {"code":"E0277","msg":"`Person` doesn't implement `Debug` / the trait bound `Point: Clone` is not satisfied","hint":"Thêm #[derive(Debug)] để in {:?}; derive Copy phải kèm Clone; derive Default cần mọi field có Default.","where":"ch12-3"},
+ {"code":"E0382","msg":"borrow of partially moved value","hint":"Một field không-Copy đã bị move (gán, ..other, pattern). Clone field đó, dùng ref, hoặc match trên &x.","where":"ch12-3"},
+ {"code":"E0204","msg":"the trait `Copy` cannot be implemented for this type","hint":"Struct có field không-Copy (String, Vec) chỉ derive được Clone.","where":"ch12-3"},
+ {"code":"E0599","msg":"no method named `clone` / `distance_from_origin` found for struct","hint":"Chưa derive Clone; hoặc hàm trong impl thiếu self nên là associated function, gọi Type::f(&x).","where":"ch12-6"},
+ {"code":"E0308","msg":"mismatched types — expected `Point`, found `Size`","hint":"Tuple struct/newtype cùng dạng vẫn là kiểu khác. Pattern so literal &str với field String cũng báo lỗi này: dùng guard.","where":"ch12-5"},
+ {"code":"E0596","msg":"cannot borrow `p` as mutable, as it is not declared as mutable","hint":"Gọi method &mut self cần instance là let mut.","where":"ch12-6"},
+ {"code":"E0592","msg":"duplicate definitions with name `new`","hint":"Rust không có overloading: đặt tên constructor khác nhau (new, new_with_default, square).","where":"ch12-7"},
+ {"code":"E0026","msg":"struct `Point` does not have a field named `x1`","hint":"Bên trái dấu : trong pattern phải là tên field: Point { x: x1, .. }.","where":"ch12-8"},
+ {"code":"E0004","msg":"non-exhaustive patterns","hint":"match phải phủ mọi trường hợp: thêm arm Point { .. } hoặc _.","where":"ch12-8"}
+],
+"terms":[
+ {"en":"struct","vi":"kiểu cấu trúc tự định nghĩa","note":"gom nhiều field có tên, có thể khác kiểu","where":"ch12-1"},
+ {"en":"field init shorthand","vi":"viết tắt khởi tạo field","note":"Point { x, y } khi tên biến trùng tên field","where":"ch12-3"},
+ {"en":"padding","vi":"byte đệm","note":"byte trống compiler chèn để field đúng alignment","where":"ch12-2"},
+ {"en":"#[repr(C)]","vi":"bố cục kiểu C","note":"giữ thứ tự field và padding như C; dùng cho FFI, thanh ghi","where":"ch12-2"},
+ {"en":"derive","vi":"tự sinh cài đặt trait","note":"#[derive(Debug, Clone, Copy, Default)]","where":"ch12-3"},
+ {"en":"partial move","vi":"move một phần","note":"một field không-Copy bị move, cả struct không dùng được nữa","where":"ch12-3"},
+ {"en":"struct update syntax","vi":"cú pháp cập nhật struct","note":"T { a: 1, ..other }: field chưa ghi lấy từ other, có thể move","where":"ch12-4"},
+ {"en":"tuple struct","vi":"struct dạng tuple","note":"field không tên, truy cập .0 .1","where":"ch12-5"},
+ {"en":"newtype","vi":"kiểu bọc mới","note":"struct Millivolts(u32): kiểu riêng, zero-cost","where":"ch12-5"},
+ {"en":"unit struct","vi":"struct rỗng","note":"không field, 0 byte; dùng làm marker, typestate","where":"ch12-5"},
+ {"en":"method","vi":"phương thức","note":"hàm trong impl có self / &self / &mut self","where":"ch12-6"},
+ {"en":"associated function","vi":"hàm liên kết","note":"hàm trong impl không có self, gọi T::f()","where":"ch12-7"},
+ {"en":"Self","vi":"kiểu hiện tại","note":"bí danh của kiểu trong impl; self là instance","where":"ch12-7"},
+ {"en":"ref","vi":"gắn tham chiếu trong pattern","note":"ref name gắn &String thay vì move","where":"ch12-9"},
+ {"en":"match ergonomics","vi":"match tiện lợi trên tham chiếu","note":"match &x thì binding tự là tham chiếu","where":"ch12-9"}
+]}

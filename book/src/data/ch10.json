@@ -1,0 +1,20 @@
+{"errors":[
+ {"code":"E0571","msg":"`break` with value from a `for` loop","hint":"Chỉ loop mới break kèm giá trị được. Bỏ giá trị, hoặc bọc trong loop / dùng iterator (.position(), .any()).","where":"ch10-4"},
+ {"code":"E0689","msg":"can't call method `step_by` on type `{integer}`","hint":"Bọc range trong ngoặc: (0..=100).step_by(2).","where":"ch10-4"},
+ {"code":"E0277","msg":"`&str` is not an iterator","hint":"Chọn cách duyệt: s.chars() theo ký tự hoặc s.bytes() theo byte.","where":"ch10-5"},
+ {"code":"E0382","msg":"borrow of moved value: `words`","hint":"for x in arr gọi ngầm into_iter() và move mảng. Duyệt bằng &arr hoặc &mut arr nếu còn cần mảng.","where":"ch10-6"},
+ {"code":"E0308","msg":"mismatched types (expected `&mut _`, found integer)","hint":"Biến lặp là &mut i32: so sánh và gán phải deref, *n < 10, *n = 0.","where":"ch10-7"}
+],
+"terms":[
+ {"en":"loop","vi":"vòng lặp vô hạn","note":"lặp tới khi break; là expression, break trả giá trị được","where":"ch10-2"},
+ {"en":"never type (!)","vi":"kiểu không bao giờ trả về","note":"fn main() -> ! của firmware super loop","where":"ch10-2"},
+ {"en":"loop label","vi":"nhãn vòng lặp","note":"'outer: … break 'outer / continue 'outer","where":"ch10-3"},
+ {"en":"range","vi":"dãy số","note":"a..b, a..=b, a.., (a..b).step_by(n)","where":"ch10-4"},
+ {"en":"iterator","vi":"bộ lặp","note":"next() trả Some(x) rồi None; for dừng ở None","where":"ch10-5"},
+ {"en":"IntoIterator","vi":"chuyển được thành iterator","note":"thứ đứng sau for … in phải implement trait này","where":"ch10-5"},
+ {"en":"iter / iter_mut / into_iter","vi":"duyệt mượn / mượn sửa / lấy luôn","note":"≈ for x in &v / &mut v / v","where":"ch10-6"},
+ {"en":"auto-deref","vi":"tự giải tham chiếu","note":"gọi method qua & tự deref; so sánh và gán thì phải *n","where":"ch10-7"},
+ {"en":"while let","vi":"lặp khi pattern còn khớp","note":"while let Some(x) = q.pop() rút cạn stack/FIFO","where":"ch10-9"},
+ {"en":"unsized coercion","vi":"ép về kiểu không rõ kích thước","note":"&[char; 5] tự thành &[char] khi truyền vào hàm","where":"ch10-10"},
+ {"en":"palindrome","vi":"chuỗi đối xứng","note":"so arr[i] với arr[len-1-i] tới nửa mảng","where":"ch10-10"}
+]}

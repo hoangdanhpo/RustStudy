@@ -1,0 +1,22 @@
+{"errors":[
+ {"code":"E0277","msg":"the `?` operator can only be used in a function that returns `Result` or `Option`","hint":"Dùng ? trong hàm không trả Result/Option (vd fn main()). Đổi kiểu trả về thành Result<(), E>. Cũng gặp khi ? không đổi được kiểu lỗi (thiếu impl From) hoặc dùng ? trên Option trong hàm trả Result (dùng ok_or).","where":"ch15-3"},
+ {"code":"E0599","msg":"no associated function or constant named `from_str` found for type `i32` in the current scope","hint":"Method của trait chỉ gọi được khi trait nằm trong scope: use std::str::FromStr;. Cũng gặp khi gọi method chưa định nghĩa (description) hoặc unwrap_err trên Option.","where":"ch15-9"},
+ {"code":"E0004","msg":"non-exhaustive patterns: `&_` not covered","hint":"match chưa phủ hết. Với enum #[non_exhaustive] như IntErrorKind phải luôn có nhánh _.","where":"ch15-9"},
+ {"code":"E0117","msg":"only traits defined in the current crate can be implemented for types defined outside of the crate","hint":"Orphan rule: không impl trait ngoài cho kiểu ngoài (vd From<ParseIntError> for io::Error). Dùng map_err, hoặc enum lỗi của bạn làm đích.","where":"ch15-12"},
+ {"code":"E0308","msg":"mismatched types","hint":"unwrap_or(v): v phải cùng kiểu T bên trong Ok/Some, kiểu lỗi E không liên quan.","where":"ch15-5"}
+],
+"terms":[
+ {"en":"Result","vi":"kết quả có thể lỗi","note":"enum Ok(T) / Err(E), đánh dấu #[must_use]","where":"ch15-1"},
+ {"en":"panic","vi":"dừng khẩn","note":"lỗi không phục hồi được; trên MCU vào panic_handler, thường reset","where":"ch15-1"},
+ {"en":"#[must_use]","vi":"phải dùng","note":"bỏ qua giá trị trả về sẽ bị cảnh báo","where":"ch15-1"},
+ {"en":"error propagation","vi":"lan truyền lỗi","note":"toán tử ?: Err thì return sớm Err(From::from(e))","where":"ch15-3"},
+ {"en":"unwinding","vi":"tháo dỡ stack","note":"khi panic: đi ngược call stack, drop từng biến; mặc định trên PC","where":"ch15-6"},
+ {"en":"abort","vi":"dừng ngay","note":"panic = \"abort\": không drop gì, binary nhỏ hơn; thường dùng trên MCU","where":"ch15-6"},
+ {"en":"type alias","vi":"bí danh kiểu","note":"io::Result<T> = Result<T, io::Error>","where":"ch15-8"},
+ {"en":"ErrorKind","vi":"loại lỗi I/O","note":"phần portable của io::Error (NotFound, PermissionDenied...)","where":"ch15-8"},
+ {"en":"#[non_exhaustive]","vi":"chưa liệt kê hết","note":"enum có thể thêm biến thể sau này; match bên ngoài crate phải có _","where":"ch15-9"},
+ {"en":"map_err","vi":"đổi lỗi","note":"biến đổi phần Err, Ok đi thẳng qua","where":"ch15-11"},
+ {"en":"From","vi":"chuyển đổi từ","note":"impl From<E1> for E2 cho phép ? tự đổi E1 thành E2","where":"ch15-12"},
+ {"en":"orphan rule","vi":"quy tắc mồ côi","note":"chỉ impl Trait for Type khi trait hoặc kiểu thuộc crate của mình","where":"ch15-12"},
+ {"en":"Box<dyn Error>","vi":"hộp chứa mọi lỗi","note":"kiểu lỗi gom tất cả; tiện nhưng không match theo loại được","where":"ch15-12"}
+]}

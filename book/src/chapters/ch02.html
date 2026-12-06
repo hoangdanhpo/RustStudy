@@ -1,0 +1,860 @@
+<section class="chapter" id="ch02" data-title="In ra màn hình">
+<div class="band"><div class="page">
+<div class="head"><span>Phần I · Làm quen với Rust</span><span>Udemy bài 5–12</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 2</div>
+  <h1>println!: Bưu cục của chương trình</h1>
+  <p class="orig">Section 2: Prints</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Bốn macro in ấn, và vì sao dòng lỗi lại "chen hàng" lên trước</li>
+    <li>stdout có buffer, stderr thì không; chuyển hướng ra file bằng <code>&gt;</code> và <code>2&gt;</code></li>
+    <li>Placeholder <code>{}</code>, <code>{0}</code>, <code>{name}</code> và chuyện compiler soát chuỗi định dạng giùm bạn</li>
+    <li>In thanh ghi dạng hex, binary, đệm số 0 cho đủ 32 bit</li>
+    <li>Escape, ký hiệu khoa học, raw string <code>r#"…"#</code></li>
+    <li>Ba công cụ dọn dẹp: <code>cargo fmt</code>, <code>cargo clippy</code>, <code>cargo fix</code></li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Chương trình gửi thư qua hai cửa: thùng thư thường stdout gom đủ dòng mới gửi, chuyển phát nhanh stderr đi ngay, cả hai tới màn hình">
+   <rect x="16" y="110" width="120" height="80" rx="8" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="76" y="144" text-anchor="middle" font-size="15" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">Chương</text>
+   <text x="76" y="164" text-anchor="middle" font-size="15" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">trình</text>
+   <rect x="176" y="34" width="130" height="92" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <rect x="196" y="52" width="90" height="10" rx="3" fill="var(--blue)"/>
+   <text x="241" y="86" text-anchor="middle" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--blue)">Thùng thư</text>
+   <text x="241" y="104" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">stdout · gom đủ dòng</text>
+   <text x="241" y="118" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">mới gửi</text>
+   <rect x="176" y="176" width="130" height="92" rx="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <path d="M196 200h36l10 12-10 12h-36z" fill="var(--acc)"/>
+   <text x="241" y="244" text-anchor="middle" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--acc)">Hỏa tốc</text>
+   <text x="241" y="260" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">stderr · đi ngay</text>
+   <rect x="346" y="96" width="100" height="108" rx="6" fill="#15171a" stroke="var(--ink)" stroke-width="2"/>
+   <text x="356" y="124" font-size="12" font-family="JetBrains Mono,monospace" fill="#8fd18f">$ _</text>
+   <text x="356" y="146" font-size="12" font-family="JetBrains Mono,monospace" fill="#e8e6e1">Hello,</text>
+   <text x="356" y="166" font-size="12" font-family="JetBrains Mono,monospace" fill="#ffd27a">error!</text>
+   <text x="396" y="224" text-anchor="middle" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">TERMINAL</text>
+   <path d="M136 140 C160 140 150 80 170 80" fill="none" stroke="var(--blue)" stroke-width="3"/>
+   <path d="M136 160 C160 160 150 222 170 222" fill="none" stroke="var(--acc)" stroke-width="3"/>
+   <path d="M306 80 C330 80 320 130 340 130" fill="none" stroke="var(--blue)" stroke-width="3" stroke-dasharray="7 5"/>
+   <path d="M334 124 346 130 334 136Z" fill="var(--blue)"/>
+   <path d="M306 222 C330 222 320 170 340 170" fill="none" stroke="var(--acc)" stroke-width="3"/>
+   <path d="M334 164 346 170 334 176Z" fill="var(--acc)"/>
+   <text x="20" y="26" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">BƯU CỤC CỦA CHƯƠNG TRÌNH</text>
+  </svg>
+  <figcaption><b>Hình 2-1.</b> Chương trình có hai cửa gửi thư. Thùng thư thường (stdout) gom đủ một dòng mới gửi đi; hỏa tốc (stderr) đi ngay. Cả hai mặc định về cùng một địa chỉ: terminal.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trên vi điều khiển, công cụ debug đầu tiên của mọi người là gì? Không phải JTAG, không phải logic analyzer, mà là một câu <code>printf</code> chạy qua UART. Rust cũng thế: trước khi học biến, hàm hay ownership, bạn cần biết cách <b>in ra</b> cho đàng hoàng. Chương này dành trọn cho việc đó.</p>
+ <p>Hình ảnh xuyên suốt chương là một <b>bưu cục</b>. Chương trình của bạn là người gửi thư. Có hai cửa gửi: <b>thùng thư thường</b> (stdout, gom thư rồi mới chở đi) và <b>hỏa tốc</b> (stderr, đi ngay). <code>format!</code> là viết thư nhưng cất vào ngăn kéo, chưa gửi. Còn placeholder <code>{}</code> là những ô trống trên mẫu phiếu, điền gì vào thì bưu cục kiểm tra giùm trước khi nhận.</p>
+
+ <h2 id="ch02-1"><small>2.1 <i>· bài 5</i></small>Bốn macro in ấn (và hai người họ hàng)</h2>
+ <p>Rust có sẵn trong thư viện chuẩn một nhóm <b>macro</b> để in. Dấu <code>!</code> ở cuối tên cho bạn biết đây là macro chứ không phải hàm. Macro được "nở" ra thành code thật lúc compile, nên nó làm được những việc hàm thường không làm được, như soát chuỗi định dạng (bạn sẽ thấy ngay sau đây).</p>
+ <div class="scroll"><table>
+  <tr><th>Macro</th><th>Ghi ra đâu</th><th>Xuống dòng?</th><th>Tương đương C</th></tr>
+  <tr><td><code>print!</code></td><td><b>stdout</b></td><td>không</td><td><code>printf("...")</code></td></tr>
+  <tr><td><code>println!</code></td><td><b>stdout</b></td><td>có</td><td><code>printf("...\n")</code></td></tr>
+  <tr><td><code>eprint!</code></td><td><b>stderr</b></td><td>không</td><td><code>fprintf(stderr, "...")</code></td></tr>
+  <tr><td><code>eprintln!</code></td><td><b>stderr</b></td><td>có</td><td><code>fprintf(stderr, "...\n")</code></td></tr>
+  <tr><td><code>format!</code></td><td>không in, <b>trả về một <code>String</code></b></td><td></td><td><code>sprintf</code></td></tr>
+  <tr><td><code>write!</code> / <code>writeln!</code></td><td>ghi vào một <b>buffer</b> có sẵn</td><td>không / có</td><td><code>snprintf(buf, ...)</code></td></tr>
+ </table></div>
+ <ul class="notes">
+  <li>Tất cả đều dùng <b>placeholder</b> <code>{}</code> để chèn giá trị. Giống <code>%d</code>, <code>%s</code>, nhưng <b>tự nhận kiểu</b>, bạn không phải ghi kiểu.</li>
+  <li><b>Quy ước:</b> <code>println!</code> cho <b>kết quả chính</b> của chương trình; <code>eprintln!</code> chỉ cho <b>thông báo lỗi và tiến trình</b>.</li>
+ </ul>
+
+ <h2 id="ch02-2"><small>2.2 <i>· bài 5</i></small>stdout và stderr: thùng thư thường và hỏa tốc</h2>
+ <p>Terminal mở sẵn cho chương trình <b>hai luồng</b> (stream) riêng biệt. Mặc định cả hai đều hiện lên cùng một màn hình, nên bình thường bạn không phân biệt được. Khác biệt nằm ở chỗ có <b>buffer</b> hay không:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>stdout (<code>io::stdout</code>)</th><th>stderr (<code>io::stderr</code>)</th></tr>
+  <tr><td>Dùng bởi</td><td><code>print!</code>, <code>println!</code></td><td><code>eprint!</code>, <code>eprintln!</code></td></tr>
+  <tr><td>Mục đích</td><td>Kết quả chính</td><td>Lỗi, cảnh báo, tiến trình</td></tr>
+  <tr><td>Buffer?</td><td><b>Có</b> (line-buffered: gặp <code>\n</code> mới đẩy ra)</td><td><b>Không</b> (in ra ngay lập tức)</td></tr>
+ </table></div>
+ <p>Nghe thì khô khan. Nhưng nó gây ra một hiện tượng làm người mới học ngơ ngác: <b>thứ tự in bị đảo</b>. Đây là code y như trong slide của khóa:</p>
+ <div class="lcap">Listing 2-1 <span>projects/s02_05_print_macros/src/main.rs (rút gọn)</span></div>
+<pre><code>fn main() {
+    print!("Hello, ");
+    eprintln!("An error occurred: invalid input");
+    let name = "John";
+    let age = 30;
+    let message = format!("My name is {} and I am {} years old", name, age);
+    println!("{}", message);
+    println!("Hello, World!");
+}</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_05_print_macros
+<span class="hl">An error occurred: invalid input</span>
+Hello, My name is John and I am 30 years old
+Hello, World!</code></pre>
+ <p>Dòng lỗi được viết <i>sau</i> chữ "Hello, " nhưng lại hiện <i>trước</i>. Không phải máy bạn bị ma ám. Bấm từng bước để xem chuyện gì xảy ra bên trong bưu cục.</p>
+</section>
+
+<div class="sim" id="ch02-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const L1='Hello, My name is John and I am 30 years old';
+const scr=a=>a.map((s,k)=>txt(316,74+k*24,s,{fs:12,c:k===a.length-1?'var(--acc)':'var(--ink)'})).join('');
+const buf=(s,hl)=>rect(24,64,240,44,{stroke:hl?'var(--blue)':'var(--rule)',sw:hl?3:1,fill:hl?hlfill('var(--blue)'):'var(--bg)'})+txt(34,91,s===''?'(trống)':'"'+s+'"',{fs:13,c:s===''?'var(--mute)':'var(--blue)',w:600});
+const err=hl=>rect(24,170,240,44,{stroke:hl?'var(--acc)':'var(--rule)',sw:hl?3:1,fill:hl?hlfill('var(--acc)'):'var(--bg)'})+txt(34,197,hl?'đi thẳng, không dừng lại':'(không có buffer)',{fs:13,c:hl?'var(--acc)':'var(--mute)',w:600});
+SIM.mount('ch02-sim1',{
+ title:'Mô phỏng 2-1 · Vì sao dòng lỗi chen hàng?',sub:'stdout có buffer, stderr thì không',
+ W:680,H:300,
+ code:['fn main() {','    print!("Hello, ");','    eprintln!("An error occurred: invalid input");','    let name = "John"; let age = 30;','    let message = format!("My name is {} ...", name, age);','    println!("{}", message);','    println!("Hello, World!");','}'],
+ bg:()=>region(14,50,260,72,'BUFFER STDOUT (chờ \\n)')+region(14,156,260,68,'STDERR')+region(304,50,366,180,'MÀN HÌNH TERMINAL'),
+ steps:[
+  {l:2,t:'print! bỏ thư vào thùng',x:'print! ghi "Hello, " vào buffer của stdout. Chưa có \\n nên bưu cục chưa chở đi: màn hình vẫn trống.',d:()=>buf('Hello, ',1)+err(0)+txt(316,74,'(chưa có gì)',{fs:12,c:'var(--mute)'})},
+  {l:3,t:'eprintln! đi hỏa tốc',x:'stderr không có buffer, dòng lỗi lao thẳng lên màn hình. Trong khi đó "Hello, " vẫn nằm chờ trong thùng.',out:'An error occurred: invalid input',d:()=>buf('Hello, ',0)+err(1)+line(264,192,304,92,'var(--acc)')+scr(['An error occurred: invalid input'])},
+  {l:[4,5],t:'format! chỉ viết thư, không gửi',x:'format! tạo một String mới trong biến message và trả về. Nó không in gì cả, nên cả buffer lẫn màn hình đều không đổi.',out:'An error occurred: invalid input',d:()=>buf('Hello, ',0)+err(0)+scr(['An error occurred: invalid input'])+cell(24,244,250,48,'message: String','"My name is John and ..."',{hl:1,c:'var(--ok)',vfs:13})},
+  {l:6,t:'println! gặp \\n: chở cả thùng đi',x:'println! nối message và \\n vào sau "Hello, ". Gặp \\n, buffer được đẩy ra một lượt, nên "Hello, " và câu sau dính chung một dòng.',out:'An error occurred: invalid input\n'+L1,d:()=>buf('',0)+err(0)+line(264,86,304,116,'var(--blue)')+scr(['An error occurred: invalid input',L1])},
+  {l:7,t:'Dòng cuối',x:'Lại một println!, lại gặp \\n, lại đẩy ra ngay. Đây đúng là output thật bạn vừa thấy.',out:'An error occurred: invalid input\n'+L1+'\nHello, World!',d:()=>buf('',0)+err(0)+line(264,86,304,140,'var(--blue)')+scr(['An error occurred: invalid input',L1,'Hello, World!'])},
+  {l:2,t:'Sửa: flush() ngay sau print!',x:'Thêm std::io::stdout().flush().unwrap() sau dòng 2 thì "Hello, " được đẩy ra trước khi dòng lỗi tới. Output thật khi chạy với tham số flush:',out:'Hello, An error occurred: invalid input\nMy name is John and I am 30 years old\nHello, World!',d:()=>buf('',0)+err(0)+txt(34,140,'flush() = gọi xe chở ngay, khỏi chờ \\n',{fs:12,c:'var(--blue)',w:600})+scr(['Hello, An error occurred: invalid input','My name is John and I am 30 years old','Hello, World!'])}
+ ]
+});
+}</script>
+
+<section class="body">
+ <p>Cách sửa là chủ động <b>flush</b> (đẩy buffer ra ngay) sau <code>print!</code>:</p>
+ <div class="lcap">Listing 2-2 <span>projects/s02_05_print_macros/src/main.rs (phần flush)</span></div>
+<pre><code>use std::io::Write;                    // cần để có hàm .flush()
+
+print!("Hello, ");
+std::io::stdout().flush().unwrap();    // đẩy "Hello, " ra màn hình ngay
+eprintln!("An error occurred: invalid input");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_05_print_macros -- flush
+<span class="hl">Hello, An error occurred: invalid input</span>
+My name is John and I am 30 years old
+Hello, World!</code></pre>
+ <p class="cap">Chữ <code>-- flush</code> là tham số truyền cho chương trình (không phải cho cargo). Crate mẫu đọc tham số này để bật đoạn flush.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Y hệt printf qua UART</div>
+  <p>Trên MCU, <code>printf</code> qua UART thường có buffer: in thiếu <code>\n</code> thì chữ chưa ra, phải <code>fflush(stdout)</code>. Còn stderr giống việc ghi thẳng vào thanh ghi dữ liệu UART, không qua buffer. Nếu bạn từng thắc mắc vì sao log "Booting..." không hiện trước khi chip treo, giờ thì biết rồi đó.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Hỏi người dùng thì nhớ flush</div>
+  <p>Khi in câu hỏi bằng <code>print!("Nhập tên: ")</code> rồi đứng đợi người dùng gõ, <b>phải flush</b>. Không flush thì câu hỏi nằm im trong buffer, người dùng nhìn màn hình trống và tưởng chương trình bị treo.</p>
+ </div>
+
+ <h2 id="ch02-3"><small>2.3 <i>· bài 5</i></small>Đổi địa chỉ nhận: chuyển hướng ra file</h2>
+ <p>Vì là hai luồng riêng, bạn có thể bảo bưu cục giao mỗi loại thư về một địa chỉ khác nhau. Shell làm việc này bằng ký hiệu chuyển hướng (redirect):</p>
+ <div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Kết quả</th></tr>
+  <tr><td><code>cargo run -q &gt; out.txt</code></td><td><b>stdout</b> vào <code>out.txt</code>, màn hình chỉ còn stderr</td></tr>
+  <tr><td><code>cargo run -q 2&gt; err.txt</code></td><td><b>stderr</b> vào <code>err.txt</code>, màn hình chỉ còn stdout</td></tr>
+  <tr><td><code>cargo run -q &gt; out.txt 2&gt; err.txt</code></td><td>Tách riêng cả hai</td></tr>
+ </table></div>
+ <ul class="notes">
+  <li><code>&gt;</code> là viết tắt của <code>1&gt;</code> (luồng 1 = stdout), còn <code>2&gt;</code> là luồng 2 (stderr). Cú pháp giống nhau trên PowerShell, cmd và bash.</li>
+  <li>Đây chính là lý do nên tách lỗi ra <code>eprintln!</code>: chạy <code>chuong_trinh &gt; ket_qua.txt</code> thì file chỉ chứa kết quả sạch, còn lỗi vẫn hiện trên màn hình cho bạn thấy.</li>
+ </ul>
+</section>
+
+<div class="sim" id="ch02-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const OUT1='Hello, My name is John and I am 30 years old',OUT2='Hello, World!',ERR='An error occurred: invalid input';
+const prog=()=>rect(16,140,120,86,{rx:8,fill:'var(--tint)'})+txt(76,178,'chương trình',{a:'middle',fs:13,w:800})+txt(76,200,'s02_05',{a:'middle',fs:12,c:'var(--mute)'})+txt(30,128,'1 stdout',{fs:12,c:'var(--blue)',w:600})+txt(30,248,'2 stderr',{fs:12,c:'var(--acc)',w:600});
+const box=(x,y,w,h,name,lines,on)=>rect(x,y,w,h,{stroke:on?'var(--ink)':'var(--rule)',sw:on?2:1,fill:name==='MÀN HÌNH'?'#15171a':'var(--bg)'})+txt(x,y-8,name,{cls:'lab',fs:13})+lines.map((s,k)=>txt(x+10,y+22+k*20,s.t,{fs:12,c:name==='MÀN HÌNH'?(s.e?'#ffd27a':'#e8e6e1'):(s.e?'var(--acc)':'var(--blue)')})).join('');
+const S=(o,e,f)=>{const a=[],b=[],c=[];const put=(where,s)=>{(where==='s'?a:where==='o'?b:c).push(s)};(f||[]).forEach(s=>put(e,{t:s,e:1}));put(e,{t:ERR,e:1});put(o,{t:OUT1});put(o,{t:OUT2});
+ const dest=w=>w==='s'?76:w==='o'?182:284;
+ return prog()+box(200,34,470,84,'MÀN HÌNH',a,1)+box(200,150,470,64,'out.txt',b,o==='o')+box(200,246,470,76,'err.txt',c,e==='e')+line(136,164,196,dest(o),'var(--blue)')+line(136,204,196,dest(e),'var(--acc)',{dash:1});};
+SIM.mount('ch02-sim2',{
+ title:'Mô phỏng 2-2 · Hai luồng, ba địa chỉ',sub:'redirect bằng > và 2>, output thật',
+ W:690,H:330,
+ code:['cargo run -q -p s02_05_print_macros','cargo run -q -p s02_05_print_macros > out.txt','cargo run -q -p s02_05_print_macros 2> err.txt','cargo run -q -p s02_05_print_macros > out.txt 2> err.txt','cargo run -p s02_05_print_macros 2> err.txt'],
+ steps:[
+  {l:1,t:'Mặc định: cùng về màn hình',x:'Không chuyển hướng gì: cả hai luồng cùng về terminal, nên bạn thấy chúng trộn lẫn (và bị đảo thứ tự như Mô phỏng 2-1).',d:()=>S('s','s')},
+  {l:2,t:'> out.txt: stdout vào file',x:'Luồng 1 đổi địa chỉ sang out.txt. Màn hình chỉ còn dòng lỗi. Mở out.txt sẽ thấy hai dòng kết quả sạch sẽ.',d:()=>S('o','s')},
+  {l:3,t:'2> err.txt: stderr vào file',x:'Luồng 2 đổi địa chỉ. Màn hình chỉ còn kết quả chính, lỗi nằm gọn trong err.txt.',d:()=>S('s','e')},
+  {l:4,t:'Tách riêng cả hai',x:'Mỗi luồng một file. Màn hình trống trơn. Đây là cách hay dùng khi chạy một tool trong script build.',d:()=>S('o','e')},
+  {l:5,t:'Quên -q thì sao?',x:'Các dòng Finished/Running của chính cargo cũng ghi ra stderr, nên chúng lẫn vào err.txt. Hai dòng trong err.txt dưới đây là output thật.',d:()=>S('s','e',['Finished `dev` profile [unoptimized + ...','Running `target\\debug\\s02_05_print_...'])}
+ ]
+});
+}</script>
+
+<section class="body">
+<pre class="term"><code><span class="pr">$</span> cargo run -p s02_05_print_macros 2&gt; err.txt
+Hello, My name is John and I am 30 years old
+Hello, World!
+<span class="pr">$</span> cat err.txt
+<span class="hl">    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running `target\debug\s02_05_print_macros.exe`</span>
+An error occurred: invalid input</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Luôn thêm -q khi chuyển hướng</div>
+  <p>Như bạn thấy, không có <code>-q</code> (quiet) thì lời "lẩm bẩm" của cargo chui vào file lỗi của bạn. Thêm <code>-q</code> là sạch.</p>
+ </div>
+
+ <h2 id="ch02-4"><small>2.4 <i>· bài 5–6</i></small>format! và bốn kiểu placeholder</h2>
+ <p><code>format!</code> là bạn thân của <code>println!</code>, chỉ khác một điều: nó <b>không in gì cả</b>. Nó tạo ra một <code>String</code> mới và <b>trả về</b>. Bạn viết thư xong, cất vào ngăn kéo (biến), lúc nào muốn thì gửi.</p>
+<pre><code>let message = format!("My name is {} and I am {} years old", name, age);
+// message là một String: "My name is John and I am 30 years old"</code></pre>
+ <p>Placeholder <code>{}</code> được thay <b>theo thứ tự</b>: <code>{}</code> thứ nhất nhận <code>name</code>, <code>{}</code> thứ hai nhận <code>age</code>. Ngoài kiểu đó còn ba kiểu nữa:</p>
+ <div class="scroll"><table>
+  <tr><th>Kiểu</th><th>Cú pháp</th><th>Khi nào dùng</th></tr>
+  <tr><td><b>Positional</b> (theo thứ tự)</td><td><code>format!("{} is {}", name, age)</code></td><td>Ngắn, ít tham số</td></tr>
+  <tr><td><b>Positional có số</b></td><td><code>format!("{0} is {1}. Yes, {0}!", name, age)</code></td><td>Dùng lại một tham số nhiều lần</td></tr>
+  <tr><td><b>Inline</b> (tên biến trong <code>{}</code>)</td><td><code>format!("{name} is {age}")</code></td><td><b>Dễ đọc nhất</b>, hay dùng nhất. Chỉ ghi được <b>tên biến</b>, không ghi được biểu thức như <code>{age + 1}</code></td></tr>
+  <tr><td><b>Named</b> (đặt tên placeholder)</td><td><code>format!("{user_name} is {user_age}", user_age = age, user_name = name)</code></td><td>Muốn tên khác tên biến, hoặc giá trị là <b>biểu thức</b>: <code>{next}</code> với <code>next = age + 1</code></td></tr>
+ </table></div>
+ <p>Với kiểu named, <b>thứ tự tham số không quan trọng</b> vì mỗi tham số được ghép theo tên. Và mọi cú pháp trên đều dùng được cho <code>print!</code>, <code>println!</code>, <code>eprintln!</code>, <code>write!</code>, không riêng gì <code>format!</code>.</p>
+ <div class="lcap">Listing 2-3 <span>projects/s02_06_format_named_placeholders/src/main.rs (trích)</span></div>
+<pre><code>let name = "John";
+let age = 30;
+println!("{}", name);
+
+let message = format!("My name is {} and I am {} years old", name, age);
+println!("[2] {}", message);
+println!("[3] {0} is {1}. Yes, {0} is {1}!", name, age);
+
+let message = format!("My name is {name} and I am {age} years old");
+println!("[4] {message}");
+
+let message = format!(
+    "My name is {user_name} and I am {user_age} years old",
+    user_age = age, // đổi thứ tự tham số thoải mái
+    user_name = name,
+);
+println!("[5] {message}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_06_format_named_placeholders
+John
+[1] John
+[2] My name is John and I am 30 years old
+[3] John is 30. Yes, John is 30!
+[4] My name is John and I am 30 years old
+[5] My name is John and I am 30 years old
+[6] My name is John and I am 30 years old
+[7a] My name is John and I am 30 years old,
+        I live in Vietnam
+[7b] My name is John and I am 30 years old, I live in Vietnam</code></pre>
+ <p class="cap">Output đầy đủ của crate; dòng <code>[1]</code>, <code>[6]</code>, <code>[7a]</code>, <code>[7b]</code> nằm ở phần code không trích (xem mục 2.5).</p>
+
+ <h3>Bưu cục soát phiếu trước khi nhận</h3>
+ <p>Đây là điểm ăn tiền. Chuỗi định dạng được kiểm tra <b>lúc compile</b>. Thiếu tham số? Không chạy được đâu:</p>
+<pre class="err"><code><span class="e">error</span>: 2 positional arguments in format string, but there is 1 argument
+ --&gt; t5.rs:4:26
+  |
+4 |     println!("My name is {} and I am {} years old", name);
+  |                          ^^          ^^             ----</code></pre>
+ <p>Viết kiểu Python, in thẳng một biến, cũng không được. Tham số đầu tiên <b>phải</b> là chuỗi viết trực tiếp (string literal), vì macro cần đọc nó lúc compile:</p>
+<pre class="err"><code><span class="e">error</span>: format argument must be a string literal
+ --&gt; e1.rs:3:14
+  |
+3 |     println!(message);
+  |              ^^^^^^^
+  |
+help: you might be missing a string literal to format with
+  |
+3 |     println!("{}", message);
+  |              +++++</code></pre>
+ <p class="cap">Hai lỗi trên chạy thật bằng <code>rustc</code> trên file thử nhỏ. Compiler còn gợi ý luôn cách sửa. Cách gọn nhất: <code>println!("{message}")</code>.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">printf tin bạn tuyệt đối, Rust thì không</div>
+<pre><code>char buf[64];
+snprintf(buf, sizeof(buf), "My name is %s and I am %d years old", name, age);
+printf("%s\n", buf);
+
+printf("My name is %s and I am %d years old\n", name);   /* thiếu age: vẫn compile, in rác (UB) */</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C <code>printf</code>/<code>sprintf</code></th><th>C++20 <code>std::format</code></th><th>Rust <code>format!</code></th></tr>
+   <tr><td>Placeholder</td><td><code>%s</code>, <code>%d</code>… <b>phải ghi kiểu</b></td><td><code>{}</code></td><td><code>{}</code></td></tr>
+   <tr><td>Sai kiểu</td><td><code>%d</code> mà truyền <code>char*</code> là <b>UB</b></td><td>tự nhận</td><td>tự nhận</td></tr>
+   <tr><td>Thiếu/thừa tham số</td><td>vẫn compile (gcc chỉ warning với <code>-Wformat</code>)</td><td>lỗi compile</td><td>lỗi compile</td></tr>
+   <tr><td>Đánh số <code>{0}</code></td><td>không (POSIX có <code>%1$s</code>)</td><td>có</td><td>có</td></tr>
+   <tr><td>Tên biến trong <code>{}</code></td><td>không</td><td>không</td><td>có <code>{name}</code></td></tr>
+   <tr><td>Tạo chuỗi</td><td><code>sprintf</code> buffer cố định, <b>có thể tràn</b></td><td><code>std::string</code></td><td><code>String</code> tự cấp phát, <b>không thể tràn</b></td></tr>
+  </table></div>
+  <p>Rust mượn cú pháp <code>{}</code> của C++20 và Python (kiểu inline rất giống f-string <code>f"My name is {name}"</code>), nhưng soát chuỗi định dạng lúc compile. Đây cùng một tinh thần với memory safety ở Chương 1: lỗi bị chặn trước khi chạy.</p>
+ </div>
+
+ <h2 id="ch02-5"><small>2.5 <i>· bài 6</i></small>Câu lệnh dài, chuỗi dài</h2>
+ <p>Hai mẹo nhỏ nhưng ngày nào cũng dùng.</p>
+ <p><b>Câu lệnh quá dài:</b> xuống dòng sau dấu <code>(</code> và sau mỗi dấu <code>,</code>. Thực ra bạn không cần căn tay: lưu file là <code>rustfmt</code> làm giùm (repo của khóa đã bật format on save).</p>
+<pre><code>let msg_new = format!(
+    "My name is {} and I am {} years old",
+    name,
+    age,
+);</code></pre>
+ <p><b>Chuỗi quá dài:</b> nếu bạn cứ thế Enter giữa chuỗi, thì dấu xuống dòng <i>và</i> các dấu cách thụt lề đều thành một phần của chuỗi (dòng <code>[7a]</code> ở trên). Thêm <code>\</code> ở cuối dòng thì Rust bỏ qua dấu xuống dòng <b>và toàn bộ dấu cách ở đầu dòng sau</b> (dòng <code>[7b]</code>):</p>
+ <div class="lcap">Listing 2-4 <span>projects/s02_06_format_named_placeholders/src/main.rs (trích)</span></div>
+<pre><code>let distorted = format!(
+    "My name is {name} and I am {age} years old,
+    I live in Vietnam"
+);
+println!("[7a] {distorted}");
+
+let correct = format!(
+    "My name is {name} and I am {age} years old, \
+     I live in Vietnam"
+);
+println!("[7b] {correct}");</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Dấu cách phải đứng trước dấu \</div>
+  <p>Vì dấu cách đầu dòng sau bị nuốt mất, nếu cần một khoảng trắng giữa hai từ thì đặt nó <b>trước</b> dấu <code>\</code>: <code>"... old, \"</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C nối chuỗi kiểu khác</div>
+  <p>Trong C/C++ bạn viết hai chuỗi liền nhau <code>"abc " "def"</code> và compiler tự nối. Còn <code>\</code> cuối dòng trong C thì <b>giữ lại</b> dấu cách đầu dòng sau. Rust thì <b>bỏ</b> chúng, nên thụt lề đẹp mà không làm bẩn chuỗi.</p>
+ </div>
+
+ <h2 id="ch02-6"><small>2.6 <i>· bài 7</i></small>Bài tập DIY-1: máy tính trả góp EMI</h2>
+ <p>Bài tập đầu tiên của khóa. Khung code có sẵn 4 chỗ <code>println!(TODOs)</code>; bạn sửa chúng để chương trình hỏi <b>số tiền vay</b>, <b>lãi suất năm</b> (%), <b>số tháng</b>, rồi in ra <b>số tiền trả mỗi tháng</b> kèm ký hiệu tiền tệ và 2 chữ số thập phân. Phần đọc input và hàm tính toán đã có sẵn.</p>
+ <p><b>EMI</b> (Equated Monthly Installment) là số tiền trả đều mỗi tháng, gồm cả gốc lẫn lãi:</p>
+<pre class="term"><code>        P × R × (1+R)^N
+EMI = ───────────────────      P = số tiền vay
+          (1+R)^N − 1          R = lãi THÁNG = lãi năm / 12 / 100  (10%/năm → 0.00833)
+                               N = số tháng</code></pre>
+ <p>Lời giải chỉ là 4 dòng <code>println!</code>. Dòng cuối dùng <b>inline placeholder</b> và <code>:.2</code> (2 chữ số thập phân, mục 2.8):</p>
+ <div class="lcap">Listing 2-5 <span>exercises/s02_07_diy1_emi/src/main.rs (trích)</span></div>
+<pre><code>let mut input = String::new();
+let currency_symbol = '₫'; // char 4 byte nên chứa được ký hiệu Unicode: $, £, ¥, ₹, ₫
+
+println!("Enter the loan amount (principal):");                         // TODO 1
+io::stdin()
+    .read_line(&amp;mut input) // đọc 1 dòng (kèm cả '\n') NỐI vào cuối `input`
+    .expect("Failed to read line");
+let principal: f64 = input.trim().parse().expect("Input number only!");
+input.clear(); // xóa buffer, nếu không lần đọc sau sẽ bị nối thêm vào
+
+println!("Enter the annual interest rate (as a percentage, e.g., 7 for 7%):"); // TODO 2
+// ... đọc annual_rate giống hệt ở trên ...
+println!("Enter the number of months for repayment:");                  // TODO 3
+// ... đọc months: u32 ...
+
+let emi = calculate_emi(principal, annual_rate, months);
+println!("The monthly EMI is: {currency_symbol}{emi:.2}");               // TODO 4</code></pre>
+ <p class="run">Chạy thử, nhập <code>500000000</code>, <code>10</code>, <code>12</code>:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_07_diy1_emi
+Enter the loan amount (principal):
+Enter the annual interest rate (as a percentage, e.g., 7 for 7%):
+Enter the number of months for repayment:
+<span class="hl">The monthly EMI is: ₫43957943.62</span></code></pre>
+ <p>Vay 500 triệu, lãi 10%/năm, trả 12 tháng: mỗi tháng khoảng 43,96 triệu. Phần đọc input sẽ học kỹ sau, giờ chỉ cần đọc hiểu:</p>
+ <div class="scroll"><table>
+  <tr><th>Bước</th><th>Rust</th><th>C tương đương</th></tr>
+  <tr><td>Đọc 1 dòng</td><td><code>stdin().read_line(&amp;mut input)</code></td><td><code>fgets(buf, sizeof buf, stdin)</code></td></tr>
+  <tr><td>Bỏ ký tự xuống dòng</td><td><code>.trim()</code></td><td><code>buf[strcspn(buf, "\r\n")] = 0;</code></td></tr>
+  <tr><td>Chuỗi → số</td><td><code>.parse::&lt;f64&gt;()</code></td><td><code>strtod(buf, &amp;end)</code></td></tr>
+  <tr><td>Xử lý lỗi</td><td><code>.expect("...")</code>: <b>bắt buộc</b> xử lý</td><td><code>scanf</code> trả về số item, <b>dễ quên kiểm tra</b></td></tr>
+  <tr><td>Lũy thừa</td><td><code>x.powf(n)</code></td><td><code>pow(x, n)</code></td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Hai cái bẫy của read_line</div>
+  <p><b>Quên <code>input.clear()</code>:</b> <code>read_line</code> <i>nối thêm</i> vào cuối chuỗi chứ không ghi đè. Lần đọc thứ hai input thành <code>"500000000\n10\n"</code> và <code>parse()</code> lỗi.</p>
+  <p><b>Quên <code>trim()</code>:</b> chuỗi đọc được kèm <code>"\r\n"</code> (Windows) hoặc <code>"\n"</code> (Linux), và <code>"10\r\n".parse::&lt;f64&gt;()</code> sẽ lỗi.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Khỏi gõ tay mỗi lần chạy</div>
+  <p>Dùng pipe đưa sẵn input vào stdin. PowerShell: <code>"500000000`n10`n12" | cargo run -q -p s02_07_diy1_emi</code>. Git Bash: <code>printf '500000000\n10\n12\n' | cargo run -q -p s02_07_diy1_emi</code>.</p>
+ </div>
+
+ <h2 id="ch02-7"><small>2.7 <i>· bài 8</i></small>Ba công cụ dọn dẹp: fmt, clippy, fix</h2>
+ <p>Rust phát kèm ba công cụ <b>chính thức</b> giúp code sạch và <b>idiomatic</b> (đúng "giọng" Rust). Cài bằng <code>rustup component add rustfmt clippy</code> (repo của khóa đã khai báo sẵn trong <code>rust-toolchain.toml</code>).</p>
+ <div class="scroll"><table>
+  <tr><th>Công cụ</th><th>Lệnh</th><th>Làm gì</th><th>Tương đương C/C++</th></tr>
+  <tr><td><b>rustfmt</b></td><td><code>cargo fmt</code></td><td>Format code theo chuẩn chung của cộng đồng</td><td><code>clang-format</code></td></tr>
+  <tr><td><b>Clippy</b></td><td><code>cargo clippy</code></td><td><b>Lint</b>: phân tích tĩnh, tìm code dở, sai, không idiomatic</td><td><code>clang-tidy</code>, cppcheck, PC-lint, MISRA checker</td></tr>
+  <tr><td><b>cargo fix</b></td><td><code>cargo fix</code></td><td>Tự sửa code theo cảnh báo của compiler</td><td><code>clang-tidy --fix</code></td></tr>
+ </table></div>
+
+ <h3>rustfmt: hết cãi nhau về dấu cách</h3>
+ <p><code>let arr = [1,2,3];</code> thành <code>let arr = [1, 2, 3];</code>, <code>let x=5;</code> thành <code>let x = 5;</code>, câu lệnh dài tự xuống dòng. Chạy trước khi commit để cả team cùng một kiểu code. Trong CI thì dùng <code>cargo fmt --check</code>: chỉ kiểm tra, không sửa file.</p>
+
+ <h3>Clippy: linter "khó tính"</h3>
+ <p><code>cargo build</code> chỉ có các lint cơ bản (biến không dùng, code không bao giờ chạy), giống <code>gcc -Wall</code>. Clippy có <b>hàng trăm lint</b> nâng cao: code <i>hợp lệ</i>, build OK, chạy OK, nhưng <i>dở</i> vẫn bị bắt.</p>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th><code>cargo build</code></th><th><code>cargo clippy</code></th></tr>
+  <tr><td><code>x = x * 1;</code></td><td>OK</td><td>⚠ <code>identity_op</code>: this operation has no effect</td></tr>
+  <tr><td><code>for i in 0..3 { arr[i] }</code></td><td>OK</td><td>⚠ <code>needless_range_loop</code>: the loop variable `i` is only used to index `arr`</td></tr>
+  <tr><td><code>let pi = 3.14;</code></td><td>OK</td><td>⛔ <code>approx_constant</code>: <b>lỗi</b>, không chỉ cảnh báo</td></tr>
+ </table></div>
+ <p>Thử trên một project nhỏ:</p>
+<pre class="err"><code><span class="e">error</span>: approximate value of `f{32, 64}::consts::PI` found
+ --&gt; src\main.rs:2:14
+  |
+2 |     let pi = 3.14;
+  |              ^^^^
+  |
+  = help: consider using the constant directly
+  = note: `#[deny(clippy::approx_constant)]` on by default</code></pre>
+ <p><b>Vì sao vòng lặp theo index bị chê?</b> Vì bạn phải tự nghĩ giới hạn <code>0..3</code> hay <code>0..2</code>. Ghi nhầm <code>0..4</code> là <b>panic</b> do truy cập ngoài mảng (buffer overflow ở Chương 1). Cách của Rust là duyệt thẳng từng phần tử, không thể đi lạc ra ngoài:</p>
+<pre><code>for i in 0..3 { println!("{}", arr[i]); }   // kiểu C
+for item in arr { println!("{item}"); }     // kiểu Rust</code></pre>
+ <p>Mỗi lint có một <b>mức</b> (level):</p>
+ <div class="scroll"><table>
+  <tr><th>Level</th><th>Ý nghĩa</th><th>Tương đương gcc</th></tr>
+  <tr><td><code>allow</code></td><td>Tắt, không báo</td><td><code>-Wno-xxx</code></td></tr>
+  <tr><td><code>warn</code></td><td>Cảnh báo (mặc định của đa số lint)</td><td><code>-Wxxx</code></td></tr>
+  <tr><td><code>deny</code></td><td>Báo <b>lỗi</b>, dừng build</td><td><code>-Werror=xxx</code></td></tr>
+  <tr><td><code>forbid</code></td><td>Như <code>deny</code>, nhưng <b>không ai được tắt</b> bằng <code>allow</code></td><td></td></tr>
+ </table></div>
+ <p>Khi Clippy chê, bạn có hai lựa chọn: sửa theo gợi ý (nên dùng), hoặc cố ý tắt lint đúng chỗ đó nếu có lý do chính đáng:</p>
+<pre><code>let pi = std::f64::consts::PI;      // cách 1: dùng hằng số có sẵn
+
+#[allow(clippy::approx_constant)]   // cách 2: "Tôi biết, tôi cố ý dùng 3.14"
+let pi_approx = 3.14;</code></pre>
+ <div class="lcap">Listing 2-6 <span>projects/s02_08_cargo_tools/src/main.rs: output</span></div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_08_cargo_tools
+[1] x = 100
+[2] item = 1
+[2] item = 2
+[2] item = 3
+[3] area = 50.26548245743669
+[4] pi_approx = 3.14</code></pre>
+ <p class="cap">Crate này để sẵn các đoạn ⚠/⛔ dưới dạng comment. Bỏ comment rồi chạy lần lượt <code>cargo build -p s02_08_cargo_tools</code> và <code>cargo clippy -p s02_08_cargo_tools</code> để thấy khác biệt.</p>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Clippy ngay trong VS Code</div>
+  <p>Thêm <code>"rust-analyzer.check.command": "clippy"</code> vào <code>settings.json</code>. Mỗi lần lưu file, rust-analyzer chạy Clippy và gạch chân chỗ có vấn đề. Đặt phần format trong khối <code>"[rust]": {...}</code> để chỉ áp dụng cho file <code>.rs</code>, không đụng tới code C/C++ của bạn.</p>
+ </div>
+
+ <h3>cargo fix: tự sửa theo cảnh báo rustc</h3>
+ <p><code>cargo fix --allow-dirty</code> (<code>--allow-dirty</code> cho phép sửa cả khi còn thay đổi chưa commit). Nó dùng nhiều nhất khi nâng cấp <b>edition</b> (2015 → 2018 → 2021 → 2024), và rất thận trọng: chỗ nào không chắc thì không động vào. Thử trên máy:</p>
+ <div class="scroll"><table>
+  <tr><th>Trước</th><th>Sau <code>cargo fix</code></th></tr>
+  <tr><td><code>fn circle_area(radius: f64) -&gt; f64 {</code></td><td><code>fn circle_area(_radius: f64) -&gt; f64 {</code></td></tr>
+  <tr><td><code>&nbsp;&nbsp;&nbsp;&nbsp;let area = 0.0;</code></td><td><code>&nbsp;&nbsp;&nbsp;&nbsp;let _area = 0.0;</code></td></tr>
+ </table></div>
+ <ul class="notes">
+  <li>Biến không dùng được thêm <code>_</code> ở đầu tên. Dấu <code>_</code> nghĩa là "tôi biết biến này không dùng, cố ý đấy", giống <code>(void)x;</code> hay <code>__attribute__((unused))</code> trong C.</li>
+  <li>Hàm <code>circle_area</code> không ai gọi (dead code) thì <b>vẫn giữ nguyên</b>. Xóa hay không là việc của bạn.</li>
+  <li>Còn có <code>cargo clippy --fix</code>: tự sửa theo gợi ý của Clippy (cargo fix chỉ theo cảnh báo của rustc).</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Thói quen trước khi commit</div>
+  <p><code>cargo fmt</code> → <code>cargo clippy</code> (sửa hết cảnh báo) → <code>cargo run</code>. Clippy không bắt buộc, nhưng rất nên dùng: nó "ép" bạn bỏ thói quen viết kiểu C để viết kiểu Rust.</p>
+ </div>
+
+ <h2 id="ch02-8"><small>2.8 <i>· bài 9</i></small>Format specifier: hex, binary, octal</h2>
+ <p>Phần <b>sau dấu <code>:</code></b> bên trong <code>{}</code> là <b>format specifier</b>: nó quyết định giá trị được in theo kiểu nào. Phần trước <code>:</code> là tên hoặc số thứ tự placeholder (mục 2.4), có thể bỏ trống.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 210" role="img" aria-label="Giải phẫu {reg:#010X}: reg là tên, dấu hai chấm ngăn cách, # thêm tiền tố, 0 đệm số 0, 10 là độ rộng tính cả 0x, X là hex chữ hoa">
+  <text x="320" y="70" text-anchor="middle" font-size="44" font-weight="600" font-family="JetBrains Mono,monospace" fill="var(--ink)">{reg:#010X}</text>
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="13">
+   <path d="M228 84v34" stroke="var(--blue)" stroke-width="2"/><text x="228" y="136" text-anchor="middle" font-weight="800" fill="var(--blue)">tên</text><text x="228" y="154" text-anchor="middle" fill="var(--mute)">(bỏ được)</text>
+   <path d="M282 84v74" stroke="var(--mute)" stroke-width="2"/><text x="282" y="176" text-anchor="middle" font-weight="800" fill="var(--mute)">:</text><text x="282" y="194" text-anchor="middle" fill="var(--mute)">ngăn cách</text>
+   <path d="M310 84v34" stroke="var(--acc)" stroke-width="2"/><text x="310" y="136" text-anchor="middle" font-weight="800" fill="var(--acc)">#</text><text x="310" y="154" text-anchor="middle" fill="var(--mute)">tiền tố 0x</text>
+   <path d="M337 84v74" stroke="var(--acc)" stroke-width="2"/><text x="350" y="176" text-anchor="middle" font-weight="800" fill="var(--acc)">0</text><text x="350" y="194" text-anchor="middle" fill="var(--mute)">đệm số 0</text>
+   <path d="M378 84v34" stroke="var(--acc)" stroke-width="2"/><text x="410" y="136" text-anchor="middle" font-weight="800" fill="var(--acc)">10</text><text x="410" y="154" text-anchor="middle" fill="var(--mute)">độ rộng (tính cả 0x)</text>
+   <path d="M418 84v74" stroke="var(--ink)" stroke-width="2"/><text x="490" y="176" text-anchor="middle" font-weight="800" fill="var(--ink)">X</text><text x="490" y="194" text-anchor="middle" fill="var(--mute)">kiểu: hex chữ HOA</text>
+  </g>
+  <text x="20" y="24" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">{ TÊN_HOẶC_SỐ : ĐỊNH_DẠNG }</text>
+ </svg></div><figcaption><b>Hình 2-2.</b> Giải phẫu một placeholder. Thứ tự trong phần định dạng cố định: tiền tố <code>#</code>, đệm <code>0</code>, độ rộng, <code>.độ_chính_xác</code>, rồi mới tới kiểu hiển thị (<code>x X b o e</code>).</figcaption></figure>
+
+ <h3>Số thực: chọn số chữ số thập phân</h3>
+<pre><code>let real_value = 3.14159;           // không ghi kiểu → mặc định f64 (double)
+println!("{:.2}", real_value);      // 3.14
+println!("{:.6}", real_value);      // 3.141590
+println!("{}", real_value as i32);  // 3   ← as i32: ép sang số nguyên, CẮT phần thập phân</code></pre>
+ <p><code>:.2</code> là 2 chữ số sau dấu phẩy (có làm tròn), giống <code>%.2f</code>. Muốn <code>f32</code> thì ghi <code>3.14_f32</code> (Chương 3).</p>
+
+ <h3>Hex, binary, octal</h3>
+ <div class="scroll"><table>
+  <tr><th>Specifier</th><th>Output của <code>6789</code></th><th>Ý nghĩa</th></tr>
+  <tr><td><code>{:#X}</code></td><td><code>0x1A85</code></td><td>có tiền tố <code>0x</code>, chữ HOA</td></tr>
+  <tr><td><code>{:#x}</code></td><td><code>0x1a85</code></td><td>có tiền tố, chữ thường</td></tr>
+  <tr><td><code>{:X}</code> / <code>{:x}</code></td><td><code>1A85</code> / <code>1a85</code></td><td>không tiền tố</td></tr>
+  <tr><td><code>{:#b}</code> / <code>{:b}</code></td><td><code>0b1101010000101</code> / <code>1101010000101</code></td><td>nhị phân</td></tr>
+  <tr><td><code>{:#o}</code> / <code>{:o}</code></td><td><code>0o15205</code> / <code>15205</code></td><td>bát phân</td></tr>
+ </table></div>
+ <p>Dấu <code>#</code> nghĩa là "thêm tiền tố" (<code>0x</code>, <code>0b</code>, <code>0o</code>). Slide dùng named placeholder và gán giá trị trực tiếp, khỏi tạo biến: <code>println!("decimal number {num} in binary is {num:#b}", num = 6789);</code></p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 200" role="img" aria-label="6789 dạng 16 bit chia 4 nhóm nibble 0001 1010 1000 0101 tương ứng hex 1 A 8 5">
+  <text x="20" y="24" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">6789 = 0x1A85 (16 BIT, MỖI NHÓM 4 BIT = 1 CHỮ SỐ HEX)</text>
+  <g font-family="JetBrains Mono,monospace" font-size="20" text-anchor="middle">
+   <rect x="40" y="50" width="136" height="50" fill="var(--tint)" stroke="var(--rule)"/><text x="108" y="83" fill="var(--ink)">0001</text>
+   <rect x="182" y="50" width="136" height="50" fill="var(--tint)" stroke="var(--blue)" stroke-width="2"/><text x="250" y="83" fill="var(--blue)">1010</text>
+   <rect x="324" y="50" width="136" height="50" fill="var(--tint)" stroke="var(--rule)"/><text x="392" y="83" fill="var(--ink)">1000</text>
+   <rect x="466" y="50" width="136" height="50" fill="var(--tint)" stroke="var(--rule)"/><text x="534" y="83" fill="var(--ink)">0101</text>
+   <text x="108" y="150" font-size="30" font-weight="600" fill="var(--acc)">1</text><text x="250" y="150" font-size="30" font-weight="600" fill="var(--acc)">A</text><text x="392" y="150" font-size="30" font-weight="600" fill="var(--acc)">8</text><text x="534" y="150" font-size="30" font-weight="600" fill="var(--acc)">5</text>
+  </g>
+  <g stroke="var(--mute)" stroke-width="2"><path d="M108 104v18M250 104v18M392 104v18M534 104v18"/></g>
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="12" fill="var(--mute)" text-anchor="middle"><text x="108" y="182">bit 15–12</text><text x="250" y="182">bit 11–8 · 1010 = 10 = A</text><text x="392" y="182">bit 7–4</text><text x="534" y="182">bit 3–0</text></g>
+ </svg></div><figcaption><b>Hình 2-3.</b> Vì sao dân embedded mê hex: mỗi chữ số hex khớp đúng 4 bit. Nhìn <code>0x1A85</code> là "thấy" được từng nibble trong thanh ghi. <code>{:b}</code> in <code>1101010000101</code> (bỏ các số 0 đầu), mục 2.9 sẽ đệm cho đủ.</figcaption></figure>
+
+ <div class="lcap">Listing 2-7 <span>projects/s02_09_hex_binary/src/main.rs (trích)</span></div>
+<pre><code>let decimal_num = 6789;
+let output1 = format!("decimal number {} in hex is {:#X}", decimal_num, decimal_num);
+let output2 = format!("decimal number {} in hex is {:#x}", decimal_num, decimal_num);
+let output3 = format!("decimal number {} in hex is {:x}", decimal_num, decimal_num);
+println!("{}\n{}\n{}", output1, output2, output3);
+
+println!("decimal number {num} in binary is {num:#b}", num = 6789);
+println!("decimal number {} in binary is {:b}", 6789, 6789);
+println!("decimal number {0} in octal is {0:#o}", 6789);</code></pre>
+
+ <h2 id="ch02-9"><small>2.9 <i>· bài 9</i></small>In thanh ghi cho đẹp: độ rộng, đệm 0, căn lề</h2>
+ <p>Phần này không có trong bài giảng nhưng bạn sẽ dùng mỗi ngày: in giá trị thanh ghi <b>luôn đủ số chữ số</b>, để dò với datasheet không bị lệch cột. Bấm từng bước để xem <code>{:#010X}</code> dựng chuỗi ra sao.</p>
+</section>
+
+<div class="sim" id="ch02-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const slots=(chars,colors)=>chars.map((ch,k)=>rect(40+k*52,180,46,54,{stroke:ch===''?'var(--rule)':'var(--ink)',sw:ch===''?1:2,dash:ch===''})+txt(63+k*52,216,ch,{a:'middle',fs:24,w:600,c:colors[k]||'var(--ink)'})).join('')+txt(40,258,'10 ô = độ rộng 10 (tính cả tiền tố)',{fs:12,c:'var(--mute)'});
+const nib=(hl)=>['0001','1010','1000','0101'].map((b,k)=>rect(40+k*130,70,120,44,{fill:hl?hlfill('var(--blue)'):'var(--tint)',stroke:'var(--rule)',sw:1})+txt(100+k*130,99,b,{a:'middle',fs:18,w:600,c:'var(--blue)'})).join('');
+const hex=()=>['1','A','8','5'].map((h,k)=>txt(100+k*130,146,h,{a:'middle',fs:26,w:600,c:'var(--acc)'})+line(100+k*130,116,100+k*130,124,'var(--mute)',{head:false,sw:2})).join('');
+const A='var(--acc)',M='var(--mute)',B='var(--blue)';
+SIM.mount('ch02-sim3',{
+ title:'Mô phỏng 2-3 · {:#010X} dựng chuỗi thế nào',sub:'reg = 0x1A85, output thật',
+ W:600,H:280,
+ code:['let reg: u32 = 0x1A85;','println!("{}", reg);','println!("{:X}", reg);','println!("{:#X}", reg);','println!("{:#010X}", reg);','println!("{:#08X}", reg);'],
+ bg:()=>txt(40,50,'GIÁ TRỊ TRONG THANH GHI (16 BIT THẤP)',{cls:'lab',fs:13})+txt(40,170,'CHUỖI IN RA',{cls:'lab',fs:13}),
+ steps:[
+  {l:[1,2],t:'Giá trị là bit, không phải chữ',x:'Trong bộ nhớ reg chỉ là các bit. {} mặc định in hệ 10.',out:'6789',d:()=>nib(0)+slots(['6','7','8','9','','','','','',''],[])},
+  {l:3,t:':X chia nhóm 4 bit',x:'Mỗi nibble thành một chữ số hex, X là chữ HOA. Không tiền tố, không đệm: chỉ đúng 4 ký tự.',out:'1A85',d:()=>nib(1)+hex()+slots(['1','A','8','5','','','','','',''],[A,A,A,A])},
+  {l:4,t:'# thêm tiền tố 0x',x:'Dấu # gắn 0x phía trước. Vẫn chưa đệm số 0 nào.',out:'0x1A85',d:()=>nib(0)+hex()+slots(['0','x','1','A','8','5','','','',''],[B,B,A,A,A,A])},
+  {l:5,t:'010: đệm 0 cho đủ 10 ký tự',x:'Độ rộng 10 TÍNH CẢ "0x". Còn 10 - 2 - 4 = 4 ô trống, chèn số 0 vào giữa tiền tố và chữ số: đủ 8 chữ số hex = 32 bit.',out:'0x00001A85',d:()=>nib(0)+hex()+slots(['0','x','0','0','0','0','1','A','8','5'],[B,B,M,M,M,M,A,A,A,A])},
+  {l:6,t:'Bẫy: {:#08X}',x:'Ghi 08 vì nghĩ "8 chữ số hex" thì chỉ được 6 chữ số, vì 0x đã ăn mất 2 ô. In 32-bit phải ghi {:#010X}.',out:'0x001A85',d:()=>nib(0)+hex()+slots(['0','x','0','0','1','A','8','5','',''],[B,B,M,M,A,A,A,A])+txt(470,216,'thiếu 2!',{fs:16,w:600,c:'#d13b1a'})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <div class="lcap">Listing 2-8 <span>projects/s02_09_hex_binary/src/main.rs (trích)</span></div>
+<pre><code>let reg: u32 = 0x1A85;
+println!("REG = {:#010X}", reg); // 0x + 8 chữ số hex = 10 ký tự
+println!("REG = {:#034b}", reg); // 0b + 32 bit
+let status: u8 = 0b0000_0101;    // dấu _ chỉ để dễ đọc, compiler bỏ qua
+println!("STATUS = {:08b}", status); // đủ 8 bit, đệm 0 bên trái</code></pre>
+ <p class="run">Toàn bộ output của crate:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_09_hex_binary
+With 2 decimal places value would be 3.14
+With 6 decimal places value would be 3.141590
+int part of the real value 3.14159 is 3
+decimal number 6789 in hex is 0x1A85
+decimal number 6789 in hex is 0x1a85
+decimal number 6789 in hex is 1a85
+decimal number 6789 in binary is 0b1101010000101
+decimal number 6789 in binary is 1101010000101
+decimal number 6789 in octal is 0o15205
+<span class="hl">REG = 0x00001A85
+REG = 0b00000000000000000001101010000101
+STATUS = 00000101</span>
+David says, "Programming is fun"
+C:\My computer\My folder\
+Tab:	|  Brace: { }  Backslash-n: \n</code></pre>
+ <p><b>Số âm</b> được in theo <b>bù 2</b> (two's complement), đúng như các bit đang nằm trong bộ nhớ: <code>let a: i8 = -1;</code> in <code>{:#x} {:#b}</code> ra <code>0xff 0b11111111</code>; <code>-1i32</code> với <code>{:#x}</code> ra <code>0xffffffff</code>.</p>
+ <p><b>Căn lề</b> khi in bảng log:</p>
+<pre><code>println!("[{:&gt;8}] [{:&lt;8}] [{:^8}] [{:*^8}]", "hi", "hi", "hi", "hi");
+// [      hi] [hi      ] [   hi   ] [***hi***]
+//    phải       trái       giữa     giữa, đệm bằng *</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bảng tra nhanh từ printf sang Rust</div>
+  <div class="scroll"><table>
+   <tr><th>Muốn in</th><th>C</th><th>Rust</th></tr>
+   <tr><td>2 số thập phân</td><td><code>%.2f</code></td><td><code>{:.2}</code></td></tr>
+   <tr><td>Hex HOA có 0x</td><td><code>%#X</code> → <code>0X1A85</code> (chữ X cũng hoa!)</td><td><code>{:#X}</code> → <code>0x1A85</code></td></tr>
+   <tr><td>Hex 8 chữ số, đệm 0</td><td><code>0x%08X</code></td><td><code>{:#010X}</code></td></tr>
+   <tr><td><b>Binary</b></td><td>không có (chỉ từ C23: <code>%b</code>), phải tự viết hàm</td><td><code>{:b}</code> có sẵn</td></tr>
+   <tr><td>Octal</td><td><code>%o</code></td><td><code>{:o}</code></td></tr>
+   <tr><td>Số mũ</td><td><code>%e</code></td><td><code>{:e}</code> → <code>1.2345e3</code></td></tr>
+   <tr><td>Sai kiểu (<code>%d</code> cho float)</td><td>compile được, in rác</td><td>lỗi compile</td></tr>
+  </table></div>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Tạm biệt hàm print_binary() tự viết</div>
+  <p>Ai làm firmware cũng từng viết một hàm <code>print_binary(uint32_t x)</code> lặp 32 lần để debug thanh ghi. Trong Rust, chỉ riêng <code>{:08b}</code> và <code>{:#010X}</code> đã thay được đống code đó. Trên ESP32 với <code>esp-println</code> hay nRF với <code>defmt</code>, cú pháp <code>{}</code> cũng gần như y hệt.</p>
+ </div>
+
+ <h2 id="ch02-10"><small>2.10 <i>· bài 9</i></small>Escape: in dấu " và dấu \</h2>
+ <p>Trong chuỗi, <code>"</code> là <b>kết thúc chuỗi</b> và <code>\</code> là <b>bắt đầu escape</b>. Muốn in chính hai ký tự này, thêm <code>\</code> phía trước:</p>
+<pre><code>// println!("David says, "Programming is fun"");  // ⛔ dấu " thứ 2 đã kết thúc chuỗi
+println!("David says, \"Programming is fun\"");    // David says, "Programming is fun"
+println!("C:\\My computer\\My folder\\");         // C:\My computer\My folder\
+println!("Tab:\t|  Brace: {{ }}  Backslash-n: \\n");</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Escape</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>\"</code></td><td>dấu nháy kép</td></tr>
+  <tr><td><code>\\</code></td><td>một dấu <code>\</code></td></tr>
+  <tr><td><code>\n</code> · <code>\t</code> · <code>\0</code></td><td>xuống dòng · tab · ký tự null</td></tr>
+  <tr><td><code>{{</code> <code>}}</code></td><td>dấu <code>{</code> <code>}</code>, <b>riêng trong macro format</b> (vì <code>{}</code> là placeholder)</td></tr>
+ </table></div>
+ <p>Quên escape đường dẫn Windows thì sao? Compiler từ chối, và gợi ý luôn một hướng khác:</p>
+<pre class="err"><code><span class="e">error</span>: unknown character escape: `M`
+ --&gt; e2.rs:2:18
+  |
+2 |     println!("C:\My computer\My folder");
+  |                  ^ unknown character escape
+  |
+  = help: for more information, visit &lt;https://doc.rust-lang.org/reference/tokens.html#literals&gt;
+help: if you meant to write a literal backslash (perhaps escaping in a regular expression), consider a raw string literal
+  |
+2 |     println!(r"C:\My computer\My folder");
+  |              +</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C chỉ cảnh báo, Rust chặn hẳn</div>
+  <p>Trong C, escape không hợp lệ như <code>\M</code> chỉ là <b>warning</b>: gcc bỏ dấu <code>\</code> rồi in <code>M</code>, và đường dẫn của bạn hỏng lặng lẽ. Rust báo <b>lỗi compile</b> và chỉ đường sang <b>raw string</b> <code>r"..."</code> ở mục 2.12.</p>
+ </div>
+
+ <h2 id="ch02-11"><small>2.11 <i>· bài 10–11</i></small>Bài tập DIY-2 và DIY-3: ký hiệu khoa học</h2>
+ <p><b>Ký hiệu khoa học</b> viết số dưới dạng <code>a × 10^n</code>: <code>12345.6789 = 1.23456789 × 10⁴</code>, viết gọn <code>1.23456789e4</code> ("e4" là "nhân 10 mũ 4"). Hay gặp với số rất lớn hoặc rất nhỏ: tần số <code>1.6e8</code> Hz, dòng ngủ <code>1.2e-6</code> A.</p>
+ <h3>DIY-2: số thường → dạng e (bài 10)</h3>
+ <p>Đề: in <code>12345.6789</code> dạng khoa học, 2 chữ số thập phân, output mong muốn <code>1.23e4</code>. Mấu chốt là thứ tự trong <code>{: }</code>: <b>độ chính xác</b> (<code>.2</code>) luôn đứng <b>trước kiểu hiển thị</b> (<code>e</code>).</p>
+ <div class="lcap">Listing 2-9 <span>exercises/s02_10_diy2_scientific/src/main.rs</span></div>
+<pre><code>fn main() {
+    let float_value = 12345.6789;
+
+    // Lời giải: .2 (độ chính xác) đứng TRƯỚC e (kiểu hiển thị) → {:.2e}
+    println!(
+        "Scientific notation (2 decimal places): {:.2e}",
+        float_value
+    );
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_10_diy2_scientific
+Scientific notation (2 decimal places): 1.23e4</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Specifier (với <code>12345.6789</code>)</th><th><code>{:e}</code></th><th><code>{:.2e}</code></th><th><code>{:.2E}</code></th><th><code>{:.4e}</code></th><th><code>{:.0e}</code></th></tr>
+  <tr><td>Output (đã chạy)</td><td><code>1.23456789e4</code></td><td><code>1.23e4</code></td><td><code>1.23E4</code></td><td><code>1.2346e4</code></td><td><code>1e4</code></td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cùng ý, khác mặt chữ</div>
+  <p><code>printf("%.2e\n", 12345.6789);</code> in <code>1.23e+04</code>. Rust in <code>1.23e4</code>: không có dấu <code>+</code>, không đệm số 0 trước số mũ. Nếu bạn viết parser log trên PC đọc output từ cả hai bên, nhớ điểm này.</p>
+ </div>
+ <h3>DIY-3: dạng e → số thường (bài 11)</h3>
+ <p>Ngược lại: cho <code>float_value = 3.148e2</code> (viết dạng khoa học ngay trong source), in dạng thập phân 1 chữ số sau dấu phẩy, mong muốn <code>314.8</code>. <code>3.148e2</code> bản chất vẫn là một <code>f64</code> bình thường; chữ <code>e</code> chỉ là cách <i>viết</i> trong code.</p>
+ <div class="lcap">Listing 2-10 <span>exercises/s02_11_diy3_float/src/main.rs</span></div>
+<pre><code>fn main() {
+    // Số thực viết bằng ký hiệu khoa học ngay trong source code
+    let float_value = 3.148e2; // = 3.148 x 10^2 = 314.8 (kiểu f64)
+
+    // Lời giải: {:.1} → 1 chữ số thập phân
+    println!("{:.1}", float_value);
+
+    // Thử thêm để so sánh
+    println!("{{}}     → {}", float_value);
+    println!("{{:.3}}  → {:.3}", float_value);
+    println!("{{:e}}   → {:e}", float_value);
+    println!("{{:.0}}  → {:.0}", float_value);
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_11_diy3_float
+<span class="hl">314.8</span>
+{}     → 314.8
+{:.3}  → 314.800
+{:e}   → 3.148e2
+{:.0}  → 315</code></pre>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Viết thế nào không quan trọng, in thế nào mới quan trọng</div>
+  <p>Bạn viết <code>3.148e2</code> hay <code>314.8</code> trong code thì compiler cũng lưu cùng một con số. Cách nó hiện ra màn hình chỉ do <b>format specifier</b> quyết định. Trong C cũng y hệt: <code>double v = 3.148e2; printf("%.1f\n", v);</code>.</p>
+ </div>
+
+ <h2 id="ch02-12"><small>2.12 <i>· bài 12</i></small>Raw string: r"…" và r#"…"#</h2>
+ <p>Giả sử bạn cần in nguyên văn đoạn này, đầy dấu <code>"</code> và <code>\</code>:</p>
+<pre class="term"><code>David says , " Programming is fun !"
+ **Conditions apply , "Offers valid until tomorrow"
+C:\My computer\My folder\
+\ \ \ \ Today is holiday \ \ \ \
+This is a triple quoted string """ This month has 30 days """</code></pre>
+ <p>Escape từng ký tự thì được với chuỗi ngắn. Với một đoạn có cả trăm ký tự đặc biệt thì... thôi. Rust có hai cấp "raw string" (chuỗi thô, không xử lý escape).</p>
+ <h3>Cấp 1: r"…": dấu \ chỉ là dấu \</h3>
+<pre><code>println!(r"C:\My computer\My folder");   // C:\My computer\My folder
+let message = r"\ \ \ \ Today is holiday \ \ \ \";
+println!(r"\n \t");                      // in đúng chữ \n \t, KHÔNG xuống dòng</code></pre>
+ <p>Hạn chế: <code>r"..."</code> <b>không chứa được dấu <code>"</code></b>, và cũng không escape được bằng <code>\"</code> vì <code>\</code> đã mất tác dụng.</p>
+ <h3>Cấp 2: r#"…"#: chứa được cả dấu "</h3>
+ <p>Mở bằng <code>r#"</code>, đóng bằng <code>"#</code>. Chuỗi chỉ kết thúc khi gặp đúng <code>"#</code>, nên <code>"</code> đơn lẻ ở giữa là ký tự bình thường. Dùng bao nhiêu <code>#</code> cũng được, miễn <b>số <code>#</code> ở đầu bằng số <code>#</code> ở cuối</b>.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 190" role="img" aria-label="r##&quot; mở chuỗi, dấu &quot;# bên trong không đủ để đóng, chỉ &quot;## mới đóng">
+  <text x="20" y="24" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">HÀNG RÀO: SỐ # ĐẦU = SỐ # CUỐI</text>
+  <g font-family="JetBrains Mono,monospace" font-size="22" font-weight="600">
+   <rect x="30" y="50" width="70" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="65" y="80" text-anchor="middle" fill="var(--acc)">r##"</text>
+   <rect x="104" y="50" width="420" height="44" fill="var(--tint)" stroke="var(--rule)"/><text x="116" y="80" fill="var(--ink)">Chuỗi này có <tspan fill="var(--blue)">"#</tspan> ở giữa</text>
+   <rect x="528" y="50" width="70" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="563" y="80" text-anchor="middle" fill="var(--acc)">"##</text>
+  </g>
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="13">
+   <path d="M65 98v20" stroke="var(--acc)" stroke-width="2"/><text x="30" y="136" font-weight="800" fill="var(--acc)">mở: 2 dấu #</text>
+   <path d="M290 98v20" stroke="var(--blue)" stroke-width="2"/><text x="290" y="136" text-anchor="middle" font-weight="800" fill="var(--blue)">"# chỉ có 1 dấu # → chưa đóng</text>
+   <path d="M563 98v20" stroke="var(--acc)" stroke-width="2"/><text x="598" y="136" text-anchor="end" font-weight="800" fill="var(--acc)">đóng: "##</text>
+   <text x="30" y="172" fill="var(--mute)">Output thật: [4] Chuỗi này có "# ở giữa</text>
+  </g>
+ </svg></div><figcaption><b>Hình 2-4.</b> Dấu <code>#</code> như hàng rào: chuỗi chỉ kết thúc khi gặp <code>"</code> kèm <b>đúng số</b> <code>#</code> như lúc mở. Bên trong có <code>"#</code> thì dùng hai <code>#</code>.</figcaption></figure>
+ <p>Nếu dùng chỉ một <code>#</code> cho chuỗi trên, chuỗi đóng sớm ở <code>"#</code> đầu tiên và compiler rối tung (output thật, rút gọn):</p>
+<pre class="err"><code><span class="e">error</span>: prefix `giữa` is unknown
+ --&gt; e3.rs:2:24
+  |
+2 |     let s = r#"có "# ở giữa"#;
+  |                        ^^^^ unknown prefix
+...
+<span class="e">error[E0765]</span>: unterminated double quote string</code></pre>
+ <div class="lcap">Listing 2-11 <span>projects/s02_12_raw_strings/src/main.rs (trích)</span></div>
+<pre><code>let message = r#"\ \ \ \ "Today is holiday" \ \ \ \"#;
+println!("[4] {}", message);
+let message = r####"\ \ \ \ "Today is holiday" \ \ \ \"####; // số # đầu = số # cuối
+println!("[4] {}", message);
+let tricky = r##"Chuỗi này có "# ở giữa"##;
+println!("[4] {}", tricky);
+
+let passage = r#"David says, " Programming is fun !"
+ **Conditions apply , "Offers valid until tomorrow"
+C:\My computer\My folder\
+\ \ \ \ Today is holiday \ \ \ \
+This is a triple quoted string """ This month has 30 days """"#;
+println!("[5]\n{}", passage);
+
+let user = "Danh";
+println!(r"[6] C:\Users\{user}");              // {user} vẫn được thay
+println!(r"[6] Muốn in dấu ngoặc nhọn: {{ }}"); // vẫn phải viết {{ }}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_12_raw_strings
+[1] David says, "Programming is fun"
+[1] C:\My computer\My folder
+[2] C:\My computer\My folder
+[2] C:\My computer\My folder\
+[2] \ \ \ \ Today is holiday \ \ \ \
+[2] \n \t ở đây chỉ là chữ thường, không xuống dòng
+[4] \ \ \ \ "Today is holiday" \ \ \ \
+[4] \ \ \ \ "Today is holiday" \ \ \ \
+[4] Chuỗi này có "# ở giữa
+[5]
+David says, " Programming is fun !"
+ **Conditions apply , "Offers valid until tomorrow"
+C:\My computer\My folder\
+\ \ \ \ Today is holiday \ \ \ \
+This is a triple quoted string """ This month has 30 days """
+<span class="hl">[6] C:\Users\Danh</span>
+[6] Muốn in dấu ngoặc nhọn: { }</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Raw string vẫn đi qua bưu cục format</div>
+  <p>Chữ <code>r</code> chỉ tắt <b>escape <code>\</code></b>. Còn <code>{}</code> là việc của macro format, nên trong <code>println!(r"...")</code> nó <b>vẫn là placeholder</b> (dòng <code>[6]</code>). Muốn in <code>{ }</code> vẫn phải viết <code>{{ }}</code>.</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th>Cú pháp</th><th><code>\</code> là escape?</th><th>Chứa được <code>"</code>?</th><th>Dùng khi</th></tr>
+  <tr><td><code>"..."</code></td><td>có</td><td>phải viết <code>\"</code></td><td>Chuỗi bình thường</td></tr>
+  <tr><td><code>r"..."</code></td><td>không</td><td>không</td><td>Đường dẫn Windows, regex: nhiều <code>\</code>, không có <code>"</code></td></tr>
+  <tr><td><code>r#"..."#</code></td><td>không</td><td>có</td><td>Có cả <code>\</code> và <code>"</code>: JSON, HTML, đoạn văn dài</td></tr>
+  <tr><td><code>r##"..."##</code></td><td>không</td><td>có, kể cả <code>"#</code></td><td>Chuỗi chứa <code>"#</code></td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C không có, C++11 thì có</div>
+  <p>C thuần <b>không có</b> raw string: phải viết <code>"C:\\My computer\\My folder"</code>. C++11 có <code>R"(...)"</code>, và khi chuỗi chứa <code>)"</code> thì dùng <code>R"xx(say "hi")xx"</code>: chữ <code>xx</code> đóng vai trò y như <code>#</code> của Rust. Python có <code>r"..."</code> và vẫn cho viết <code>\"</code> bên trong; Rust thì không.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Nhúng JSON, AT command, trang web cấu hình</div>
+  <p>Trang web cấu hình Wi-Fi của ESP32, payload MQTT dạng JSON, chuỗi AT command cho modem: tất cả đầy dấu <code>"</code>. Dán nguyên văn vào <code>r#"..."#</code> là xong, khỏi escape từng dấu: <code>let json = r#"{"ssid": "MyWifi", "pass": "123456"}"#;</code></p>
+ </div>
+
+ <h2 id="ch02-13"><small>2.13 <i>· ôn tập</i></small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 2-1: Đọc thanh ghi GPIO</div>
+  <p style="margin:6px 0 0">Thanh ghi <code>GPIO_OUT</code> (<code>u32</code>) đang có giá trị <code>0xA5</code>. In nó dạng hex 32 bit đủ 8 chữ số, dạng binary đủ 32 bit, và riêng byte thấp đủ 8 bit. Thêm: một biến <code>i8</code> bằng <code>-2</code>, in ra thập phân, hex và binary 8 bit kèm tiền tố.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let gpio_out: u32 = 0xA5;
+    println!("GPIO_OUT = {:#010X}", gpio_out);
+    println!("GPIO_OUT = {:#034b}", gpio_out);
+    println!("low byte = {:08b}", gpio_out as u8);
+    let offset: i8 = -2;
+    println!("offset   = {offset} = {:#x} = {:#010b}", offset, offset);
+}</code></pre>
+<pre class="term"><code>GPIO_OUT = 0x000000A5
+GPIO_OUT = 0b00000000000000000000000010100101
+low byte = 10100101
+offset   = -2 = 0xfe = 0b11111110</code></pre>
+  <p style="margin:6px 0 0">Nhớ cộng 2 cho tiền tố: 8 bit có <code>0b</code> thì độ rộng là 10. Số âm hiện đúng bit bù 2 trong bộ nhớ.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 2-2: Bảng log cảm biến thẳng cột</div>
+  <p style="margin:6px 0 0">In bảng 3 cảm biến: tên căn trái 8 ô, giá trị căn phải 10 ô với 2 chữ số thập phân, có đường kẻ ngăn cách.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let rows = [("temp", 25.4567), ("humid", 61.2), ("vbat", 3.7)];
+    println!("{:&lt;8}|{:&gt;10}", "sensor", "value");
+    println!("{:-&lt;8}+{:-&gt;10}", "", "");
+    for (name, value) in rows {
+        println!("{:&lt;8}|{:&gt;10.2}", name, value);
+    }
+}</code></pre>
+<pre class="term"><code>sensor  |     value
+--------+----------
+temp    |     25.46
+humid   |     61.20
+vbat    |      3.70</code></pre>
+  <p style="margin:6px 0 0">Mẹo kẻ đường: in chuỗi rỗng <code>""</code> nhưng đệm bằng <code>-</code>. Độ rộng <code>10</code> và độ chính xác <code>.2</code> đi cùng nhau được: <code>{:&gt;10.2}</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 2-3: Dòng ngủ và tần số CPU</div>
+  <p style="margin:6px 0 0">In dòng tiêu thụ <code>0.000123</code> A dạng khoa học 2 chữ số, và tần số <code>160000000.0</code> Hz dạng khoa học 1 chữ số, rồi bản chữ <code>E</code> hoa.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let current = 0.000123;
+    let freq = 160000000.0;
+    println!("I = {:.2e} A", current);
+    println!("f = {:.1e} Hz", freq);
+    println!("f = {:E} Hz", freq);
+}</code></pre>
+<pre class="term"><code>I = 1.23e-4 A
+f = 1.6e8 Hz
+f = 1.6E8 Hz</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 2-4: Payload JSON cho ESP32</div>
+  <p style="margin:6px 0 0">In một chuỗi JSON cố định có dấu <code>"</code>, rồi in một JSON có chèn biến <code>ssid</code> và giá trị RSSI <code>-67</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let ssid = "MyWifi";
+    let json = r#"{"ssid": "MyWifi", "pass": "123456"}"#;
+    println!("{json}");
+    println!(r#"{{"ssid": "{ssid}", "rssi": {}}}"#, -67);
+}</code></pre>
+<pre class="term"><code>{"ssid": "MyWifi", "pass": "123456"}
+{"ssid": "MyWifi", "rssi": -67}</code></pre>
+  <p style="margin:6px 0 0">Dòng thứ hai là bẫy của mục 2.12: chuỗi raw vẫn đi qua macro format, nên ngoặc nhọn của JSON phải nhân đôi <code>{{ }}</code>, còn <code>{ssid}</code> và <code>{}</code> là placeholder. Dòng đầu không bị vì <code>json</code> được chèn qua <code>{json}</code>, nội dung của nó không bị soát.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 2-5: Câu chào đúng thứ tự</div>
+  <p style="margin:6px 0 0">Sửa Listing 2-1 sao cho "Hello, " hiện trước dòng lỗi, không được đổi <code>print!</code> thành <code>println!</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>use std::io::Write;
+
+print!("Hello, ");
+std::io::stdout().flush().unwrap();
+eprintln!("An error occurred: invalid input");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s02_05_print_macros -- flush
+Hello, An error occurred: invalid input
+My name is John and I am 30 years old
+Hello, World!</code></pre>
+  <p style="margin:6px 0 0">Đúng thứ tự rồi, nhưng để ý "Hello, " và dòng lỗi giờ dính chung một dòng, vì chưa ai in <code>\n</code> sau "Hello, ".</p>
+ </div>
+
+ <h2 id="ch02-14"><small>2.14 <i>· ôn tập</i></small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>eprintln!</code> ghi ra đâu? <span class="o">A. stdout · B. stderr · C. một String</span></li>
+  <li><code>print!("A"); eprintln!("B"); println!("C");</code> chạy trên terminal in ra theo thứ tự nào? <span class="o">A. A, B, C · B. B rồi AC · C. C, B, A</span></li>
+  <li><code>cargo run -q &gt; out.txt</code>: dòng của <code>eprintln!</code> nằm ở đâu? <span class="o">A. Trong out.txt · B. Trên màn hình · C. Mất luôn</span></li>
+  <li><code>println!(message);</code> với <code>message: String</code> thì sao? <span class="o">A. In bình thường · B. Lỗi compile: format argument must be a string literal</span></li>
+  <li><code>format!("{} {}", 1)</code> thì sao? <span class="o">A. In "1 " · B. Lỗi lúc chạy · C. Lỗi compile</span></li>
+  <li>In thanh ghi 32 bit dạng <code>0x0000ABCD</code> dùng specifier nào? <span class="o">A. {:#08X} · B. {:#010X} · C. {:08x}</span></li>
+  <li><code>{:.2e}</code> của <code>12345.6789</code> in ra gì? <span class="o">A. 1.23e+04 · B. 1.23e4 · C. 12345.68</span></li>
+  <li>Chuỗi nào chứa được cả <code>\</code> lẫn <code>"</code> mà không cần escape? <span class="o">A. "..." · B. r"..." · C. r#"..."#</span></li>
+  <li><code>println!(r"C:\Users\{user}")</code> với <code>user = "Danh"</code> in ra gì? <span class="o">A. C:\Users\{user} · B. C:\Users\Danh · C. Lỗi compile</span></li>
+  <li>Lint <code>clippy::approx_constant</code> (vd <code>let pi = 3.14;</code>) mặc định ở mức nào? <span class="o">A. allow · B. warn · C. deny</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Chữ <code>e</code> là error: luồng stderr</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>"A" nằm chờ trong buffer stdout, "B" đi thẳng; <code>println!</code> mới đẩy "AC" ra</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td><code>&gt;</code> chỉ chuyển luồng 1 (stdout)</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Chuỗi định dạng phải viết trực tiếp để macro soát lúc compile</td></tr>
+  <tr><td>5</td><td><b>C</b></td><td>"2 positional arguments in format string, but there is 1 argument"</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Độ rộng tính cả <code>0x</code>: 2 + 8 = 10. <code>{:#08X}</code> chỉ cho 6 chữ số</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Rust không in dấu <code>+</code> và không đệm số mũ; <code>1.23e+04</code> là của C</td></tr>
+  <tr><td>8</td><td><b>C</b></td><td><code>r"..."</code> không chứa được <code>"</code></td></tr>
+  <tr><td>9</td><td><b>B</b></td><td><code>r</code> chỉ tắt escape, placeholder vẫn hoạt động</td></tr>
+  <tr><td>10</td><td><b>C</b></td><td>Nên Clippy báo <b>error</b> chứ không chỉ warning</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li><code>print!</code>/<code>println!</code> → stdout · <code>eprint!</code>/<code>eprintln!</code> → stderr · <code>format!</code> → trả về <code>String</code> · <code>write!</code> → ghi vào buffer.</li>
+   <li>stdout <b>có buffer</b> (gặp <code>\n</code> mới đẩy ra), stderr <b>không</b>. Cần hiện ngay thì <code>flush()</code>. Chuyển hướng: <code>&gt;</code> và <code>2&gt;</code>, nhớ thêm <code>-q</code>.</li>
+   <li>Placeholder: <code>{}</code> · <code>{0}</code> · <code>{name}</code> · <code>{user_name}</code> + <code>user_name = ...</code>.</li>
+   <li>Specifier: <code>{:.2}</code> · <code>{:e}</code> · <code>{:#X}</code> · <code>{:#b}</code> · <code>{:#o}</code> · <code>{:#010X}</code> · <code>{:08b}</code> · <code>{:&gt;8}</code>.</li>
+   <li>Escape <code>\"</code> <code>\\</code> <code>\n</code> <code>\t</code>, và <code>{{ }}</code> để in <code>{ }</code>. Raw string <code>r"..."</code> (không escape), <code>r#"..."#</code> (chứa được <code>"</code>).</li>
+   <li>Công cụ: <code>cargo fmt</code> · <code>cargo clippy</code> · <code>cargo fix</code>.</li>
+   <li>Khác C: compiler <b>soát chuỗi định dạng</b>. Sai số tham số, sai kiểu, escape lạ đều là lỗi compile, không phải crash lúc chạy.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 2</span><span>Tiếp theo: Biến và kiểu dữ liệu · Udemy bài 13</span></div>
+</div></div>
+</section>

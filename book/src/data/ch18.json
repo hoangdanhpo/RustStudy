@@ -1,0 +1,138 @@
+{
+ "errors": [
+  {
+   "code": "E0038",
+   "msg": "the trait is not dyn compatible",
+   "hint": "Method thiếu &self, trả Self hoặc generic. Thêm self, hoặc where Self: Sized cho method đó.",
+   "where": "ch18-1"
+  },
+  {
+   "code": "E0046",
+   "msg": "not all trait items implemented",
+   "hint": "Viết đủ method bắt buộc, hoặc cho method thân mặc định trong trait.",
+   "where": "ch18-2"
+  },
+  {
+   "code": "E0599",
+   "msg": "no associated function or constant named `default` found",
+   "hint": "Trait chưa được implement hoặc chưa ở trong scope. Thêm #[derive(Default)] hoặc use trait.",
+   "where": "ch18-2"
+  },
+  {
+   "code": "E0191",
+   "msg": "the value of the associated type `Weight` must be specified",
+   "hint": "Trait object phải ghi rõ associated type: dyn Animal<Weight = u8>.",
+   "where": "ch18-3"
+  },
+  {
+   "code": "E0271",
+   "msg": "type mismatch resolving `<Dog as Animal>::Weight == f32`",
+   "hint": "Associated type của kiểu truyền vào khác với kiểu trait object yêu cầu.",
+   "where": "ch18-3"
+  },
+  {
+   "code": "E0277",
+   "msg": "`Dog` doesn't implement `std::fmt::Display`",
+   "hint": "Tự impl fmt::Display, hoặc dùng {:?} với #[derive(Debug)].",
+   "where": "ch18-4"
+  },
+  {
+   "code": "E0107",
+   "msg": "type alias takes 0 generic arguments",
+   "hint": "fmt::Result đã cố định là Result<(), fmt::Error>, không viết fmt::Result<()>.",
+   "where": "ch18-4"
+  },
+  {
+   "code": "E0369",
+   "msg": "cannot multiply `T` by `T`",
+   "hint": "Thêm bound T: Mul<Output = T>.",
+   "where": "ch18-6"
+  },
+  {
+   "code": "E0507",
+   "msg": "cannot move out of `self.width` which is behind a shared reference",
+   "hint": "mul(self) lấy giá trị: thêm T: Copy hoặc nhận self theo giá trị.",
+   "where": "ch18-6"
+  },
+  {
+   "code": "E0308",
+   "msg": "mismatched types",
+   "hint": "Vec chỉ chứa một kiểu; dùng Vec<&dyn Trait> hoặc Vec<Box<dyn Trait>>.",
+   "where": "ch18-7"
+  },
+  {
+   "code": "E0382",
+   "msg": "borrow of moved value",
+   "hint": "Giá trị đã move vào Box; dùng qua Box hoặc clone trước.",
+   "where": "ch18-8"
+  }
+ ],
+ "terms": [
+  {
+   "en": "trait",
+   "vi": "đặc điểm / hợp đồng",
+   "note": "tập chữ ký method mà kiểu implement phải có",
+   "where": "ch18-1"
+  },
+  {
+   "en": "default method",
+   "vi": "method mặc định",
+   "note": "method có thân trong trait, kiểu có thể ghi đè",
+   "where": "ch18-2"
+  },
+  {
+   "en": "associated type",
+   "vi": "kiểu liên kết",
+   "note": "type Weight; mỗi impl điền đúng một kiểu",
+   "where": "ch18-3"
+  },
+  {
+   "en": "type alias",
+   "vi": "bí danh kiểu",
+   "note": "type Byte = u8; giống typedef",
+   "where": "ch18-3"
+  },
+  {
+   "en": "trait object",
+   "vi": "đối tượng trait",
+   "note": "&dyn Trait, Box<dyn Trait>",
+   "where": "ch18-7"
+  },
+  {
+   "en": "dynamic dispatch",
+   "vi": "gọi động",
+   "note": "chọn hàm lúc chạy qua vtable",
+   "where": "ch18-2"
+  },
+  {
+   "en": "static dispatch",
+   "vi": "gọi tĩnh",
+   "note": "generic T: Trait, chọn hàm lúc compile",
+   "where": "ch18-2"
+  },
+  {
+   "en": "fat pointer",
+   "vi": "con trỏ béo",
+   "note": "data ptr + vtable ptr (hoặc + len)",
+   "where": "ch18-7"
+  },
+  {
+   "en": "vtable",
+   "vi": "bảng hàm ảo",
+   "note": "drop, size, align và con trỏ method, một bảng cho mỗi (kiểu, trait)",
+   "where": "ch18-7"
+  },
+  {
+   "en": "DST (dynamically sized type)",
+   "vi": "kiểu không rõ kích thước",
+   "note": "dyn Trait, [T], str: phải nằm sau con trỏ",
+   "where": "ch18-7"
+  },
+  {
+   "en": "enum dispatch",
+   "vi": "gom kiểu bằng enum",
+   "note": "thay Box<dyn> khi không có heap",
+   "where": "ch18-8"
+  }
+ ]
+}

@@ -1,0 +1,244 @@
+<section class="chapter" id="app-a" data-title="Cài đặt môi trường">
+<div class="band"><div class="page">
+<div class="head"><span>Phụ lục</span><span>Udemy bài 3–4</span></div>
+<section class="opener">
+ <div>
+  <div class="num">Phụ lục A</div>
+  <h1>Cài đặt môi trường: dọn bàn trước khi hàn</h1>
+  <p class="orig">Course repository · Create, Build, Run a Rust program (phần cài đặt)</p>
+  <div class="inchap"><b>Trong phụ lục này</b><ul>
+   <li>Cài <code>rustup</code>, và nó cài những gì cho bạn</li>
+   <li>Toolchain GNU hay MSVC trên Windows</li>
+   <li>Repo của sách: workspace, <code>rust-toolchain.toml</code>, lệnh <code>-p</code></li>
+   <li>Bảng lệnh Cargo dùng hằng ngày</li>
+   <li>VS Code: extension, ba cách bấm chạy, Rust Playground</li>
+  </ul></div>
+ </div>
+ <figure><svg viewBox="0 0 460 280" role="img" aria-label="rustup là hộp đồ nghề chứa rustc, cargo, standard library, docs, rustfmt, clippy">
+  <g font-family="Be Vietnam Pro,sans-serif">
+   <rect x="20" y="70" width="420" height="190" rx="10" fill="var(--tint)" stroke="var(--ink)" stroke-width="3"/>
+   <path d="M170 70v-26q0-14 14-14h92q14 0 14 14v26" fill="none" stroke="var(--ink)" stroke-width="5"/>
+   <text x="230" y="100" text-anchor="middle" font-size="17" font-weight="800" fill="var(--acc)">rustup · hộp đồ nghề</text>
+   <rect x="40" y="118" width="120" height="56" rx="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="100" y="142" text-anchor="middle" font-size="15" font-weight="800" fill="var(--ink)">rustc</text>
+   <text x="100" y="162" text-anchor="middle" font-size="12" fill="var(--mute)">compiler (≈ gcc)</text>
+   <rect x="170" y="118" width="120" height="56" rx="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="230" y="142" text-anchor="middle" font-size="15" font-weight="800" fill="var(--ink)">cargo</text>
+   <text x="230" y="162" text-anchor="middle" font-size="12" fill="var(--mute)">build + thư viện (≈ make)</text>
+   <rect x="300" y="118" width="120" height="56" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <text x="360" y="142" text-anchor="middle" font-size="15" font-weight="800" fill="var(--ink)">std</text>
+   <text x="360" y="162" text-anchor="middle" font-size="12" fill="var(--mute)">standard library</text>
+   <rect x="40" y="186" width="120" height="56" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <text x="100" y="210" text-anchor="middle" font-size="15" font-weight="800" fill="var(--ink)">docs</text>
+   <text x="100" y="230" text-anchor="middle" font-size="12" fill="var(--mute)">sách offline</text>
+   <rect x="170" y="186" width="120" height="56" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="230" y="210" text-anchor="middle" font-size="15" font-weight="800" fill="var(--ink)">rustfmt</text>
+   <text x="230" y="230" text-anchor="middle" font-size="12" fill="var(--mute)">tự căn lề code</text>
+   <rect x="300" y="186" width="120" height="56" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="360" y="210" text-anchor="middle" font-size="15" font-weight="800" fill="var(--ink)">clippy</text>
+   <text x="360" y="230" text-anchor="middle" font-size="12" fill="var(--mute)">linter khó tính</text>
+  </g>
+ </svg><figcaption><b>Hình A-1.</b> <code>rustup</code> giống một hộp đồ nghề: cài một lần là có đủ compiler, công cụ build, thư viện chuẩn, tài liệu và hai công cụ dọn code.</figcaption></figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trước khi hàn mạch, bạn dọn bàn: mỏ hàn, thiếc, nhíp, đồng hồ đo, mỗi thứ một chỗ. Cài Rust cũng vậy, và may là chỉ có một cái hộp cần mở: <code>rustup</code>. Phụ lục này đi qua đúng những gì repo của sách cần, không hơn.</p>
+
+ <h2 id="app-a-1"><small>A.1 <i>· bài 4</i></small>Cài Rust bằng rustup</h2>
+ <ol class="plain">
+  <li>Vào trang chủ <b>rust-lang.org</b> → <i>Install</i>.</li>
+  <li>Windows: tải <code>rustup-init.exe</code> (64-bit), chạy, chọn option <b>1</b> (default). Linux/macOS: chạy lệnh <code>curl … | sh</code> mà trang web đưa ra.</li>
+  <li>Mở terminal <b>mới</b> (để PATH được cập nhật) rồi kiểm tra.</li>
+ </ol>
+<pre class="term"><code><span class="pr">$</span> rustc --version
+rustc 1.100.1 (20ddd0171 2026-11-25)
+<span class="pr">$</span> cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)</code></pre>
+ <p class="cap">Số phiên bản trên máy bạn có thể khác. Sách chạy mọi ví dụ bằng bản ở trên.</p>
+ <p><code>rustup</code> cài cho bạn: <b><code>rustc</code></b> (compiler), <b><code>cargo</code></b> (công cụ build và quản lý thư viện), <b>standard library</b> và <b>tài liệu</b>. Sau này cần thì có thêm hai lệnh:</p>
+ <div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Để làm gì</th></tr>
+  <tr><td><code>rustup update</code></td><td>Cập nhật toolchain lên bản stable mới nhất (Rust ra bản mới mỗi 6 tuần)</td></tr>
+  <tr><td><code>rustup doc --book</code></td><td>Mở cuốn "The Rust Programming Language" <b>offline</b> trong trình duyệt</td></tr>
+  <tr><td><code>rustup show</code></td><td>Xem toolchain nào đang được dùng và vì sao</td></tr>
+ </table></div>
+
+ <h2 id="app-a-2"><small>A.2 <i>· bổ sung</i></small>Windows: toolchain GNU hay MSVC?</h2>
+ <p>Trên Windows, Rust có hai "biến thể" toolchain. Chúng khác nhau ở bộ linker và thư viện C nền bên dưới:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>x86_64-pc-windows-msvc</code></th><th><code>x86_64-pc-windows-gnu</code></th></tr>
+  <tr><td>Linker</td><td><code>link.exe</code> của Microsoft</td><td>linker của MinGW (đi kèm toolchain)</td></tr>
+  <tr><td>Cần cài thêm</td><td>Visual Studio Build Tools (vài GB)</td><td>không</td></tr>
+  <tr><td>Mặc định của <code>rustup-init</code></td><td>có</td><td>phải chọn tay</td></tr>
+ </table></div>
+ <p>Máy dùng để soạn sách <b>chưa cài Visual Studio Build Tools</b>, nên dùng toolchain GNU làm mặc định. Đây là kết quả thật của <code>rustup show</code>:</p>
+<pre class="term"><code><span class="pr">$</span> rustup show
+Default host: x86_64-pc-windows-gnu
+rustup home:  C:\Users\…\.rustup
+
+installed toolchains
+--------------------
+<span class="hl">stable-x86_64-pc-windows-gnu (active, default)</span>
+stable-x86_64-pc-windows-msvc
+
+active toolchain
+----------------
+name: stable-x86_64-pc-windows-gnu
+active because: it's the default toolchain
+installed targets:
+  x86_64-pc-windows-gnu</code></pre>
+ <p>Muốn đổi mặc định sang GNU: <code>rustup default stable-x86_64-pc-windows-gnu</code>. Với mọi ví dụ trong sách, hai biến thể cho output giống nhau.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Giống chọn MinGW hay MSVC khi build C</div>
+  <p>Đúng y chuyện bạn từng gặp với C trên Windows: <code>gcc</code> của MinGW hay <code>cl.exe</code> của Visual Studio. Rust compile ra mã máy rồi vẫn cần một linker để ghép thành <code>.exe</code>, và "gnu"/"msvc" chính là chọn linker nào.</p>
+ </div>
+
+ <h2 id="app-a-3"><small>A.3 <i>· bài 3</i></small>Hai repo: của khóa học và của sách</h2>
+ <p><b>Repo chính thức của khóa</b> (bài 3) nằm trên GitHub: <code>github.com/niekiran/Rust</code>. Clone về máy, trong đó có:</p>
+ <ul class="notes">
+  <li><code>examples/</code>: code mẫu theo bài (<code>hello_world_001</code>, <code>print_002</code>, …).</li>
+  <li><code>solutions/</code>: lời giải các bài exercise-diy. Tự làm trước rồi hãy mở!</li>
+  <li>3 file PDF slide của khóa.</li>
+ </ul>
+ <p>Khóa học còn cập nhật, nên thỉnh thoảng vào thư mục đó gõ <code>git pull</code> để lấy bản mới.</p>
+ <p><b>Repo của sách</b> (<code>TheRustProgrammingLanguage</code>) thì gom mọi crate vào một <b>Cargo workspace</b>. File <code>Cargo.toml</code> ở gốc chỉ có vài dòng:</p>
+ <div class="lcap">Listing A-1 <span>Cargo.toml (gốc repo)</span></div>
+<pre><code class="plain"># Cargo workspace: mỗi bài học là một crate trong projects/ hoặc exercises/
+[workspace]
+resolver = "3"
+members = ["projects/*", "exercises/*"]</code></pre>
+ <p>Còn file <code>rust-toolchain.toml</code> "ghim" toolchain, để ai clone repo về cũng tự được cài đúng các thành phần cần:</p>
+ <div class="lcap">Listing A-2 <span>rust-toolchain.toml</span></div>
+<pre><code class="plain">[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy", "rust-src"]</code></pre>
+ <ul class="notes">
+  <li><code>members = ["projects/*", "exercises/*"]</code>: mọi thư mục con trong hai chỗ đó đều là thành viên. Tạo crate mới bằng <code>cargo new projects/s02_xxx</code> là nó tự vào workspace.</li>
+  <li>Mọi crate dùng chung một thư mục <code>target/</code> ở gốc, nên build lần hai rất nhanh.</li>
+  <li>Vì là workspace nhiều crate, lệnh chạy luôn cần <code>-p &lt;tên_crate&gt;</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Quên -p, hoặc gõ sai tên crate</div>
+  <p>Gõ <code>cargo run</code> trơn ở gốc repo, Cargo không biết chạy crate nào:</p>
+<pre class="err"><code><span class="e">error</span>: `cargo run` could not determine which binary to run. Use the `--bin` option to specify a binary, or the `default-run` manifest key.
+available binaries: calibrate, report, s01_02_memory_safety, s01_04_hello_world, s02_05_print_macros, …</code></pre>
+  <p>Gõ sai tên thì:</p>
+<pre class="err"><code><span class="e">error</span>: package(s) `s99` not found in workspace `D:\04_Study\Rust\TheRustProgrammingLanguage`</code></pre>
+  <p>Cách sửa: thêm <code>-p</code> và chép đúng tên crate từ đầu listing trong sách.</p>
+ </div>
+
+ <h2 id="app-a-4"><small>A.4 <i>· bài 4</i></small>Cargo: tạo, build, chạy</h2>
+ <p><b>Cargo</b> là công cụ build và quản lý thư viện chính thức của Rust, giống npm (JavaScript) hay pip (Python). Với dân C: Cargo ≈ <b>Make/CMake + trình quản lý thư viện</b> gộp làm một, và bạn không phải viết Makefile nào cả.</p>
+ <p>Tạo và chạy thử một project ngoài workspace (output thật, đường dẫn rút gọn bằng <code>…</code>):</p>
+<pre class="term"><code><span class="pr">$</span> cargo new hello_world_001
+    Creating binary (application) `hello_world_001` package
+note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+<span class="pr">$</span> cd hello_world_001
+<span class="pr">$</span> cargo run
+   Compiling hello_world_001 v0.1.0 (…\hello_world_001)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.13s
+     Running `target\debug\hello_world_001.exe`
+<span class="hl">Hello, world!</span></code></pre>
+ <p><code>cargo new</code> tạo sẵn cây thư mục và một file <code>Cargo.toml</code> (gọi là <b>manifest</b>):</p>
+ <div class="lcap">Listing A-3 <span>hello_world_001/Cargo.toml (do cargo new sinh ra)</span></div>
+<pre><code class="plain">[package]
+name = "hello_world_001"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 230" role="img" aria-label="Cây thư mục project Cargo trước và sau khi build">
+  <g font-family="JetBrains Mono,monospace" font-size="14">
+   <text x="20" y="24" font-family="Be Vietnam Pro,sans-serif" font-weight="800" font-size="13" fill="var(--mute)">SAU cargo new</text>
+   <rect x="14" y="34" width="280" height="150" fill="var(--tint)" stroke="var(--rule)"/>
+   <text x="28" y="60" fill="var(--ink)" font-weight="600">hello_world_001/</text>
+   <text x="44" y="86" fill="var(--acc)">Cargo.toml</text>
+   <text x="44" y="110" fill="var(--mute)">.gitignore</text>
+   <text x="44" y="134" fill="var(--ink)">src/</text>
+   <text x="64" y="158" fill="var(--acc)">main.rs</text>
+   <text x="160" y="158" font-family="Be Vietnam Pro,sans-serif" font-size="12" fill="var(--mute)">← có fn main</text>
+   <text x="340" y="24" font-family="Be Vietnam Pro,sans-serif" font-weight="800" font-size="13" fill="var(--mute)">SAU cargo build</text>
+   <rect x="334" y="34" width="292" height="186" fill="var(--tint)" stroke="var(--rule)"/>
+   <text x="348" y="60" fill="var(--ink)" font-weight="600">hello_world_001/</text>
+   <text x="364" y="86" fill="var(--blue)">Cargo.lock</text>
+   <text x="364" y="110" fill="var(--ink)">target/</text>
+   <text x="384" y="134" fill="var(--ink)">debug/…exe</text>
+   <text x="384" y="158" fill="var(--ink)">release/…exe</text>
+   <text x="364" y="186" font-family="Be Vietnam Pro,sans-serif" font-size="12" fill="var(--mute)">(+ mọi thứ bên trái)</text>
+   <text x="364" y="208" font-family="Be Vietnam Pro,sans-serif" font-size="12" fill="var(--mute)">release/ chỉ có sau build --release</text>
+  </g>
+ </svg></div><figcaption><b>Hình A-2.</b> <code>Cargo.lock</code> ghi lại chính xác phiên bản các thư viện đã dùng; <code>target/</code> chứa file chạy.</figcaption></figure>
+ <div class="scroll"><table>
+  <tr><th>Thuật ngữ</th><th>Nghĩa</th></tr>
+  <tr><td><b>crate</b></td><td>Đơn vị biên dịch nhỏ nhất của Rust (≈ một chương trình hoặc một thư viện).</td></tr>
+  <tr><td><b>binary crate</b></td><td>Build ra file chạy được, bắt buộc có <code>fn main</code>. File gốc: <code>src/main.rs</code>.</td></tr>
+  <tr><td><b>library crate</b></td><td>Build ra thư viện cho crate khác dùng, không có <code>main</code>. File gốc: <code>src/lib.rs</code>, tạo bằng <code>cargo new --lib</code>.</td></tr>
+  <tr><td><b>package</b></td><td>Thư mục có <code>Cargo.toml</code>, chứa một hoặc nhiều crate.</td></tr>
+ </table></div>
+ <p>Bảng lệnh dùng hằng ngày:</p>
+ <div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Tác dụng</th></tr>
+  <tr><td><code>cargo new projects/&lt;tên&gt;</code></td><td>Tạo crate mới (tự vào workspace). Thêm <code>--lib</code> để tạo thư viện.</td></tr>
+  <tr><td><code>cargo run -p &lt;tên&gt;</code></td><td>Build (nếu code đổi) rồi chạy luôn. Thêm <code>-q</code> để ẩn dòng Compiling/Finished.</td></tr>
+  <tr><td><code>cargo build</code></td><td>Build bản <b>debug</b>: compile nhanh, có debug info, chưa tối ưu → <code>target/debug/</code></td></tr>
+  <tr><td><code>cargo build --release</code></td><td>Build bản <b>release</b>: tối ưu, dùng khi phát hành → <code>target/release/</code></td></tr>
+  <tr><td><code>cargo check</code></td><td>Chỉ kiểm tra lỗi, không tạo file chạy. Nhanh nhất.</td></tr>
+  <tr><td><code>cargo fmt</code></td><td>Tự format code theo chuẩn (4 dấu cách, không Tab).</td></tr>
+  <tr><td><code>cargo clippy</code></td><td>Lint: chỉ ra code "chạy được nhưng chưa hay".</td></tr>
+  <tr><td><code>cargo test -p &lt;tên&gt;</code></td><td>Chạy test (Chương 5).</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">debug và release ≈ -O0 -g và -O2</div>
+  <p><code>cargo build</code> giống <code>gcc -O0 -g</code>; <code>cargo build --release</code> giống <code>gcc -O2</code>/<code>-O3</code>. Khác biệt đáng nhớ: bản debug của Rust còn bật kiểm tra tràn số nguyên (Chương 3), bản release thì không.</p>
+ </div>
+
+ <h2 id="app-a-5"><small>A.5 <i>· bài 4</i></small>VS Code: extension và ba cách bấm chạy</h2>
+ <p>Repo đã gợi ý sẵn extension trong <code>.vscode/extensions.json</code>; mở repo bằng VS Code là nó hỏi cài.</p>
+ <div class="scroll"><table>
+  <tr><th>Extension</th><th>Dùng để</th></tr>
+  <tr><td><b>rust-analyzer</b></td><td><b>Bắt buộc.</b> Gợi ý code, báo lỗi ngay khi gõ, go-to-definition, nút Run/Debug.</td></tr>
+  <tr><td><b>Code Runner</b></td><td>Nút ▶ chạy nhanh.</td></tr>
+  <tr><td><b>Rust Syntax</b></td><td>Tô màu cú pháp đẹp hơn.</td></tr>
+  <tr><td><b>CodeLLDB</b></td><td>Debug: đặt breakpoint, xem biến.</td></tr>
+  <tr><td><b>Even Better TOML</b></td><td>Tô màu cho <code>Cargo.toml</code>.</td></tr>
+  <tr><td><b>Dependi</b></td><td>Hiện phiên bản mới nhất của thư viện trong <code>Cargo.toml</code> (thay extension "crates" đã ngừng phát triển).</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Không cần extension pack "rust" của 1YiB</div>
+  <p>Bài giảng có nhắc extension pack <b>"rust" của 1YiB</b>. Pack này chỉ gom rust-analyzer + crates + Rust Syntax. Các extension đó đã cài riêng ở bảng trên (riêng "crates" đã ngừng phát triển, thay bằng Dependi), nên không cần cài thêm pack.</p>
+ </div>
+ <p>Ba cách chạy code trong VS Code:</p>
+ <ol class="plain">
+  <li><b>Terminal</b> (<code>Ctrl+`</code>): gõ <code>cargo run -q -p &lt;tên_crate&gt;</code>. Cách chắc ăn nhất, và là cách sách dùng.</li>
+  <li><b>Code Runner</b>: bấm nút <b>▶ Run Code</b> góc phải trên, hoặc <code>Ctrl+Alt+N</code>.</li>
+  <li><b>rust-analyzer</b>: bấm chữ <b>▶ Run | Debug</b> hiện ngay trên dòng <code>fn main()</code>. Chọn <i>Debug</i> để đặt breakpoint (cần CodeLLDB).</li>
+ </ol>
+ <p>Các thiết lập quan trọng trong <code>.vscode/settings.json</code> của repo:</p>
+ <div class="lcap">Listing A-4 <span>trích .vscode/settings.json</span></div>
+<pre><code class="plain">// Thụt lề: 4 dấu cách, không dùng Tab (theo bài giảng S1.4)
+"editor.insertSpaces": true,
+"editor.tabSize": 4,
+"editor.formatOnSave": true,
+"rust-analyzer.check.command": "clippy",
+// Code Runner: chạy bằng cargo thay vì rustc để không sinh main.exe trong src/
+"code-runner.executorMap": { "rust": "cargo run -q" },</code></pre>
+ <ul class="notes">
+  <li><code>formatOnSave</code>: mỗi lần lưu là rust-analyzer gọi rustfmt căn lề lại. Thụt lề không bắt buộc về cú pháp (Rust dùng <code>{ }</code>, không như Python), nhưng quy ước chung là 4 dấu cách.</li>
+  <li><code>check.command = "clippy"</code>: gạch chân luôn cả cảnh báo của clippy, không chỉ lỗi compiler.</li>
+  <li>Mặc định Code Runner gọi <code>rustc main.rs</code>, sinh ra <code>main.exe</code> nằm lẫn trong <code>src/</code>. Repo đổi nó sang <code>cargo run -q</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Thử nhanh không cần cài gì: Rust Playground</div>
+  <p>Mở <b>play.rust-lang.org</b>, dán code, bấm Run. Rất tiện để thử một đoạn ngắn trong Tự kiểm tra, hoặc gửi link cho đồng nghiệp xem một lỗi compiler.</p>
+ </div>
+
+ <h2 id="app-a-6"><small>A.6 <i>· bổ sung</i></small>Khi nào quay lại với MCU</h2>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Sách chạy trên PC, nhưng đường lên chip đã mở sẵn</div>
+  <p>Toàn bộ sách chỉ cần target của PC. Khi bạn chuyển sang firmware, <code>rustup</code> vẫn là cửa ngõ: thêm target cho lõi ARM bằng <code>rustup target add thumbv7em-none-eabihf</code> (Cortex-M4F/M7F, ví dụ nRF52840) hay <code>riscv32imc-unknown-none-elf</code> (ESP32-C3). Các chip ESP32 lõi Xtensa (ESP32, S2, S3) cần toolchain riêng của Espressif, cài qua công cụ <code>espup</code>. Tất cả những thứ đó đều dựng trên nền Rust "thường" mà sách này dạy.</p>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Phụ lục A</span><span>Tiếp theo: Phụ lục B · Tra cứu mã lỗi compiler</span></div>
+</div></div>
+</section>

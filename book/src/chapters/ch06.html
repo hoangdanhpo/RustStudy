@@ -1,0 +1,927 @@
+<section class="chapter" id="ch06" data-title="Tham chiếu và slice">
+<div class="band"><div class="page">
+<div class="head"><span>Phần II · Mượn, sở hữu và điều khiển luồng</span><span>Udemy bài 28–31</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 6</div>
+  <h1>Cho mượn sách mà không sợ mất</h1>
+  <p class="orig">References · Borrow, Borrower and Referent · slice data type · Std. library functions of the slice data type</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Reference: con trỏ C đã được "rào" lại, không null, không trỏ vào vùng nhớ chết</li>
+    <li>Mượn đọc <code>&amp;</code> và mượn ghi <code>&amp;mut</code>, cùng bốn mã lỗi E0594, E0596, E0499, E0502</li>
+    <li>Luật vàng "nhiều người đọc HOẶC một người ghi", và NLL: lượt mượn hết hạn ở lần dùng cuối</li>
+    <li>Slice <code>&amp;[T]</code>: cặp <code>(ptr, len)</code> của C gom thành một kiểu, luôn kiểm tra biên</li>
+    <li>Các method của slice: <code>reverse</code>, <code>sort</code>, <code>split_at</code>, <code>fill</code>, <code>copy_from_slice</code>…</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Ba người cầm thẻ mượn đọc cùng trỏ vào cuốn sách num1, người cầm thẻ mượn ghi phải đứng chờ">
+   <text x="20" y="24" font-size="14" class="lab">NGƯỜI MƯỢN ĐỌC</text>
+   <text x="328" y="24" font-size="14" class="lab">MƯỢN GHI</text>
+   <g>
+    <rect x="20" y="44" width="116" height="48" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/>
+    <text x="34" y="66" font-size="15" font-weight="600" style="fill:var(--blue)">&amp;num1</text>
+    <text x="34" y="84" font-size="12" style="fill:var(--mute)">chỉ đọc</text>
+    <rect x="20" y="126" width="116" height="48" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/>
+    <text x="34" y="148" font-size="15" font-weight="600" style="fill:var(--blue)">&amp;num1</text>
+    <text x="34" y="166" font-size="12" style="fill:var(--mute)">chỉ đọc</text>
+    <rect x="20" y="208" width="116" height="48" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/>
+    <text x="34" y="230" font-size="15" font-weight="600" style="fill:var(--blue)">&amp;num1</text>
+    <text x="34" y="248" font-size="12" style="fill:var(--mute)">chỉ đọc</text>
+   </g>
+   <path d="M136 68 C160 68 156 140 176 146" fill="none" stroke="var(--blue)" stroke-width="2.5"/>
+   <path d="M136 150 C156 150 160 150 176 150" fill="none" stroke="var(--blue)" stroke-width="2.5"/>
+   <path d="M136 232 C160 232 156 160 176 154" fill="none" stroke="var(--blue)" stroke-width="2.5"/>
+   <rect x="178" y="96" width="122" height="108" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>
+   <rect x="178" y="96" width="16" height="108" fill="var(--acc)"/>
+   <text x="246" y="134" font-size="13" text-anchor="middle" style="fill:var(--mute)">sách của bạn</text>
+   <text x="246" y="160" font-size="18" font-weight="700" text-anchor="middle">num1</text>
+   <text x="246" y="186" font-size="20" font-weight="700" text-anchor="middle" style="fill:var(--acc)">50</text>
+   <rect x="222" y="204" width="20" height="44" fill="var(--acc)" opacity=".85"/>
+   <text x="252" y="232" font-size="12" style="fill:var(--mute)">thẻ đánh dấu</text>
+   <text x="252" y="248" font-size="12" style="fill:var(--mute)">= slice (trang, số trang)</text>
+   <rect x="328" y="122" width="116" height="56" rx="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5"/>
+   <text x="340" y="146" font-size="14" font-weight="600" style="fill:var(--acc)">&amp;mut num1</text>
+   <text x="340" y="166" font-size="12" style="fill:var(--mute)">để ghi chú</text>
+   <path d="M328 150 L306 150" stroke="var(--acc)" stroke-width="2.5" stroke-dasharray="5 4"/>
+   <text x="386" y="204" font-size="13" text-anchor="middle" style="fill:var(--acc)">✋ chờ tới lượt</text>
+  </svg>
+  <figcaption><b>Hình 6-1.</b> Cho mượn sách: bao nhiêu người mượn <i>đọc</i> cũng được, nhưng người mượn để <i>ghi chú</i> thì chỉ một, và phải chờ mọi người đọc trả sách. Thẻ đánh dấu trang chính là slice.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trong C, con trỏ là con dao hai lưỡi. Nó nhanh, gọn, đi được khắp nơi. Nhưng nó cũng có thể là <code>NULL</code>, có thể trỏ vào vùng đã <code>free</code>, có thể bị ép kiểu để gỡ <code>const</code>, và có thể được truyền kèm một <code>len</code> sai. Mỗi lỗi kiểu đó là một buổi tối ngồi nhìn HardFault handler. Rust giữ lại phần nhanh gọn của con trỏ, và bỏ đi phần nguy hiểm. Kết quả gọi là <b>reference</b>.</p>
+ <p>Chương này chỉ cần nhớ một hình ảnh: <b>cho mượn sách</b>. Bạn là chủ cuốn sách. Bạn cho người khác mượn để <i>đọc</i> (bao nhiêu người cũng được) hoặc mượn để <i>ghi chú</i> (chỉ một người, và lúc đó không ai khác được cầm). Sách vẫn là của bạn, và người mượn phải trả trước khi bạn vứt sách. Còn <b>slice</b> là tấm thẻ đánh dấu: "bắt đầu ở trang này, đọc chừng này trang".</p>
+ <p class="cap">Ghi chú: bài 27 của khóa chưa có transcript nên chưa được đưa vào sách. Chương này bắt đầu từ bài 28.</p>
+
+ <h2 id="ch06-1"><small>6.1 <i>· bài 28</i></small>Reference: con trỏ đã được rào lại</h2>
+ <p>Vì sao học reference trước? Vì <b>slice</b> (mục 6.7) chính là một reference tới <i>một đoạn liên tiếp</i> của mảng, chuỗi hoặc vector. Hiểu reference rồi thì slice dễ như ăn kẹo.</p>
+ <p><b>Reference</b> (tham chiếu) giống con trỏ C: nó <b>lưu địa chỉ</b> của một giá trị khác. Tạo nó bằng toán tử <code>&amp;</code>:</p>
+<pre><code>let value: i32 = 42;        // referent: giá trị được trỏ tới
+let ref_of_value = &amp;value;  // reference: lưu ĐỊA CHỈ của value, kiểu &amp;i32</code></pre>
+ <ul class="notes">
+  <li><code>value</code> có kiểu <code>i32</code>. <code>ref_of_value</code> có kiểu <b><code>&amp;i32</code></b>, đọc là "reference tới i32".</li>
+  <li>Giá trị bị trỏ tới gọi là <b>referent</b>. Biến giữ địa chỉ gọi là <b>reference</b>.</li>
+  <li>Cả hai đều là biến local nên cùng nằm trên <b>stack</b>.</li>
+ </ul>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 230" role="img" aria-label="Trên stack: ô value ở 0x200 chứa 42, ô ref_of_value ở 0x400 chứa 0x200 và trỏ ngược về value">
+  <text x="30" y="24" font-size="13" class="lab">STACK</text>
+  <rect x="30" y="34" width="360" height="180" fill="var(--tint)" stroke="var(--rule)"/>
+  <text x="44" y="78" font-size="13" style="fill:var(--mute)">0x200</text>
+  <rect x="104" y="50" width="170" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="189" y="82" font-size="20" font-weight="700" text-anchor="middle">42</text>
+  <text x="286" y="72" font-size="14">value</text>
+  <text x="286" y="90" font-size="12" style="fill:var(--blue)">REFERENT</text>
+  <text x="44" y="178" font-size="13" style="fill:var(--mute)">0x400</text>
+  <rect x="104" y="150" width="170" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="189" y="182" font-size="20" font-weight="700" text-anchor="middle" style="fill:var(--acc)">0x200</text>
+  <text x="286" y="172" font-size="14">ref_of_value</text>
+  <text x="286" y="190" font-size="12" style="fill:var(--acc)">REFERENCE (&amp;i32)</text>
+  <path d="M104 175 C60 175 60 75 96 75" fill="none" stroke="var(--acc)" stroke-width="3"/>
+  <path d="M86 68 100 75 86 82Z" fill="var(--acc)"/>
+  <text x="420" y="84" font-size="13" style="fill:var(--mute)">ref_of_value chứa</text>
+  <text x="420" y="104" font-size="13" style="fill:var(--mute)">địa chỉ 0x200, nên</text>
+  <text x="420" y="124" font-size="13" style="fill:var(--mute)">ta nói nó "trỏ tới"</text>
+  <text x="420" y="144" font-size="13" style="fill:var(--mute)">value.</text>
+  <text x="420" y="184" font-size="12" style="fill:var(--mute)">(địa chỉ minh họa,</text>
+  <text x="420" y="200" font-size="12" style="fill:var(--mute)">theo slide)</text>
+ </svg></div><figcaption><b>Hình 6-2.</b> Referent và reference trên stack. Đây là immutable reference: không sửa được <code>value</code> qua <code>ref_of_value</code>.</figcaption></figure>
+
+ <p>Giống con trỏ C, nhưng khác ở những chỗ <i>quan trọng nhất</i>:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Con trỏ C</th><th>Reference Rust</th></tr>
+  <tr><td>Mặc định</td><td>Đọc <b>và ghi</b> được (<code>int *p</code>)</td><td><b>Chỉ đọc</b>. Muốn ghi phải viết <code>&amp;mut</code> (mục 6.4)</td></tr>
+  <tr><td>NULL</td><td>Có thể <code>NULL</code>, deref là crash</td><td><b>Không bao giờ null</b>. "Có thể không có" thì dùng <code>Option&lt;&amp;T&gt;</code></td></tr>
+  <tr><td>Dangling (trỏ vào vùng đã giải phóng)</td><td>Có thể</td><td><b>Không bao giờ</b>: borrow checker bảo đảm reference không sống lâu hơn referent</td></tr>
+  <tr><td>Số học con trỏ (<code>p++</code>)</td><td>Có</td><td><b>Không</b> (trong safe Rust)</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Rust "const" sẵn cả hai phía</div>
+  <p>Viết đúng tinh thần <code>&amp;i32</code> trong C, bạn phải gõ <code>const</code> hai lần:</p>
+<pre><code>const int value = 42;
+const int *const pointer_to_value = &amp;value;   /* const ở CẢ 2 phía */
+printf("value = %d\n", *pointer_to_value);</code></pre>
+  <div class="scroll"><table>
+   <tr><th>C</th><th>Ý nghĩa</th><th>Rust</th></tr>
+   <tr><td><code>const int *</code></td><td>Không sửa <b>dữ liệu</b> qua con trỏ</td><td><code>&amp;i32</code> (mặc định)</td></tr>
+   <tr><td><code>* const</code></td><td>Không cho con trỏ trỏ sang chỗ khác</td><td><code>let r</code> (biến không <code>mut</code>)</td></tr>
+   <tr><td><code>const int *const p</code></td><td>Cả hai</td><td><code>let r: &amp;i32 = &amp;value;</code></td></tr>
+  </table></div>
+  <p>C bắt bạn tự nhớ. Rust mặc định chặt cả hai, muốn lỏng thì phải xin.</p>
+ </div>
+
+ <h2 id="ch06-2"><small>6.2 <i>· bài 28</i></small>Dereference: lúc tự động, lúc phải tự làm</h2>
+ <p>Lấy giá trị qua reference gọi là <b>dereference</b> (giải tham chiếu). Cách thủ công giống hệt C: thêm dấu <code>*</code>. Nhưng có một bất ngờ nho nhỏ:</p>
+<pre><code>println!("{}", *ref_of_value);   // 42  ← dereference thủ công, giống *p trong C
+println!("{}", ref_of_value);    // 42  ← ủa, không in địa chỉ?</code></pre>
+ <p>Dòng thứ hai vẫn in <code>42</code>. Lý do: <code>{}</code> gọi trait <b><code>Display</code></b>, và <code>Display</code> của reference được viết sẵn để <b>in giá trị được trỏ tới</b>. Đây là <b>dereference tự động</b>, cho tiện.</p>
+ <p>Nhưng đừng tưởng Rust tự deref ở mọi chỗ. <code>&amp;i32</code> và <code>i32</code> là <b>hai kiểu khác nhau</b>. Gán thẳng là compiler chặn:</p>
+<pre class="err"><code><span class="e">error[E0308]</span>: mismatched types
+ --&gt; e6.rs:4:20
+  |
+4 |     let tmp: i32 = ref_of_value;
+  |              ---   ^^^^^^^^^^^^ expected `i32`, found `&amp;i32`
+  |              |
+  |              expected due to this
+  |
+help: consider dereferencing the borrow
+  |
+4 |     let tmp: i32 = *ref_of_value;
+  |                    +</code></pre>
+ <p>Truyền vào hàm <code>fn print_value(val: i32)</code> cũng vậy: <code>print_value(ref_of_value)</code> báo E0308, phải viết <code>print_value(*ref_of_value)</code>. Chỉ vài chỗ "tiện lợi" như in ấn, gọi method, toán tử mới tự deref.</p>
+
+ <p>Muốn in <b>địa chỉ</b> thì dùng định dạng <code>{:p}</code> (p = pointer):</p>
+ <div class="lcap">Listing 6-1 <span>trích từ projects/s06_28_references/src/main.rs</span></div>
+<pre><code>let value: i32 = 42;
+let ref_of_value = &amp;value;
+println!("[2] *ref_of_value = {}", *ref_of_value);
+println!("[2]  ref_of_value = {}", ref_of_value);
+let tmp: i32 = *ref_of_value;   // ✅ phải * để lấy giá trị
+print_value(tmp);
+print_value(*ref_of_value);
+println!(
+    "[3] {{:p}} ref_of_value  = {:p}  ← địa chỉ của value (nội dung của reference)",
+    ref_of_value
+);
+println!("[3] {{:p}} &amp;value        = {:p}  ← cùng địa chỉ", &amp;value);
+println!(
+    "[3] {{:p}} &amp;ref_of_value = {:p}  ← địa chỉ của CHÍNH biến reference",
+    &amp;ref_of_value
+);
+println!(
+    "[4] size_of::&lt;i32&gt;() = {} byte, size_of::&lt;&amp;i32&gt;() = {} byte (máy 64-bit)",
+    size_of::&lt;i32&gt;(),
+    size_of::&lt;&amp;i32&gt;()
+);</code></pre>
+ <p class="cap">Dòng <code>[1]</code> in kiểu bằng hàm phụ <code>type_of</code>, dòng <code>[6]</code> nằm trong hộp "Không có null" bên dưới. Code đầy đủ ở trong crate.</p>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s06_28_references
+[1] value: i32, ref_of_value: &amp;i32
+[2] *ref_of_value = 42
+[2]  ref_of_value = 42
+[2] print_value: 42
+[2] print_value: 42
+[3] {:p} ref_of_value  = <span class="hl">0xac893ff6c4</span>  ← địa chỉ của value (nội dung của reference)
+[3] {:p} &amp;value        = <span class="hl">0xac893ff6c4</span>  ← cùng địa chỉ
+[3] {:p} &amp;ref_of_value = 0xac893ff6c8  ← địa chỉ của CHÍNH biến reference
+[4] size_of::&lt;i32&gt;() = 4 byte, size_of::&lt;&amp;i32&gt;() = 8 byte (máy 64-bit)
+[6] Option&lt;&amp;i32&gt; = None (Rust không có reference null)</code></pre>
+ <p class="cap">Địa chỉ trên máy bạn sẽ khác (chạy lại lần nữa thì ra <code>0x9e113ff504</code>). Để ý: biến reference nằm ngay cạnh <code>value</code> trên stack, cách 4 byte.</p>
+ <ul class="notes">
+  <li><code>{:p}</code> với <code>ref_of_value</code>: in <b>nội dung</b> của reference, tức địa chỉ của <code>value</code>. Tương đương <code>printf("%p", (void*)p)</code>.</li>
+  <li><code>{:p}</code> với <code>&amp;ref_of_value</code>: in địa chỉ của <b>chính biến reference</b>. Tương đương <code>printf("%p", (void*)&amp;p)</code>.</li>
+  <li><code>&amp;i32</code> nặng đúng một con trỏ: 8 byte trên PC 64-bit.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Trên MCU, reference nặng 4 byte</div>
+  <p>Trên ARM Cortex-M hay ESP32 (32-bit), con trỏ là 4 byte, nên <code>&amp;i32</code> cũng 4 byte. Địa chỉ trên PC đổi mỗi lần chạy do <b>ASLR</b> (ngẫu nhiên hóa vùng nhớ). Trên MCU không có hệ điều hành thì địa chỉ stack ổn định hơn, nhưng đừng bao giờ dựa vào một địa chỉ cụ thể trong logic chương trình.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Không có null thì nói "không có" bằng gì? (bổ sung)</div>
+  <p>Trong C, hàm tìm kiếm hay trả <code>NULL</code> khi không thấy, và người gọi hay… quên kiểm tra:</p>
+<pre><code>sensor_t *find_sensor(int id);    /* trả NULL nếu không tìm thấy */</code></pre>
+  <p>Rust dùng <code>Option</code>: kết quả là <code>None</code> hoặc <code>Some(&amp;sensor)</code>, và compiler <b>bắt</b> bạn xử lý cả hai trường hợp:</p>
+<pre><code>fn find_sensor(id: u8) -&gt; Option&lt;&amp;Sensor&gt;
+
+let maybe: Option&lt;&amp;i32&gt; = None;   // ≈ con trỏ NULL, nhưng BẮT BUỘC kiểm tra
+match maybe {
+    Some(r) =&gt; println!("[6] có giá trị {r}"),
+    None =&gt; println!("[6] Option&lt;&amp;i32&gt; = None (Rust không có reference null)"),
+}</code></pre>
+  <p>Hay nhất: <code>Option&lt;&amp;T&gt;</code> <b>cùng kích thước</b> với <code>&amp;T</code>. Compiler dùng giá trị 0 (vốn không thể là một reference hợp lệ) để biểu diễn <code>None</code>. Không tốn thêm byte nào so với con trỏ C, mà an toàn hơn hẳn.</p>
+ </div>
+
+ <h2 id="ch06-3"><small>6.3 <i>· bài 29</i></small>Borrow, borrower và referent</h2>
+ <p>Rust có hẳn một bộ từ vựng cho chuyện "cho mượn":</p>
+<pre><code>let num1 = 50;              // REFERENT: giá trị bị mượn
+let ref_of_num1 = &amp;num1;    // &amp;num1 là phép BORROW · ref_of_num1 là BORROWER</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Thuật ngữ</th><th>Nghĩa</th><th>Trong ví von</th></tr>
+  <tr><td><b>Borrow</b> (mượn)</td><td>Phép tạo reference bằng <code>&amp;</code> hoặc <code>&amp;mut</code>. Mượn để dùng, <b>không lấy quyền sở hữu</b></td><td>Hành động cho mượn sách</td></tr>
+  <tr><td><b>Borrower</b> (người mượn)</td><td>Biến giữ reference (<code>ref_of_num1</code>)</td><td>Người đang cầm sách</td></tr>
+  <tr><td><b>Referent</b></td><td>Giá trị bị trỏ tới (<code>num1</code>)</td><td>Cuốn sách</td></tr>
+ </table></div>
+ <p>Truyền <code>&amp;num</code> vào hàm <code>fn print_value(arg: &amp;i32)</code> cũng là một borrow: hàm mượn để đọc, xong thì trả.</p>
+
+ <h2 id="ch06-4"><small>6.4 <i>· bài 29</i></small>Mượn để đọc, mượn để ghi</h2>
+ <p><b>Immutable borrow</b> <code>&amp;x</code> chỉ cho đọc. Điều thú vị: dù chính cuốn sách có <code>mut</code>, người mượn đọc vẫn không được ghi. <b>Quyền ghi phụ thuộc vào loại borrow</b>, không phụ thuộc referent:</p>
+<pre class="err"><code><span class="e">error[E0594]</span>: cannot assign to `*r`, which is behind a `&amp;` reference
+ --&gt; e3.rs:4:5
+  |
+4 |     *r = 100;
+  |     ^^^^^^^^ `r` is a `&amp;` reference, so it cannot be written to
+  |
+help: consider changing this to be a mutable reference
+  |
+3 |     let r = &amp;mut num1;
+  |              +++</code></pre>
+ <p class="cap">Code gây lỗi: <code>let mut num1 = 50; let r = &amp;num1; *r = 100;</code>. Compiler gợi ý luôn cách sửa.</p>
+ <p>Muốn ghi thì mượn bằng <b><code>&amp;mut</code></b> (mutable borrow). Kết quả là một <b>mutable reference</b> kiểu <code>&amp;mut i32</code>:</p>
+<pre><code>let mut num1 = 50;
+let r = &amp;mut num1;          // mutable borrow → r: &amp;mut i32
+*r = 100;                   // ✅ sửa referent qua reference
+println!("{num1}");         // 100</code></pre>
+ <p>Nhưng bạn không thể cho mượn ghi một cuốn sách "cấm sửa". Referent không có <code>mut</code> thì <code>&amp;mut</code> bị chặn:</p>
+<pre class="err"><code><span class="e">error[E0596]</span>: cannot borrow `num1` as mutable, as it is not declared as mutable
+ --&gt; e4.rs:3:13
+  |
+3 |     let r = &amp;mut num1;
+  |             ^^^^^^^^^ cannot borrow as mutable
+  |
+help: consider changing this to be mutable
+  |
+2 |     let mut num1 = 50;
+  |         +++</code></pre>
+ <p>Gom lại thành bảng bốn ô, đáng dán lên màn hình:</p>
+ <div class="scroll"><table>
+  <tr><th>Referent</th><th>Borrow</th><th>Kết quả</th></tr>
+  <tr><td><code>let x</code></td><td><code>&amp;x</code></td><td>✅ chỉ đọc</td></tr>
+  <tr><td><code>let x</code></td><td><code>&amp;mut x</code></td><td>⛔ E0596</td></tr>
+  <tr><td><code>let mut x</code></td><td><code>&amp;x</code></td><td>✅ chỉ đọc (ghi <code>*r = ..</code> → E0594)</td></tr>
+  <tr><td><code>let mut x</code></td><td><code>&amp;mut x</code></td><td>✅ đọc và ghi</td></tr>
+ </table></div>
+ <p>Kiểu cũng khác nhau: <code>&amp;num1</code> là <code>&amp;i32</code>, <code>&amp;mut num1</code> là <code>&amp;mut i32</code>. Crate in ra để chứng minh: <code>[6] r1: &amp;i32</code> và <code>[6] r2: &amp;mut i32</code>.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Không có cửa sau để gỡ const</div>
+  <p>Đại khái <code>const int *p</code> ≈ <code>&amp;i32</code> và <code>int *p</code> ≈ <code>&amp;mut i32</code>. Nhưng C cho phép ép <code>(int *)p</code> để <b>gỡ const</b> rồi ghi lén. Safe Rust không có cửa sau đó.</p>
+  <p>Thêm một điểm cộng: Rust bắt ghi <code>&amp;mut</code> ở <b>cả chỗ gọi hàm</b>. Trong C, <code>increment(&amp;count)</code> không cho biết hàm có sửa <code>count</code> hay không. Trong Rust, <code>increment(&amp;mut count)</code> nói rõ ngay tại chỗ gọi.</p>
+ </div>
+
+ <h2 id="ch06-5"><small>6.5 <i>· bài 29</i></small>Luật vàng: nhiều người đọc HOẶC một người ghi</h2>
+ <p>Đây là quy tắc quan trọng nhất của cả chương. Tại <b>một thời điểm</b>, với một referent, bạn chỉ được chọn <b>một trong hai</b>:</p>
+ <ul class="notes">
+  <li><b>Nhiều</b> <code>&amp;</code>: bao nhiêu người đọc cũng được, <b>hoặc</b></li>
+  <li><b>Đúng một</b> <code>&amp;mut</code>: một người ghi, và không ai khác được đọc hay ghi.</li>
+ </ul>
+ <figure><div class="figwrap"><svg viewBox="0 0 660 230" role="img" aria-label="Ba trường hợp: nhiều reference đọc được phép, một reference ghi được phép, trộn đọc và ghi bị cấm">
+  <text x="20" y="24" font-size="14" font-weight="700" style="fill:var(--ok)">✓ nhiều người đọc</text>
+  <text x="250" y="24" font-size="14" font-weight="700" style="fill:var(--ok)">✓ một người ghi</text>
+  <text x="460" y="24" font-size="14" font-weight="700" style="fill:#d13b1a">✕ đọc + ghi lẫn lộn</text>
+  <rect x="20" y="44" width="70" height="36" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="55" y="67" font-size="13" text-anchor="middle" style="fill:var(--blue)">&amp;num</text>
+  <rect x="20" y="104" width="70" height="36" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="55" y="127" font-size="13" text-anchor="middle" style="fill:var(--blue)">&amp;num</text>
+  <rect x="20" y="164" width="70" height="36" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="55" y="187" font-size="13" text-anchor="middle" style="fill:var(--blue)">&amp;num</text>
+  <path d="M90 62 L140 116 M90 122 L140 122 M90 182 L140 128" stroke="var(--blue)" stroke-width="2.5" fill="none"/>
+  <rect x="142" y="100" width="70" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><text x="177" y="128" font-size="15" font-weight="700" text-anchor="middle">num</text>
+  <rect x="250" y="100" width="84" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="292" y="127" font-size="13" text-anchor="middle" style="fill:var(--acc)">&amp;mut num</text>
+  <path d="M334 122 L364 122" stroke="var(--acc)" stroke-width="2.5"/>
+  <rect x="366" y="100" width="70" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><text x="401" y="128" font-size="15" font-weight="700" text-anchor="middle">num</text>
+  <rect x="460" y="64" width="70" height="36" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="495" y="87" font-size="13" text-anchor="middle" style="fill:var(--blue)">&amp;num</text>
+  <rect x="460" y="144" width="84" height="36" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="502" y="167" font-size="13" text-anchor="middle" style="fill:var(--acc)">&amp;mut num</text>
+  <path d="M530 82 L570 116 M544 162 L570 128" stroke="#d13b1a" stroke-width="2.5" fill="none"/>
+  <rect x="572" y="100" width="70" height="44" fill="var(--bg)" stroke="#d13b1a" stroke-width="3"/><text x="607" y="128" font-size="15" font-weight="700" text-anchor="middle">num</text>
+  <text x="460" y="212" font-size="12" style="fill:var(--mute)">người đọc có thể thấy giá trị</text>
+  <text x="460" y="226" font-size="12" style="fill:var(--mute)">đang bị sửa dở → cấm</text>
+ </svg></div><figcaption><b>Hình 6-3.</b> Single write OR multiple read. Chỉ có người đọc thì không thể có data race. Nguy hiểm chỉ xuất hiện khi có người ghi trong lúc người khác đang dùng.</figcaption></figure>
+ <p>Vi phạm luật, compiler báo một trong hai mã lỗi:</p>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>Lỗi</th></tr>
+  <tr><td>Hai <code>&amp;mut num1</code> cùng còn dùng</td><td>⛔ <code>E0499</code>: cannot borrow `num1` as mutable more than once at a time</td></tr>
+  <tr><td><code>&amp;mut</code> rồi <code>&amp;</code>, mà <code>&amp;mut</code> còn dùng sau đó</td><td>⛔ <code>E0502</code>: cannot borrow `num1` as immutable because it is also borrowed as mutable</td></tr>
+  <tr><td><code>&amp;</code> rồi <code>&amp;mut</code>, mà <code>&amp;</code> còn dùng sau đó</td><td>⛔ <code>E0502</code>: cannot borrow `num1` as mutable because it is also borrowed as immutable</td></tr>
+ </table></div>
+ <p>Đây là E0499 đầy đủ. Để ý cách compiler chỉ ra <i>cả ba</i> điểm: lượt mượn thứ nhất, lượt thứ hai, và chỗ lượt thứ nhất còn được dùng:</p>
+<pre class="err"><code><span class="e">error[E0499]</span>: cannot borrow `num1` as mutable more than once at a time
+ --&gt; e2.rs:4:16
+  |
+3 |     let ref1 = &amp;mut num1;
+  |                --------- first mutable borrow occurs here
+4 |     let ref2 = &amp;mut num1;
+  |                ^^^^^^^^^ second mutable borrow occurs here
+5 |     *ref1 += 1;
+  |     ---------- first borrow later used here</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Một cái mutex chạy lúc compile</div>
+  <p>Luật này giống hệt cách bạn dùng mutex trong FreeRTOS: nhiều task đọc thì được, có task ghi thì phải độc quyền. Khác ở chỗ Rust kiểm tra <b>lúc compile</b>, không tốn chu kỳ CPU nào. Trong C, chuyện "task A đang đọc buffer thì ISR không được ghi" hoàn toàn dựa vào kỷ luật của lập trình viên. Trong safe Rust, data race <b>không thể xảy ra</b>.</p>
+ </div>
+
+ <h2 id="ch06-6"><small>6.6 <i>· bài 29</i></small>NLL: lượt mượn hết hạn ở lần dùng cuối</h2>
+ <p>Câu hỏi: một lượt mượn kéo dài tới đâu? Tới hết cặp <code>{ }</code>? Không. Từ Rust 2018, borrow checker dùng <b>NLL</b> (Non-Lexical Lifetimes): một borrow <b>kết thúc ở lần dùng cuối cùng</b> của reference. Bấm từng bước để xem borrow checker "kẻ vạch" thời gian sống của từng lượt mượn.</p>
+</section>
+
+<div class="sim" id="ch06-sim1"></div>
+<script>
+{
+const {rect,txt,line,region,cell,hlfill}=SIM;
+const ROW=L=>64+(L-2)*44;
+const grid=()=>txt(24,30,'dòng',{cls:'lab',fs:13})+txt(150,30,'ref1 (&, đọc)',{cls:'lab',fs:13,a:'middle'})+txt(270,30,'ref2 (&mut, ghi)',{cls:'lab',fs:13,a:'middle'})+[2,3,4,5,6].map(L=>txt(34,ROW(L)+5,String(L),{fs:14,a:'middle',c:'var(--mute)'})+line(56,ROW(L)+22,340,ROW(L)+22,'var(--rule)',{sw:1,head:false})).join('');
+const lane=(x,a,b,c,o={})=>rect(x-22,ROW(a)-16,44,ROW(b)-ROW(a)+32,{fill:o.dash?'var(--bg)':hlfill(c),stroke:c,sw:2,dash:o.dash,rx:6});
+const num=(v,hl)=>cell(400,46,180,60,'num1 (referent)',v,{hl:hl,c:'var(--acc)'});
+const cnt=(r,w,bad)=>txt(400,136,'đang đọc: '+r+' · đang ghi: '+w,{fs:14,w:600,c:bad?'#d13b1a':'var(--ink)'});
+const badge=(s,c)=>rect(400,154,180,34,{fill:hlfill(c),stroke:c,sw:2,rx:6})+txt(490,177,s,{a:'middle',fs:14,w:700,c:c});
+const overlap=()=>rect(108,ROW(4)-18,204,ROW(5)-ROW(4)+36,{fill:'none',stroke:'#d13b1a',sw:3,dash:1});
+SIM.mount('ch06-sim1',{
+ title:'Mô phỏng 6-1 · Borrow checker kẻ vạch',sub:'mỗi lượt mượn sống từ chỗ tạo đến lần dùng cuối',
+ W:600,H:300,
+ code:['fn main() {','    let mut num1 = 50;','    let ref1 = &num1;      // mượn đọc','    let ref2 = &mut num1;  // mượn ghi','    *ref2 = 200;','    println!("{ref1}");    // ⛔ E0502','}'],
+ bg:()=>grid(),
+ steps:[
+  {l:2,t:'Cuốn sách ra đời',x:'num1 = 50 là referent. Chưa ai mượn, chủ muốn làm gì thì làm.',d:()=>num('50',1)+cnt(0,0)},
+  {l:3,t:'Mượn đọc',x:'ref1 = &num1 mở một lượt mượn đọc (vạch xanh). Lượt này sống tới đâu? Borrow checker nhìn cả hàm: tới lần dùng cuối của ref1.',d:()=>lane(150,3,3,'var(--blue)')+num('50',0)+cnt(1,0)+line(172,ROW(3),400,80,'var(--blue)',{sw:2})},
+  {l:4,t:'Xin mượn ghi',x:'ref2 = &mut num1 muốn độc quyền. Câu hỏi của borrow checker: lúc này còn người đọc nào đang sống không? Phải xem ref1 còn được dùng ở đâu phía dưới.',d:()=>lane(150,3,3,'var(--blue)')+lane(150,4,6,'var(--blue)',{dash:1})+txt(150,ROW(5)+5,'?',{a:'middle',fs:20,w:700,c:'var(--blue)'})+lane(270,4,4,'var(--acc)')+num('50',0)+cnt('1?',1)+line(292,ROW(4),400,90,'var(--acc)',{sw:2})},
+  {l:5,t:'Ghi qua ref2',x:'*ref2 = 200 sửa thẳng num1. Vạch đỏ cam của ref2 kéo dài tới đây.',d:()=>lane(150,3,3,'var(--blue)')+lane(150,4,6,'var(--blue)',{dash:1})+lane(270,4,5,'var(--acc)')+num('200',1)+cnt('1?',1)+line(292,ROW(5),400,96,'var(--acc)',{sw:2})},
+  {l:6,t:'ref1 còn được dùng → chồng lấn!',x:'println! dùng ref1 ở dòng 6, nên lượt mượn đọc sống liền từ dòng 3 tới dòng 6. Nó trùm lên lượt mượn ghi ở dòng 4–5: vừa có người đọc vừa có người ghi. Lỗi E0502.',out:'error[E0502]: cannot borrow `num1` as mutable because it is also borrowed as immutable',d:()=>lane(150,3,6,'var(--blue)')+lane(270,4,5,'var(--acc)')+overlap()+txt(210,ROW(6)+42,'chồng lấn ở dòng 4–5',{a:'middle',fs:13,w:700,c:'#d13b1a'})+num('200',0)+cnt(1,1,1)+badge('✕ E0502','#d13b1a')},
+  {l:[3,6],t:'Cách sửa: dùng ref1 xong rồi mới mượn ghi',x:'Dời println!("{ref1}") lên ngay sau dòng 3 (đúng như crate s06_29). Lượt mượn đọc kết thúc trước khi &mut ra đời, không còn chồng lấn. Compile được.',out:'[7] ref1 = 50  ← lần dùng CUỐI của ref1, borrow kết thúc ở đây\n[7] num1 = 200',d:()=>lane(150,3,3,'var(--blue)')+txt(150,ROW(3)+30,'hết hạn',{a:'middle',fs:12,c:'var(--blue)'})+lane(270,4,5,'var(--acc)')+num('200',0)+cnt(0,1)+badge('✓ compile được','var(--ok)')}
+ ]
+});
+}
+</script>
+
+<section class="body">
+ <p>Đây là thông báo lỗi thật cho đoạn code trong mô phỏng. Compiler kể lại đúng ba mốc bạn vừa thấy: chỗ mượn đọc, chỗ mượn ghi, và chỗ lượt mượn đọc "về sau vẫn còn dùng":</p>
+<pre class="err"><code><span class="e">error[E0502]</span>: cannot borrow `num1` as mutable because it is also borrowed as immutable
+ --&gt; e1.rs:4:16
+  |
+3 |     let ref1 = &amp;num1;
+  |                ----- immutable borrow occurs here
+4 |     let ref2 = &amp;mut num1;
+  |                ^^^^^^^^^ mutable borrow occurs here
+5 |     *ref2 = 200;
+6 |     println!("{ref1}");
+  |                ---- immutable borrow later used here</code></pre>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính bài giảng</div>
+ <div class="box fix"><div class="t">"Ủa, sao lại compile được?"</div>
+  <p>Trong video, giảng viên viết <code>let ref1 = &amp;num1; let ref2 = &amp;mut num1; *ref2 = 200;</code> và tỏ ra ngạc nhiên vì nó <b>compile được</b>, rồi chỉ khi thêm <code>println!("{ref1}")</code> mới báo lỗi. Không có gì bí ẩn cả: đó là <b>NLL</b>. Khi <code>ref1</code> không còn được dùng sau dòng của nó, lượt mượn đọc kết thúc ngay tại đó, nên <code>&amp;mut</code> phía dưới hợp lệ. Thêm một lần dùng <code>ref1</code> phía dưới là kéo dài lượt mượn, và hai lượt chồng lên nhau.</p>
+ </div>
+ <p>Cũng vì NLL mà hai lượt <code>&amp;mut</code> <b>nối tiếp</b> (không chồng lấn) là hợp lệ:</p>
+ <div class="lcap">Listing 6-2 <span>trích từ projects/s06_29_borrowing/src/main.rs</span></div>
+<pre><code>let mut num1 = 50;
+// ✅ (d) ref1 KHÔNG dùng lại sau khi có &amp;mut → compile được
+let ref1 = &amp;num1;
+println!("[7] ref1 = {ref1}  ← lần dùng CUỐI của ref1, borrow kết thúc ở đây");
+let ref2 = &amp;mut num1; // OK: không còn ai đang đọc
+*ref2 = 200;
+println!("[7] num1 = {num1}");
+
+// ✅ (e) Các &amp;mut nối tiếp nhau (không chồng lấn) → OK
+let a = &amp;mut num1;
+*a += 1;
+let b = &amp;mut num1;
+*b += 1;
+println!("[7] sau 2 lần &amp;mut nối tiếp: num1 = {num1}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s06_29_borrowing
+[1] *ref_of_num1 = 50
+[2] r_read = 50 (chỉ đọc được)
+[3] sau *r_write = 100 → num1 = 100
+[4] fixed = 32
+[5] print_value: 32
+[5] ref1 = 32, ref2 = 32
+[6] r1: &amp;i32
+[6] r2: &amp;mut i32
+<span class="hl">[7] ref1 = 50  ← lần dùng CUỐI của ref1, borrow kết thúc ở đây</span>
+[7] num1 = 200
+<span class="hl">[7] sau 2 lần &amp;mut nối tiếp: num1 = 202</span></code></pre>
+ <p class="cap">Dòng <code>[5]</code> cho thấy ba lượt mượn đọc cùng lúc (<code>ref1</code>, <code>ref2</code> và lời gọi <code>print_value(&amp;num)</code>) hoàn toàn hợp lệ.</p>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Gặp E0502 hay E0499, hãy hỏi "ai còn dùng sau?"</div>
+  <p>Hầu hết lỗi borrow được sửa bằng cách <b>đổi thứ tự</b>: dùng xong reference cũ rồi mới tạo reference mới. Đọc dòng "<i>later used here</i>" trong thông báo lỗi, đó chính là thủ phạm kéo dài lượt mượn.</p>
+ </div>
+
+ <h2 id="ch06-7"><small>6.7 <i>· bài 30</i></small>Slice: tấm thẻ đánh dấu trang</h2>
+ <p>Tài liệu Rust định nghĩa slice là <i>"a dynamically-sized view into a contiguous sequence"</i>: một <b>góc nhìn</b> vào một <b>dãy liên tiếp</b> trong bộ nhớ. Trong ví von của chúng ta, slice là tấm thẻ đánh dấu: "bắt đầu ở trang này, đọc chừng này trang". Nó không chép trang sách nào cả.</p>
+ <ul class="notes">
+  <li><b>Slice luôn là borrow</b>: <code>&amp;[T]</code> hoặc <code>&amp;mut [T]</code>. Không lấy quyền sở hữu, không copy, không cấp phát. <b>Zero-cost</b>.</li>
+  <li>"Một đoạn" có thể là 1 phần tử, vài phần tử, hoặc cả mảng.</li>
+  <li>Dùng được cho mảng, vector và chuỗi.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Hết cảnh truyền hai thứ rời nhau</div>
+  <p>Trong C, muốn đưa "một đoạn của mảng" cho hàm, bạn truyền <b>hai thứ rời nhau</b>: <code>void process(int *data, size_t len)</code>. Truyền sai <code>len</code> là tràn buffer, và compiler không hề hay biết. Rust gom cả hai vào <b>một giá trị</b> <code>&amp;[i32]</code>, độ dài <b>luôn đúng</b>.</p>
+ </div>
+
+ <p>Tạo slice bằng <code>&amp;mảng[range]</code>:</p>
+ <div class="lcap">Listing 6-3 <span>trích từ projects/s06_30_slices/src/main.rs</span></div>
+<pre><code>let my_array: [i32; 4] = [1, 2, 3, 4];
+let s1 = &amp;my_array[1..3];       // index 1, 2 (end LOẠI TRỪ)
+let s1_incl = &amp;my_array[1..=3]; // index 1, 2, 3 (end BAO GỒM)
+let s2 = &amp;my_array[..];         // toàn bộ mảng
+let s3 = &amp;my_array[0..=1];      // 0, 1
+println!("[1] &amp;my_array[1..3]  = {s1:?}  : {}", type_of(&amp;s1));
+
+let array1 = [10, -67, 88, -5, -2, 99, 132, 42];
+println!("[2] [1..5]  = {:?}", &amp;array1[1..5]);
+println!("[2] [..]    = {:?}", &amp;array1[..]);
+println!("[2] [0..]   = {:?}", &amp;array1[0..]);
+println!("[2] [5..]   = {:?}", &amp;array1[5..]);
+println!("[2] [..=2]  = {:?}", &amp;array1[..=2]);
+println!("[2] [2..6]  = {:?}  (4 phần tử: 6 - 2)", &amp;array1[2..6]);</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s06_30_slices
+[1] &amp;my_array[1..3]  = [2, 3]  : <span class="hl">&amp;[i32]</span>
+[1] &amp;my_array[1..=3] = [2, 3, 4]
+[1] &amp;my_array[..]    = [1, 2, 3, 4]
+[1] &amp;my_array[0..=1] = [1, 2]
+[2] [1..5]  = [-67, 88, -5, -2]
+[2] [..]    = [10, -67, 88, -5, -2, 99, 132, 42]
+[2] [0..]   = [10, -67, 88, -5, -2, 99, 132, 42]
+[2] [5..]   = [99, 132, 42]
+[2] [..=2]  = [10, -67, 88]
+[2] [2..6]  = [88, -5, -2, 99]  (4 phần tử: 6 - 2)</code></pre>
+ <ul class="notes">
+  <li>Kiểu của slice là <code>&amp;[i32]</code>: <b>không có số phần tử</b> trong kiểu, khác với mảng <code>[i32; 4]</code>.</li>
+  <li>In slice bằng <code>{:?}</code>. Viết <code>{}</code> sẽ báo <code>E0277: `[i32]` doesn't implement `std::fmt::Display`</code>.</li>
+  <li>Nhiều slice cùng trỏ vào một mảng được, vì tất cả đều là mượn đọc.</li>
+ </ul>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 620 190" role="img" aria-label="Mảng 8 phần tử, range 2..6 bao 4 phần tử từ index 2 đến 5, range 0..8 bao cả mảng">
+  <text x="20" y="22" font-size="13" class="lab">let array1 = [10, -67, 88, -5, -2, 99, 132, 42];   // [i32; 8]</text>
+  <g font-size="14">
+   <rect x="40" y="56" width="66" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="73" y="84" text-anchor="middle">10</text>
+   <rect x="106" y="56" width="66" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="139" y="84" text-anchor="middle">-67</text>
+   <rect x="172" y="56" width="66" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="205" y="84" text-anchor="middle">88</text>
+   <rect x="238" y="56" width="66" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="271" y="84" text-anchor="middle">-5</text>
+   <rect x="304" y="56" width="66" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="337" y="84" text-anchor="middle">-2</text>
+   <rect x="370" y="56" width="66" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="403" y="84" text-anchor="middle">99</text>
+   <rect x="436" y="56" width="66" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="469" y="84" text-anchor="middle">132</text>
+   <rect x="502" y="56" width="66" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="535" y="84" text-anchor="middle">42</text>
+  </g>
+  <g font-size="12" style="fill:var(--mute)" text-anchor="middle">
+   <text x="73" y="48" style="fill:var(--mute)">0</text><text x="139" y="48" style="fill:var(--mute)">1</text><text x="205" y="48" style="fill:var(--mute)">2</text><text x="271" y="48" style="fill:var(--mute)">3</text><text x="337" y="48" style="fill:var(--mute)">4</text><text x="403" y="48" style="fill:var(--mute)">5</text><text x="469" y="48" style="fill:var(--mute)">6</text><text x="535" y="48" style="fill:var(--mute)">7</text>
+  </g>
+  <path d="M174 110 V120 H434 V110" fill="none" stroke="var(--acc)" stroke-width="2.5"/>
+  <text x="304" y="140" font-size="14" font-weight="600" text-anchor="middle" style="fill:var(--acc)">&amp;array1[2..6] → 4 phần tử (6 − 2), index 6 KHÔNG lấy</text>
+  <path d="M42 156 V166 H566 V156" fill="none" stroke="var(--blue)" stroke-width="2.5"/>
+  <text x="304" y="184" font-size="14" font-weight="600" text-anchor="middle" style="fill:var(--blue)">&amp;array1[0..8] hay &amp;array1[..] → cả mảng</text>
+ </svg></div><figcaption><b>Hình 6-4.</b> Số phần tử của slice = <code>end − start</code>. Muốn 4 phần tử bắt đầu từ index 2 thì <code>end</code> là <b>6</b>, không phải 5.</figcaption></figure>
+
+ <p>Cú pháp <code>..</code> gọi là <b>range expression</b> (biểu thức khoảng). Có sáu dạng:</p>
+ <div class="scroll"><table>
+  <tr><th>Cú pháp</th><th>Kiểu</th><th>Phạm vi</th></tr>
+  <tr><td><code>start..end</code></td><td><code>Range</code></td><td>start ≤ x <b>&lt;</b> end</td></tr>
+  <tr><td><code>start..</code></td><td><code>RangeFrom</code></td><td>start ≤ x</td></tr>
+  <tr><td><code>..end</code></td><td><code>RangeTo</code></td><td>x &lt; end</td></tr>
+  <tr><td><code>..</code></td><td><code>RangeFull</code></td><td>tất cả</td></tr>
+  <tr><td><code>start..=end</code></td><td><code>RangeInclusive</code></td><td>start ≤ x <b>≤</b> end</td></tr>
+  <tr><td><code>..=end</code></td><td><code>RangeToInclusive</code></td><td>x ≤ end</td></tr>
+ </table></div>
+ <p>Toán tử <code>..</code> này còn gặp lại trong vòng <code>for i in 0..10</code> và trong <code>match</code>.</p>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Quên dấu &amp; trước slice</div>
+  <p>Bản thân <code>[i32]</code> không có kích thước cố định lúc compile (có thể 2 phần tử, có thể 2000), nên nó <b>luôn phải đứng sau một con trỏ</b>. Viết thiếu <code>&amp;</code> là compiler nhắc ngay:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: the size for values of type `[{integer}]` cannot be known at compilation time
+ --&gt; e5.rs:3:9
+  |
+3 |     let s = my_array[0..2];
+  |         ^ doesn't have a size known at compile-time
+  |
+  = help: the trait `Sized` is not implemented for `[{integer}]`
+  = note: all local variables must have a statically known size
+help: consider borrowing here
+  |
+3 |     let s = &amp;my_array[0..2];
+  |             +</code></pre>
+ </div>
+
+ <h2 id="ch06-8"><small>6.8 <i>· bài 30</i></small>Slice trong bộ nhớ: con trỏ béo</h2>
+ <p>Một reference thường chỉ có địa chỉ. Slice cần biết thêm <b>độ dài</b>, nên nó gồm <b>hai phần</b>: con trỏ tới phần tử đầu và số phần tử. Vì "nặng" gấp đôi nên người ta gọi nó là <b>fat pointer</b> (con trỏ béo). Đo thử:</p>
+<pre class="term"><code>[3] size_of::&lt;&amp;i32&gt;() = 8 byte, size_of::&lt;&amp;[i32]&gt;() = <span class="hl">16 byte</span> (con trỏ + len)
+[3] array1 bắt đầu tại 0x21c79ff6f0, slice1 trỏ tới 0x21c79ff6f4 (+4 byte = phần tử [1]), len = 4</code></pre>
+ <p>Mô phỏng dưới đây dùng đúng hai địa chỉ thật ở trên (đuôi <code>…6f0</code> và <code>…6f4</code>). Địa chỉ các phần tử còn lại được tính bằng cách cộng 4 byte mỗi ô.</p>
+</section>
+
+<div class="sim" id="ch06-sim2"></div>
+<script>
+{
+const {rect,txt,line,region,cell,hlfill}=SIM;
+const vals=[10,-67,88,-5,-2,99,132,42];
+const adr=k=>'…'+(0x6f0+k*4).toString(16);
+const X=k=>40+k*68;
+const arr=(on,hit,bad)=>region(30,40,600,104,'STACK · array1: [i32; 8]')+vals.map((v,k)=>{const inS=on&&on.includes(k),h=k===hit;return txt(X(k)+33,62,String(k),{a:'middle',fs:12,c:'var(--mute)'})+rect(X(k),68,66,44,{stroke:h?'var(--acc)':inS?'var(--blue)':'var(--ink)',sw:h?4:inS?3:2,fill:h?hlfill('var(--acc)'):inS?hlfill('var(--blue)'):'var(--bg)'})+txt(X(k)+33,96,String(v),{a:'middle',fs:15,w:600})+txt(X(k)+33,132,adr(k),{a:'middle',fs:12,c:'var(--mute)'})}).join('')+(bad?rect(X(6),68,66,44,{fill:'none',stroke:'#d13b1a',sw:3,dash:1})+txt(X(6)+33,96,'✕',{a:'middle',fs:22,w:700,c:'#d13b1a'}):'');
+const fat=(x,name,p,len,c,hl)=>txt(x,258,name,{fs:13,w:700,c:c})+cell(x,184,104,56,'ptr',p,{hl:hl,c:c})+cell(x+104,184,62,56,'len',String(len),{hl:hl,c:c});
+const s1=hl=>fat(40,'slice1: &[i32] · 16 byte',adr(1),4,'var(--blue)',hl)+line(92,184,X(1)+33,116,'var(--blue)',{sw:2.5});
+const note=(s,c)=>txt(40,288,s,{fs:14,w:600,c:c||'var(--ink)'});
+SIM.mount('ch06-sim2',{
+ title:'Mô phỏng 6-2 · Slice là con trỏ béo',sub:'ptr + len, trỏ thẳng vào mảng gốc, không copy',
+ W:660,H:300,
+ code:['let array1 = [10, -67, 88, -5, -2, 99, 132, 42];','let slice1 = &array1[1..5];','println!("{}", slice1[0]);   // -67','println!("{}", slice1[3]);   // -2','let (l, r) = array1.split_at(2);','println!("{}", slice1[5]);   // panic!'],
+ steps:[
+  {l:1,t:'Mảng nằm trên stack',x:'8 phần tử i32, mỗi ô 4 byte, nằm liền nhau. Ô đầu ở …6f0 (địa chỉ thật).',d:()=>arr()},
+  {l:2,t:'Tạo slice: chỉ là một tấm thẻ',x:'&array1[1..5] không chép phần tử nào. Nó tạo một fat pointer: ptr = địa chỉ phần tử [1] (…6f4), len = 5 − 1 = 4. Tổng cộng 16 byte trên máy 64-bit.',d:()=>arr([1,2,3,4])+s1(1)+note('slice1 nhìn thấy: [-67, 88, -5, -2]','var(--blue)')},
+  {l:3,t:'slice1[0]: index tính từ đầu slice',x:'Kiểm tra biên trước: 0 < len 4 ✓. Sau đó lấy ô ở ptr + 0×4 = …6f4. Đó là phần tử [1] của mảng gốc: -67.',out:'-67',d:()=>arr([1,2,3,4],1)+s1(0)+note('0 < 4 ✓  →  …6f4 + 0×4 = …6f4  →  -67','var(--acc)')},
+  {l:4,t:'slice1[3]',x:'3 < 4 ✓. Ô ở …6f4 + 3×4 = …700, tức phần tử [4] của mảng gốc: -2.',out:'-67\n-2',d:()=>arr([1,2,3,4],4)+s1(0)+note('3 < 4 ✓  →  …6f4 + 3×4 = …700  →  -2','var(--acc)')},
+  {l:5,t:'split_at(2): thêm hai tấm thẻ',x:'split_at chỉ cần &self và trả về hai slice: l = [0, 2), r = [2, 8). Cả hai trỏ vào CÙNG mảng gốc. Vẫn không copy byte nào.',out:'-67\n-2',d:()=>arr([1,2,3,4])+s1(0)+fat(260,'l',adr(0),2,'var(--ok)',1)+line(312,184,X(0)+40,116,'var(--ok)',{sw:2})+fat(460,'r',adr(2),6,'var(--acc)',1)+line(512,184,X(2)+40,116,'var(--acc)',{sw:2})},
+  {l:6,t:'slice1[5]: vượt biên',x:'5 < 4? Sai. Slice biết độ dài của nó nên dừng ngay bằng panic, thay vì đọc lén ô …708 như C. Muốn an toàn thì dùng slice1.get(5), trả về None.',out:'-67\n-2\nthread \'main\' … panicked at …\nindex out of bounds: the len is 4 but the index is 5',d:()=>arr([1,2,3,4],-1,1)+s1(0)+note('5 < 4 ✕  →  panic (không đọc …708)','#d13b1a')}
+ ]
+});
+}
+</script>
+
+<section class="body">
+ <ul class="notes">
+  <li><b>Bước 3–4:</b> index tính từ <b>đầu slice</b>, không phải đầu mảng. <code>slice1[0]</code> là phần tử <code>[1]</code> của mảng.</li>
+  <li><b>Bước 6:</b> thông báo panic là thật (đã chạy đúng đoạn code này). Bạn đã gặp cơ chế kiểm tra biên này với mảng ở Chương 3 và Chương 4.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Fat pointer chính là cặp (ptr, len) của bạn</div>
+  <p>Cặp <code>(int *ptr, size_t len)</code> mà bạn vẫn tự truyền giờ được gom thành <b>một kiểu</b>, và compiler <b>dùng <code>len</code> để kiểm tra biên</b> mỗi lần truy cập. Không thể "lỡ tay" truyền <code>len</code> lớn hơn vùng nhớ thật.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">HAL nhận &amp;[u8] thay cho (buf, len)</div>
+  <p>Các API UART, SPI, I2C trong Rust embedded (trait của <code>embedded-hal</code>) nhận <code>&amp;[u8]</code> để gửi và <code>&amp;mut [u8]</code> để nhận, thay cho <code>(uint8_t *buf, uint16_t len)</code> của HAL C. Không bao giờ có chuyện DMA được giao một <code>len</code> lớn hơn buffer thật. Trên MCU 32-bit, slice nặng 8 byte (con trỏ 4 + len 4).</p>
+ </div>
+
+ <h2 id="ch06-9"><small>6.9 <i>· bài 30</i></small>Sửa qua slice và duyệt slice</h2>
+ <p>Slice <b>không có dữ liệu riêng</b>. Sửa qua slice tức là sửa mảng gốc. Giống bài 29, quyền ghi phụ thuộc loại borrow: mảng có <code>mut</code> mà slice chỉ là <code>&amp;</code> thì vẫn chỉ đọc.</p>
+<pre class="err"><code><span class="e">error[E0594]</span>: cannot assign to `s[_]`, which is behind a `&amp;` reference
+ --&gt; e7.rs:4:5
+  |
+4 |     s[2] = 100;
+  |     ^^^^^^^^^^ `s` is a `&amp;` reference, so it cannot be written to
+  |
+help: consider changing this to be a mutable reference
+  |
+3 |     let s = &amp;mut my_array[1..4];
+  |              +++</code></pre>
+ <p>Muốn ghi thì tạo slice <code>&amp;mut</code>:</p>
+ <div class="lcap">Listing 6-4 <span>trích từ projects/s06_30_slices/src/main.rs</span></div>
+<pre><code>let mut my_array = [10, -67, 88, -5, -2, 99, 132, 42];
+let len = my_array.len();
+let slice6 = &amp;mut my_array[3..len]; // kiểu &amp;mut [i32]
+slice6[0] = 77;                     // sửa phần tử [3] của MẢNG GỐC
+println!("[5] slice6 = {slice6:?}  : {}", type_of(&amp;slice6));
+println!("[5] my_array = {my_array:?}  ← mảng gốc đã đổi");</code></pre>
+<pre class="term"><code>[5] slice6 = [77, -2, 99, 132, 42]  : &amp;mut [i32]
+[5] my_array = [10, -67, 88, <span class="hl">77</span>, -2, 99, 132, 42]  ← mảng gốc đã đổi</code></pre>
+ <p>Câu thần chú của bài này: <b>"bạn luôn đứng sau một reference"</b>.</p>
+
+ <p>Giờ tới phần thú vị: duyệt slice bằng <code>for</code>. Đề bài trên slide: lấy 4 phần tử đầu của mảng làm slice rồi tính tổng. Điểm cần để ý là <b><code>i</code> không phải số, mà là reference</b> tới từng phần tử.</p>
+</section>
+
+<div class="sim" id="ch06-sim3"></div>
+<script>
+{
+const {rect,txt,line,region,cell,hlfill}=SIM;
+const vals=[10,-67,88,-5,-2,99,132,42];
+const X=k=>40+k*66;
+const arr=hit=>region(30,40,550,84,'STACK · my_array')+vals.map((v,k)=>{const inS=k<4,h=k===hit;return txt(X(k)+32,60,String(k),{a:'middle',fs:12,c:'var(--mute)'})+rect(X(k),66,64,44,{stroke:h?'var(--acc)':inS?'var(--blue)':'var(--ink)',sw:h?4:inS?3:2,fill:h?hlfill('var(--acc)'):inS?hlfill('var(--blue)'):'var(--bg)',op:inS?1:.5})+txt(X(k)+32,94,String(v),{a:'middle',fs:15,w:600,op:inS?1:.5})}).join('')+txt(X(0),142,'slice = &my_array[..=3]  (4 phần tử xanh)',{fs:13,c:'var(--blue)',w:600});
+const icell=k=>cell(40,168,200,58,'i: &i32 (reference)',k==null?'—':'→ phần tử ['+k+']',{hl:k!=null,c:'var(--acc)'})+(k==null?'':line(140,168,X(k)+32,114,'var(--acc)',{sw:2.5}));
+const sum=(v,hl)=>cell(300,168,180,58,'sum: i32',String(v),{hl:hl,c:'var(--blue)'});
+const f=s=>txt(40,262,s,{fs:15,w:600});
+SIM.mount('ch06-sim3',{
+ title:'Mô phỏng 6-3 · for i in slice',sub:'mỗi vòng, i là một reference trỏ vào phần tử tiếp theo',
+ W:600,H:280,
+ code:['let my_array = [10, -67, 88, -5, -2, 99, 132, 42];','let slice = &my_array[..=3];','let mut sum = 0;','for i in slice {     // i: &i32','    sum += *i;       // deref','}','println!("{sum}");   // 26'],
+ steps:[
+  {l:[2,3],t:'Chuẩn bị',x:'slice mượn 4 phần tử đầu. sum bắt đầu từ 0.',d:()=>arr()+icell(null)+sum(0)},
+  {l:[4,5],t:'Vòng 1',x:'i trỏ vào phần tử [0]. *i = 10. sum = 0 + 10.',d:()=>arr(0)+icell(0)+sum(10,1)+f('sum = 0 + *i = 0 + 10 = 10')},
+  {l:[4,5],t:'Vòng 2',x:'i trỏ sang phần tử [1]. Không có số học con trỏ nào do bạn viết: iterator tự dời.',d:()=>arr(1)+icell(1)+sum(-57,1)+f('sum = 10 + (-67) = -57')},
+  {l:[4,5],t:'Vòng 3',x:'i trỏ vào phần tử [2].',d:()=>arr(2)+icell(2)+sum(31,1)+f('sum = -57 + 88 = 31')},
+  {l:[4,5],t:'Vòng 4',x:'i trỏ vào phần tử [3], phần tử cuối của slice.',d:()=>arr(3)+icell(3)+sum(26,1)+f('sum = 31 + (-5) = 26')},
+  {l:[6,7],t:'Hết slice',x:'Slice biết len = 4 nên vòng lặp dừng đúng chỗ, không đọc sang phần tử [4]. Kết quả 26, khớp output thật của crate.',out:'26',d:()=>arr()+icell(null)+sum(26,0)+f('len = 4 → dừng, không chạm phần tử [4]')}
+ ]
+});
+}
+</script>
+
+<section class="body">
+ <p>Có ba cách viết vòng lặp này, và cả ba cùng ra 26:</p>
+ <div class="lcap">Listing 6-5 <span>trích từ projects/s06_30_slices/src/main.rs</span></div>
+<pre><code>let mut sum = 0;
+for i in slice {
+    sum += *i; // (1) deref thủ công
+}
+
+let mut sum = 0;
+#[allow(clippy::assign_op_pattern)] // giữ y hệt slide: sum = sum + i
+for i in slice {
+    sum = sum + i; // (2) i32 + &amp;i32 → OK nhờ impl Add&lt;&amp;i32&gt; for i32
+}
+
+let mut sum = 0;
+for &amp;i in slice {   // (3) pattern &amp;i: bóc reference ra → i là i32
+    sum += i;
+}</code></pre>
+<pre class="term"><code>[6] sum (dùng *i)  = 26
+[6] sum (i32 + &amp;i32) = 26
+[6] trong `for &amp;i in slice`, i có kiểu: <span class="hl">i32</span>
+[6] sum (for &amp;i)   = 26</code></pre>
+ <ul class="notes">
+  <li><b>Cách 2, bỏ <code>*</code> vẫn chạy:</b> <code>+</code> gọi trait <b><code>Add</code></b>. Trong tài liệu của <code>i32</code>, mục <i>Trait Implementations</i>, có sẵn <code>impl Add&lt;&amp;i32&gt; for i32</code>. Cài đặt đó tự deref rồi mới cộng. Đây <b>không phải</b> ép kiểu ngầm.</li>
+  <li><b>Cách 3:</b> <code>&amp;i</code> sau chữ <code>for</code> là một <b>pattern</b> (mẫu), không phải phép lấy địa chỉ. Mỗi phần tử <code>&amp;10</code> được khớp với mẫu <code>&amp;i</code>, nên <code>i</code> nhận giá trị <code>10</code> kiểu <code>i32</code>.</li>
+ </ul>
+ <figure><div class="figwrap"><svg viewBox="0 0 560 130" role="img" aria-label="Phần tử &amp;10 khớp với mẫu &amp;i, nên i bằng 10 kiểu i32">
+  <text x="20" y="24" font-size="13" class="lab">PHẦN TỬ NHẬN ĐƯỢC</text>
+  <text x="240" y="24" font-size="13" class="lab">MẪU</text>
+  <text x="410" y="24" font-size="13" class="lab">KẾT QUẢ</text>
+  <rect x="20" y="40" width="44" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="42" y="73" font-size="20" font-weight="700" text-anchor="middle" style="fill:var(--acc)">&amp;</text>
+  <rect x="64" y="40" width="70" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="99" y="73" font-size="20" font-weight="700" text-anchor="middle">10</text>
+  <text x="190" y="72" font-size="16" text-anchor="middle" style="fill:var(--mute)">khớp</text>
+  <rect x="240" y="40" width="44" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="262" y="73" font-size="20" font-weight="700" text-anchor="middle" style="fill:var(--acc)">&amp;</text>
+  <rect x="284" y="40" width="70" height="50" fill="var(--bg)" stroke="var(--blue)" stroke-width="2" stroke-dasharray="6 5"/><text x="319" y="73" font-size="20" font-weight="700" text-anchor="middle" style="fill:var(--blue)">i</text>
+  <path d="M360 65 L400 65" stroke="var(--blue)" stroke-width="3"/><path d="M392 58 404 65 392 72Z" fill="var(--blue)"/>
+  <text x="410" y="72" font-size="18" font-weight="700">i = 10 (i32)</text>
+  <text x="20" y="118" font-size="13" style="fill:var(--mute)">Hai dấu &amp; "triệt tiêu" nhau, phần còn lại là giá trị.</text>
+ </svg></div><figcaption><b>Hình 6-5.</b> <code>for &amp;i in slice</code>: pattern <code>&amp;i</code> bóc lớp reference ra, <code>i</code> là giá trị <code>i32</code>.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Clippy sẽ góp ý dòng sum = sum + i</div>
+  <p>Chạy <code>cargo clippy</code> với cách 2, bạn nhận cảnh báo <code>assign_op_pattern</code>: nên viết <code>sum += i</code>. Code mẫu giữ nguyên như slide nên thêm <code>#[allow(clippy::assign_op_pattern)]</code>. Code của bạn thì cứ viết <code>+=</code>.</p>
+ </div>
+
+ <h2 id="ch06-10"><small>6.10 <i>· bài 31</i></small>Hộp đồ nghề của slice</h2>
+ <p>Mọi method của slice nằm ở trang tài liệu <code>doc.rust-lang.org/std/primitive.slice.html</code>. Chúng dùng được cho <b>mảng, <code>Vec</code></b> và nhiều cái cho cả <code>String</code>, vì tất cả đều có thể "nhìn như slice". Đề bài trên slide: đảo ngược, sắp xếp, tìm phần tử lớn nhất, nối hai mảng, tách mảng tại một vị trí, kiểm tra có chứa giá trị không.</p>
+ <p>Bí quyết đọc tài liệu: <b>nhìn chữ ký</b>. <code>reverse</code> có chữ ký <code>pub fn reverse(&amp;mut self)</code>. Chữ <code>&amp;mut self</code> nói rằng nó sửa <b>tại chỗ</b> (in place), nên cần mượn ghi, nên mảng phải có <code>mut</code>.</p>
+ <div class="lcap">Listing 6-6 <span>trích từ projects/s06_31_slice_methods/src/main.rs</span></div>
+<pre><code>let mut my_array = [10, -67, 88, -5, -2, 99, 132, 42];
+let s = &amp;mut my_array[..]; // cách 1: tạo slice &amp;mut rồi gọi
+s.reverse();
+println!("[1] reverse (qua slice) : {my_array:?}");
+my_array.reverse();         // cách 2: gọi thẳng, compiler tự truyền &amp;mut my_array
+println!("[1] reverse (gọi thẳng) : {my_array:?}");
+
+my_array.sort();
+println!("[2] sort               : {my_array:?}");
+let len = my_array.len();
+println!("[3] biggest (sort)     : {} (len = {len})", my_array[len - 1]);
+let data = [3, 555, -1, 42];  // cách khác (bổ sung): không cần sort, không cần mut
+println!("[3] max() / last()     : {:?} / {:?}", data.iter().max(), my_array.last());
+
+let array1 = [1, 2, 3];
+let array2 = [4, 5, 6];
+let array3 = [array1, array2].concat();
+println!("[4] concat             : {array3:?}  : {}", type_of(&amp;array3));
+
+let my_array = [10, -67, 88, -5, -2, 99];
+let (l, r) = my_array.split_at(2); // tuple destructuring (học sau)
+println!("[5] split_at(2)        : left = {l:?}, right = {r:?}");
+println!("[5] kiểu của l         : {}", type_of(&amp;l));
+println!("[6] contains(&amp;99) = {}, contains(&amp;7) = {}",
+         my_array.contains(&amp;99), my_array.contains(&amp;7));</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s06_31_slice_methods
+[1] reverse (qua slice) : [42, 132, 99, -2, -5, 88, -67, 10]
+[1] reverse (gọi thẳng) : [10, -67, 88, -5, -2, 99, 132, 42]
+[2] sort               : [-67, -5, -2, 10, 42, 88, 99, 132]
+[3] biggest (sort)     : 132 (len = 8)
+[3] max() / last()     : Some(555) / Some(132)
+[4] concat             : [1, 2, 3, 4, 5, 6]  : <span class="hl">alloc::vec::Vec&lt;i32&gt;</span>
+[5] split_at(2)        : left = [10, -67], right = [88, -5, -2, 99]
+[5] kiểu của l         : &amp;[i32]
+[6] contains(&amp;99) = true, contains(&amp;7) = false</code></pre>
+ <p>Chương trình chạy thế nào?</p>
+ <ul class="notes">
+  <li><b><code>my_array.reverse()</code>:</b> bạn không truyền <code>self</code>. Khi gọi method, compiler <b>tự mượn</b> (auto-borrow) <code>&amp;mut my_array</code> và đổi nó thành slice. Đại khái <code>my_array.reverse()</code> → <code>&lt;[i32]&gt;::reverse(&amp;mut my_array[..])</code>. Hai lần reverse liên tiếp đưa mảng về như cũ.</li>
+  <li><b><code>sort()</code></b> cũng là <code>&amp;mut self</code>. Sau khi sort, phần tử cuối <code>my_array[len - 1]</code> là lớn nhất. Cách gọn hơn (bổ sung): <code>data.iter().max()</code> không cần sort, không cần <code>mut</code>, trả <code>Option</code> vì mảng rỗng thì không có max.</li>
+  <li><b><code>concat()</code></b> tạo dữ liệu <b>mới</b>, cấp phát trên heap: kiểu <code>Vec&lt;i32&gt;</code>, không phải slice, vì kết quả có độ dài mới. Dùng được cho chuỗi: <code>["ab", "cd"].concat()</code> ra <code>"abcd"</code>.</li>
+  <li><b><code>split_at(mid)</code></b> có chữ ký <code>pub fn split_at(&amp;self, mid: usize) -&gt; (&amp;[T], &amp;[T])</code>. Chỉ cần mượn đọc nên mảng không cần <code>mut</code>. Trả về một <b>tuple</b> hai slice: trái <code>[0, mid)</code>, phải <code>[mid, len)</code>, cùng trỏ vào mảng gốc (xem bước 5 của Mô phỏng 6-2). Tuple sẽ học ở chương sau.</li>
+  <li><b><code>contains(&amp;99)</code></b> nhận <code>&amp;T</code>: chỉ mượn giá trị để so sánh.</li>
+ </ul>
+ <p>Quên <code>mut</code> khi gọi method <code>&amp;mut self</code>, bạn gặp lại người quen E0596:</p>
+<pre class="err"><code><span class="e">error[E0596]</span>: cannot borrow `a` as mutable, as it is not declared as mutable
+ --&gt; e8.rs:3:5
+  |
+3 |     a.sort();
+  |     ^ cannot borrow as mutable
+  |
+help: consider changing this to be mutable
+  |
+2 |     let mut a = [3, 1, 2];
+  |         +++</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th>Chữ ký (rút gọn)</th><th>Cần <code>mut</code>?</th><th>Trả về</th></tr>
+  <tr><td><code>reverse()</code></td><td><code>&amp;mut self</code></td><td>✅</td><td>(sửa tại chỗ)</td></tr>
+  <tr><td><code>sort()</code></td><td><code>&amp;mut self</code></td><td>✅</td><td>(sửa tại chỗ)</td></tr>
+  <tr><td><code>len()</code></td><td><code>&amp;self</code></td><td>❌</td><td><code>usize</code></td></tr>
+  <tr><td><code>concat()</code></td><td><code>&amp;self</code></td><td>❌</td><td><code>Vec&lt;T&gt;</code> <b>mới</b></td></tr>
+  <tr><td><code>split_at(mid)</code></td><td><code>&amp;self</code></td><td>❌</td><td><code>(&amp;[T], &amp;[T])</code></td></tr>
+  <tr><td><code>contains(&amp;x)</code></td><td><code>&amp;self</code></td><td>❌</td><td><code>bool</code></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">memset, memcpy, memcmp phiên bản an toàn (bổ sung)</div>
+  <div class="scroll"><table>
+   <tr><th>Rust</th><th>C tương đương</th><th>Ghi chú</th></tr>
+   <tr><td><code>buf.fill(0xFF)</code></td><td><code>memset(buf, 0xFF, n)</code></td><td></td></tr>
+   <tr><td><code>buf[2..5].copy_from_slice(&amp;src)</code></td><td><code>memcpy(&amp;buf[2], src, 3)</code></td><td><b>Panic nếu hai bên khác độ dài</b>, không ghi tràn</td></tr>
+   <tr><td><code>buf.starts_with(&amp;[0xFF, 0xFF])</code></td><td><code>memcmp(buf, hdr, 2) == 0</code></td><td>Kiểm tra header</td></tr>
+   <tr><td><code>buf.iter().position(|&amp;b| b == 0xBB)</code></td><td>vòng <code>for</code> tự tìm</td><td>Trả <code>Option&lt;usize&gt;</code></td></tr>
+   <tr><td><code>frame.split(|&amp;b| b == 0x7E)</code></td><td><code>strtok</code> cho byte</td><td>Tách frame theo byte phân cách</td></tr>
+  </table></div>
+<pre><code>let mut buf = [0_u8; 8];
+buf.fill(0xFF);                   // ≈ memset(buf, 0xFF, 8)
+let src = [0xAA, 0xBB, 0xCC];
+buf[2..5].copy_from_slice(&amp;src);  // ≈ memcpy(&amp;buf[2], src, 3), có kiểm tra độ dài
+let frame = [0x7E, 0x01, 0x02, 0x7E, 0x03];
+for chunk in frame.split(|&amp;b| b == 0x7E) {
+    if !chunk.is_empty() {
+        println!("[7] split(0x7E) chunk  : {chunk:02X?}");
+    }
+}</code></pre>
+<pre class="term"><code>[7] fill(0xFF)         : [FF, FF, FF, FF, FF, FF, FF, FF]
+[7] copy_from_slice    : [FF, FF, AA, BB, CC, FF, FF, FF]
+[7] starts_with([0xFF, 0xFF]) = true, iter().position(0xBB) = Some(3)
+[7] split(0x7E) chunk  : [01, 02]
+[7] split(0x7E) chunk  : [03]</code></pre>
+  <p>Và đây là điều <code>memcpy</code> không bao giờ làm cho bạn: copy 3 byte vào chỗ chỉ có 2 byte thì dừng lại ngay (output thật):</p>
+<pre class="term"><code>copy_from_slice: source slice length (3) does not match destination slice length (2)</code></pre>
+  <p><code>split_at</code> cũng rất hợp để <b>tách frame</b>: <code>let (header, rest) = frame.split_at(2);</code>. Xem Thử sức 6-4.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Chữ ký method nói hết</div>
+  <p><code>&amp;self</code>: chỉ đọc, không cần <code>mut</code>. <code>&amp;mut self</code>: sửa tại chỗ, biến phải <code>mut</code>. Trả <code>Vec</code>: tạo dữ liệu mới trên heap. Trả <code>&amp;[T]</code>: chỉ là thẻ đánh dấu vào dữ liệu cũ.</p>
+ </div>
+
+ <h2 id="ch06-11"><small>6.11</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 6-1: Reference tới reference, và đọc trường MODE</div>
+  <p style="margin:6px 0 0">(a) Tạo <code>let a: u8 = 7; let r = &amp;a; let rr = &amp;r;</code>. In giá trị qua <code>r</code> và <code>rr</code>. <code>rr</code> có kiểu gì, nặng bao nhiêu? (b) Viết <code>fn read_mode(reg: &amp;u32) -&gt; u32</code> trả về trường MODE (bit 4..7) của một "thanh ghi" truyền vào bằng reference.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn read_mode(reg: &amp;u32) -&gt; u32 {
+    (*reg &gt;&gt; 4) &amp; 0xF
+}
+
+fn main() {
+    let a: u8 = 7;
+    let r = &amp;a;
+    let rr = &amp;r; // reference tới reference: &amp;&amp;u8
+    println!("a = {a}, *r = {}, **rr = {}, rr = {rr}", *r, **rr);
+    println!("type: r = &amp;u8 ({} byte), rr = &amp;&amp;u8 ({} byte)", size_of_val(&amp;r), size_of_val(&amp;rr));
+    let ctrl_reg: u32 = 0b1010_0110_0001;
+    println!("ctrl_reg = {ctrl_reg:#014b}, MODE = {:#06b}", read_mode(&amp;ctrl_reg));
+}</code></pre>
+<pre class="term"><code>a = 7, *r = 7, **rr = 7, rr = 7
+type: r = &amp;u8 (8 byte), rr = &amp;&amp;u8 (8 byte)
+ctrl_reg = 0b101001100001, MODE = 0b0110</code></pre>
+  <p style="margin:6px 0 0"><code>rr</code> có kiểu <code>&amp;&amp;u8</code>. <code>println!("{rr}")</code> vẫn in <code>7</code> vì Display tự deref nhiều lớp. Mọi reference đều 8 byte trên máy 64-bit, không phụ thuộc kiểu được trỏ tới.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 6-2: Bộ đếm, LED, và một lỗi borrow cần sửa</div>
+  <p style="margin:6px 0 0">(a) Viết <code>fn increment(counter: &amp;mut u32)</code>, gọi 3 lần. (b) Đoạn sau không compile, hãy sửa bằng cách <b>đổi thứ tự</b>, không xóa dòng nào:</p>
+<pre><code>let mut x = 10;
+let r1 = &amp;x;
+let r2 = &amp;mut x;
+*r2 += 5;
+println!("r1 = {r1}");
+println!("x = {x}");</code></pre>
+  <p style="margin:6px 0 0">(c) Viết <code>fn toggle(led_on: &amp;mut bool)</code> và <code>fn report(led_on: &amp;bool) -&gt; &amp;'static str</code> trả <code>"ON"</code>/<code>"OFF"</code>. Toggle 3 lần, mỗi lần in trạng thái.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn increment(counter: &amp;mut u32) {
+    *counter += 1;
+}
+fn toggle(led_on: &amp;mut bool) {
+    *led_on = !*led_on;
+}
+fn report(led_on: &amp;bool) -&gt; &amp;'static str {
+    if *led_on { "ON" } else { "OFF" }
+}
+
+fn main() {
+    let mut count = 0;
+    increment(&amp;mut count);
+    increment(&amp;mut count);
+    increment(&amp;mut count);
+    println!("count = {count}");
+
+    // (b) bản đã sửa: dùng xong r1 rồi mới &amp;mut
+    let mut x = 10;
+    let r1 = &amp;x;
+    println!("r1 = {r1}");
+    let r2 = &amp;mut x;
+    *r2 += 5;
+    println!("x = {x}");
+
+    let mut led = false;
+    for _ in 0..3 {
+        toggle(&amp;mut led);
+        println!("LED: {}", report(&amp;led));
+    }
+}</code></pre>
+<pre class="term"><code>count = 3
+r1 = 10
+x = 15
+LED: ON
+LED: OFF
+LED: ON</code></pre>
+  <p style="margin:6px 0 0">Ở (b), chuyển <code>println!("r1 = {r1}")</code> lên ngay sau <code>let r1</code>: lượt mượn đọc hết hạn trước khi <code>&amp;mut</code> ra đời (NLL). Bản C của (a) là <code>void increment(uint32_t *c) { (*c)++; }</code>, nhưng nhìn chỗ gọi <code>increment(&amp;count)</code> thì không biết hàm có sửa hay không.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 6-3: Trung bình mẫu ADC</div>
+  <p style="margin:6px 0 0">Viết <code>fn average(samples: &amp;[u16]) -&gt; u16</code>, gọi được với cả mảng lẫn một phần mảng. Dùng nó tính trung bình trượt cửa sổ 4 mẫu. Thêm <code>fn clear(region: &amp;mut [u8])</code> đặt về 0 một vùng của buffer.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn average(samples: &amp;[u16]) -&gt; u16 {
+    let mut sum: u32 = 0;
+    for &amp;s in samples {
+        sum += u32::from(s);
+    }
+    (sum / samples.len() as u32) as u16
+}
+
+fn clear(region: &amp;mut [u8]) {
+    for b in region {
+        *b = 0;
+    }
+}
+
+fn main() {
+    let adc = [1000_u16, 1020, 980, 1010, 3000, 990, 1005, 995];
+    println!("average(&amp;adc)       = {}", average(&amp;adc)); // &amp;[u16; 8] → &amp;[u16]
+    println!("average(&amp;adc[..4])  = {}", average(&amp;adc[..4]));
+    for i in 0..=adc.len() - 4 {
+        let window = &amp;adc[i..i + 4];
+        println!("window[{i}..{}] = {window:?} → avg {}", i + 4, average(window));
+    }
+    let mut buf = [0xFF_u8; 6];
+    clear(&amp;mut buf[2..4]);
+    println!("buf = {buf:02X?}");
+}</code></pre>
+<pre class="term"><code>average(&amp;adc)       = 1250
+average(&amp;adc[..4])  = 1002
+window[0..4] = [1000, 1020, 980, 1010] → avg 1002
+window[1..5] = [1020, 980, 1010, 3000] → avg 1502
+window[2..6] = [980, 1010, 3000, 990] → avg 1495
+window[3..7] = [1010, 3000, 990, 1005] → avg 1501
+window[4..8] = [3000, 990, 1005, 995] → avg 1497
+buf = [FF, FF, 00, 00, FF, FF]</code></pre>
+  <p style="margin:6px 0 0"><code>&amp;adc</code> kiểu <code>&amp;[u16; 8]</code> tự chuyển (coerce) thành <code>&amp;[u16]</code>, nên một hàm dùng được cho mọi độ dài. Cộng dồn bằng <code>u32</code> để không tràn (8 × 3000 &gt; 65535). Để ý mẫu nhiễu <code>3000</code> kéo lệch mọi cửa sổ chứa nó: đó là lý do lọc nhiễu ADC hay dùng trung vị (Thử sức 6-4).</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 6-4: Trung vị, kiểm tra frame UART, đảo một đoạn</div>
+  <p style="margin:6px 0 0">(a) <code>fn median(data: &amp;[i32]) -&gt; i32</code> không được làm thay đổi dữ liệu gốc. (b) Frame UART dạng <code>[header 2 byte | payload | checksum 1 byte]</code>, checksum = XOR các byte payload. Viết <code>fn check_frame(frame: &amp;[u8]) -&gt; bool</code> dùng <code>split_at</code>. (c) Đảo ngược <b>chỉ</b> đoạn index 1..5 của <code>[1, 2, 3, 4, 5, 6]</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn median(data: &amp;[i32]) -&gt; i32 {
+    let mut sorted = data.to_vec();   // sort bản copy, không đụng dữ liệu gốc
+    sorted.sort();
+    sorted[sorted.len() / 2]
+}
+
+fn check_frame(frame: &amp;[u8]) -&gt; bool {
+    let (_header, rest) = frame.split_at(2);
+    let (payload, checksum) = rest.split_at(rest.len() - 1);
+    let mut x = 0u8;
+    for &amp;b in payload {
+        x ^= b;
+    }
+    x == checksum[0]
+}
+
+fn main() {
+    let readings = [42, 7, 99, -3, 15];
+    println!("median = {}, readings vẫn = {readings:?}", median(&amp;readings));
+    let good = [0xAA, 0x55, 0x01, 0x02, 0x03, 0x00];
+    let bad = [0xAA, 0x55, 0x01, 0x02, 0x03, 0x07];
+    println!("good frame: {}, bad frame: {}", check_frame(&amp;good), check_frame(&amp;bad));
+    let mut bytes = [1, 2, 3, 4, 5, 6];
+    bytes[1..5].reverse();
+    println!("bytes[1..5].reverse() → {bytes:?}");
+}</code></pre>
+<pre class="term"><code>median = 15, readings vẫn = [42, 7, 99, -3, 15]
+good frame: true, bad frame: false
+bytes[1..5].reverse() → [1, 5, 4, 3, 2, 6]</code></pre>
+  <p style="margin:6px 0 0">(a) <code>data</code> là <code>&amp;[i32]</code> nên không sort trực tiếp được (<code>sort</code> cần <code>&amp;mut</code>), phải <code>to_vec()</code> ra bản copy. (b) Hai lần <code>split_at</code>, không copy byte nào. Frame tốt: <code>1 ^ 2 ^ 3 = 0</code>, khớp checksum <code>0x00</code>. (c) Method gọi trên slice của mảng, nên chỉ đoạn giữa bị đảo.</p>
+ </div>
+
+ <h2 id="ch06-12"><small>6.12</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>let r = &amp;value;</code> với <code>value: i32</code>. <code>println!("{}", r)</code> in ra gì? <span class="o">A. Địa chỉ · B. Giá trị của value</span></li>
+  <li><code>let t: i32 = r;</code> (với <code>r: &amp;i32</code>) có compile không? <span class="o">A. Có · B. Không, E0308</span></li>
+  <li><code>const int *const p = &amp;v;</code> trong C tương đương Rust nào? <span class="o">A. <code>let p = &amp;v;</code> · B. <code>let mut p = &amp;mut v;</code></span></li>
+  <li><code>let x = 5; let r = &amp;mut x;</code> báo lỗi gì? <span class="o">A. E0594 · B. E0596 · C. E0499</span></li>
+  <li><code>let mut x = 5; let r = &amp;x; *r = 6;</code> báo lỗi gì? <span class="o">A. E0594 · B. E0596 · C. Không lỗi</span></li>
+  <li>Đoạn <code>let mut n = 1; let a = &amp;n; let b = &amp;mut n; *b = 2;</code> có compile không? <span class="o">A. Có · B. Không</span></li>
+  <li><code>&amp;a[2..5]</code> có bao nhiêu phần tử? <span class="o">A. 2 · B. 3 · C. 4</span></li>
+  <li><code>size_of::&lt;&amp;[i32]&gt;()</code> trên máy 64-bit bằng bao nhiêu? <span class="o">A. 8 · B. 16 · C. Tùy độ dài slice</span></li>
+  <li>Trong <code>for x in &amp;arr[..]</code>, <code>x</code> có kiểu gì? <span class="o">A. i32 · B. &amp;i32</span></li>
+  <li><code>[a1, a2].concat()</code> trả về kiểu gì? <span class="o">A. &amp;[i32] · B. Vec&lt;i32&gt; · C. [i32; 6]</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td><code>Display</code> của reference in giá trị được trỏ tới (tự deref). Muốn địa chỉ thì dùng <code>{:p}</code></td></tr>
+  <tr><td>2</td><td><b>B</b></td><td><code>&amp;i32</code> và <code>i32</code> là hai kiểu khác nhau, phải viết <code>*r</code></td></tr>
+  <tr><td>3</td><td><b>A</b></td><td>Mặc định không sửa dữ liệu (<code>&amp;</code>) và không đổi con trỏ (không <code>mut</code>)</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Referent không <code>mut</code> thì không cho mượn ghi</td></tr>
+  <tr><td>5</td><td><b>A</b></td><td>Ghi qua một <code>&amp;</code> reference</td></tr>
+  <tr><td>6</td><td><b>A</b></td><td>NLL: <code>a</code> không được dùng sau khi có <code>b</code>, lượt mượn đọc đã hết (chỉ có warning unused variable)</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td><code>end − start</code> = 3</td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Fat pointer: con trỏ + len (đã đo bằng code)</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Duyệt slice cho ra reference. Muốn giá trị thì <code>for &amp;x in …</code></td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Kết quả có độ dài mới nên phải tạo dữ liệu mới trên heap. Đã in kiểu: <code>alloc::vec::Vec&lt;i32&gt;</code></td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Reference <code>&amp;T</code> ≈ con trỏ C, nhưng <b>chỉ đọc mặc định, không null, không dangling</b>. <code>{:p}</code> in địa chỉ, <code>println!("{}")</code> tự deref.</li>
+   <li>Borrow: <code>&amp;x</code> để đọc, <code>&amp;mut x</code> để đọc và ghi (<code>x</code> phải <code>mut</code>). Borrower giữ reference, referent là giá trị bị mượn.</li>
+   <li>Luật vàng: <b>nhiều người đọc HOẶC một người ghi</b>. Mã lỗi: E0594, E0596, E0499, E0502. NLL: lượt mượn hết hạn ở lần dùng cuối.</li>
+   <li>Slice <code>&amp;[T]</code> mượn một đoạn liên tiếp: <code>&amp;a[s..e]</code>, <code>..=</code>, <code>..</code>. Là fat pointer (ptr + len), luôn kiểm tra biên.</li>
+   <li>Duyệt: <code>for i in s</code> cho <code>&amp;T</code>, <code>for &amp;i in s</code> cho <code>T</code>. <code>i32 + &amp;i32</code> hợp lệ nhờ <code>impl Add&lt;&amp;i32&gt; for i32</code>.</li>
+   <li>Method: <code>reverse</code>/<code>sort</code> là <code>&amp;mut self</code>; <code>len</code>/<code>contains</code>/<code>split_at</code> là <code>&amp;self</code>; <code>concat</code> trả <code>Vec</code> mới.</li>
+   <li>Khác C: cặp <code>(ptr, len)</code> gom thành <code>&amp;[T]</code>, <code>const</code> là mặc định, và luật đọc/ghi được kiểm tra <b>lúc compile</b>.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 6</span><span>Tiếp theo: Rẽ nhánh: if, match và phép toán bit · Udemy bài 32</span></div>
+</div></div>
+</section>

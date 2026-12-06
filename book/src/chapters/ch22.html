@@ -1,0 +1,1128 @@
+<section class="chapter" id="ch22" data-title="Macro: code viết ra code">
+<div class="band"><div class="page">
+<div class="head"><span>Phần V · Tổ chức và nâng cao</span><span>Udemy bài 182–194</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 22</div>
+  <h1>Macro: cái máy làm bánh có nhiều khuôn</h1>
+  <p class="orig">Macros (declarative macros, đến bài 194)</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Metaprogramming là gì, và vì sao macro Rust an toàn hơn <code>#define</code></li>
+    <li>Viết <code>macro_rules!</code> đầu tiên, xem code sau khi mở rộng</li>
+    <li>Token, token tree, và macro chạy ở đâu trong quá trình biên dịch</li>
+    <li>Metavariable, fragment specifier, repetition <code>$( ),*</code></li>
+    <li>Sinh struct, <code>new()</code>, getter/setter hàng loạt; ghép tên bằng <code>paste</code></li>
+    <li>Hygiene: vì sao biến trong macro không đè biến của bạn, còn hàm thì có thể trùng</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Lời gọi hello kiran đi vào máy có ba khuôn, khuôn thứ hai vừa khít và dập ra dòng println">
+   <text x="20" y="20" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">BỘT: TOKEN BẠN ĐƯA VÀO</text>
+   <g font-family="JetBrains Mono,monospace" font-size="15" font-weight="700" text-anchor="middle">
+    <rect x="20" y="30" width="64" height="32" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="52" y="52" fill="var(--ink)">hello</text>
+    <rect x="90" y="30" width="28" height="32" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="104" y="52" fill="var(--ink)">!</text>
+    <rect x="124" y="30" width="118" height="32" rx="4" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="183" y="52" fill="var(--acc)">("kiran")</text>
+   </g>
+   <path d="M150 64 L150 84" stroke="var(--ink)" stroke-width="3"/><path d="M143 80 150 92 157 80Z" fill="var(--ink)"/>
+   <rect x="20" y="94" width="420" height="132" rx="8" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="34" y="114" font-size="12" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">MÁY macro_rules! hello · thử khuôn từ trên xuống</text>
+   <g font-family="JetBrains Mono,monospace" font-size="14">
+    <rect x="34" y="122" width="300" height="28" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/><text x="46" y="141" fill="var(--mute)">khuôn 1: ()</text><text x="350" y="141" font-size="14" fill="var(--mute)">✗ không vừa</text>
+    <rect x="34" y="156" width="300" height="28" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="46" y="175" fill="var(--ink)">khuôn 2: ($name:literal)</text><text x="350" y="175" font-size="14" font-weight="700" fill="var(--acc)">✓ vừa khít</text>
+    <rect x="34" y="190" width="300" height="28" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/><text x="46" y="209" fill="var(--mute)">khuôn 3: ($a:literal, $b:literal)</text>
+   </g>
+   <path d="M150 228 L150 246" stroke="var(--acc)" stroke-width="3"/><path d="M143 242 150 254 157 242Z" fill="var(--acc)"/>
+   <rect x="20" y="256" width="420" height="36" rx="4" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="32" y="279" font-size="14" font-weight="600" font-family="JetBrains Mono,monospace" fill="var(--ink)">println!("Hello, {}", "kiran");</text>
+  </svg>
+  <figcaption><b>Hình 22-1.</b> Macro là máy làm bánh: bạn đổ "bột" (token) vào, máy thử từng khuôn từ trên xuống, khuôn đầu tiên vừa khít thì dập ra "bánh" (code). Chỗ lõm có tên <code>$name</code> là nơi nhận nhân bạn đưa vào.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Dân C ai cũng từng viết <code>#define MAX(a,b) ((a)&gt;(b)?(a):(b))</code>, rồi một ngày gọi <code>MAX(read_adc(), 150)</code> và ADC bị đọc hai lần. Preprocessor của C chỉ biết cắt dán văn bản. Macro của Rust cũng "sinh code", nhưng nó hiểu cấu trúc của code, nên tránh được phần lớn những cú lừa đó.</p>
+ <p>Hình ảnh xuyên suốt chương: <b>cái máy làm bánh có nhiều khuôn</b>. Mỗi khuôn là một <b>rule</b>. Bột là các <b>token</b> bạn đưa vào. Máy thử khuôn từ trên xuống; khuôn nào vừa thì dập ra bánh, tức đoạn code được dán vào đúng chỗ gọi. Khuôn có thể có chỗ lõm để nhận nhân (<code>$name</code>), có thể là khay nhiều ô để dập nhiều bánh một lúc (repetition).</p>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Section này vẫn đang được giảng viên viết tiếp</div>
+  <p>Section 22 là phần giảng viên mới bổ sung, không có trong file slide PDF. Khóa hiện dừng ở bài 194 (giảng viên ghi "Next videos coming soon", cập nhật 22/08/2025). Phần <b>procedural macro</b> (derive, attribute-like, function-like) chưa phát hành, nên chương này chỉ học <b>declarative macro</b> (<code>macro_rules!</code>). Sách sẽ bổ sung khi có video mới.</p>
+ </div>
+
+ <h2 id="ch22-1"><small>22.1 <i>· bài 182</i></small>Metaprogramming: code viết ra code</h2>
+ <p><b>Metaprogramming</b> là viết code để sinh ra, biến đổi hoặc phân tích code khác, lúc biên dịch hoặc lúc chạy. Macro là <b>một</b> cách làm metaprogramming. Lợi ích: bớt lặp code (boilerplate); sửa một chỗ là mọi nơi dùng đều đổi; và làm được việc hàm thường bó tay: số tham số thay đổi, sinh cả struct/impl/fn, kiểm tra chuỗi format lúc biên dịch.</p>
+ <p>C làm metaprogramming bằng <b>preprocessor</b>: <code>#define</code>, <code>#include</code>, <code>#if</code>. Nó chỉ <b>thay văn bản</b>, chạy trước khi compiler thật sự đọc code:</p>
+<pre><code>#define DEFINE_VEC(T)      \
+    struct vec_##T {       \
+        T *data;           \
+        size_t len;        \
+        size_t cap;        \
+    };
+
+DEFINE_VEC(int)   // → struct vec_int  { int  *data; size_t len; size_t cap; };
+DEFINE_VEC(char)  // → struct vec_char { char *data; size_t len; size_t cap; };</code></pre>
+ <p><code>##</code> là toán tử <b>ghép token</b>: <code>vec_##T</code> với <code>T = int</code> thành <code>vec_int</code>. Bản Rust tương đương <b>(bổ sung)</b>: <code>macro_rules!</code> không ghép được định danh, nên ta truyền luôn tên struct mới làm tham số.</p>
+ <div class="lcap">Listing 22-1 <span>trích từ projects/s22_182_macro_intro/src/main.rs</span></div>
+<pre><code>macro_rules! define_vec {
+    ($name:ident, $t:ty) =&gt; {
+        #[derive(Debug, Default)]
+        struct $name {
+            data: Vec&lt;$t&gt;,
+        }
+        impl $name {
+            fn push(&amp;mut self, x: $t) { self.data.push(x); }
+            fn len(&amp;self) -&gt; usize { self.data.len() }
+        }
+    };
+}
+define_vec!(VecI32, i32); // sinh ra struct VecI32 { data: Vec&lt;i32&gt; } + impl
+define_vec!(VecU8, u8);   // sinh ra struct VecU8  { data: Vec&lt;u8&gt; }  + impl
+
+macro_rules! square {
+    ($x:expr) =&gt; { $x * $x };
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_182_macro_intro
+[1] VecI32 { data: [-5, 7] } (len = 2)
+[1] VecU8 { data: [171] } (len = 1)
+<span class="hl">[2] square!(1 + 2) = 9</span>
+<span class="hl">[2] square!(next(&amp;mut c)) = 2, c = 2 (next() bị gọi 2 lần)</span>
+[3] vec! = [1, 2, 3], format! = 3 phần tử
+[3] assert_eq! ok
+[4] BUILD_INFO = profile=debug, target=x86_64-pc-windows-gnu
+[4] Package = s22_182_macro_intro v0.1.0</code></pre>
+
+ <h3>C thay văn bản, Rust thay trên cây (bổ sung)</h3>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 250" role="img" aria-label="Macro C dán văn bản 1+2*1+2 bằng 5, macro Rust giữ 1+2 thành một nút nên bằng 9">
+  <text x="20" y="22" class="lab" font-size="13">C: #define SQUARE(x) x*x</text>
+  <text x="20" y="54" font-size="15">SQUARE(1+2)  →  dán chữ:</text>
+  <g font-size="20" font-weight="600" text-anchor="middle"><text x="50" y="104">1</text><text x="80" y="104">+</text><text x="110" y="104" style="fill:var(--red)">2</text><text x="140" y="104" style="fill:var(--red)">*</text><text x="170" y="104" style="fill:var(--red)">1</text><text x="200" y="104">+</text><text x="230" y="104">2</text></g>
+  <rect x="96" y="80" width="88" height="34" fill="none" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="20" y="150" font-size="14" style="fill:var(--mute)">* được tính trước: 1 + (2*1) + 2</text>
+  <text x="20" y="186" font-size="20" font-weight="700" style="fill:var(--red)">= 5 ✗</text>
+  <line x1="320" y1="20" x2="320" y2="230" stroke="var(--rule)" stroke-width="2"/>
+  <text x="340" y="22" class="lab" font-size="13">Rust: ($x:expr) =&gt; { $x * $x }</text>
+  <text x="340" y="54" font-size="15">square!(1 + 2)  →  dán NÚT:</text>
+  <circle cx="480" cy="92" r="20" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="480" y="99" text-anchor="middle" font-size="20" font-weight="700">*</text>
+  <rect x="360" y="140" width="100" height="40" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="410" y="166" text-anchor="middle" font-size="16">1 + 2</text>
+  <rect x="500" y="140" width="100" height="40" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="550" y="166" text-anchor="middle" font-size="16">1 + 2</text>
+  <path d="M468 110 L420 138" stroke="var(--ink)" stroke-width="2"/><path d="M492 110 L540 138" stroke="var(--ink)" stroke-width="2"/>
+  <text x="340" y="212" font-size="14" style="fill:var(--mute)">$x là MỘT nút biểu thức, như có ngoặc</text>
+  <text x="340" y="240" font-size="20" font-weight="700" style="fill:var(--ok)">= 9 ✓</text>
+ </svg></div><figcaption><b>Hình 22-2.</b> Khác biệt quan trọng nhất: preprocessor C dán chữ nên dính bẫy ưu tiên toán tử; <code>$x:expr</code> của Rust bắt cả biểu thức thành một nút trên cây cú pháp (AST).</figcaption></figure>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Nhưng macro Rust vẫn CHÉP biểu thức</div>
+  <p><code>square!(next(&amp;mut c))</code> gọi <code>next()</code> <b>2 lần</b> (dòng [2] ở trên: <code>c = 2</code>), y như bẫy <code>SQUARE(a++)</code> của C. Biểu thức có tác dụng phụ thì gán vào biến trước, hoặc viết hàm thay vì macro (Thử sức 22-1).</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bảng so sánh các kiểu metaprogramming</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C preprocessor</th><th>C++ template + constexpr</th><th>Rust <code>macro_rules!</code></th><th>Rust proc macro</th><th>Rust <code>build.rs</code></th></tr>
+   <tr><td>Làm việc trên</td><td>text</td><td>kiểu + giá trị compile-time</td><td><b>token tree</b></td><td>token stream (code Rust chạy lúc biên dịch)</td><td>file, môi trường build</td></tr>
+   <tr><td>Lúc nào</td><td>trước compile</td><td>lúc compile</td><td>lúc compile, trước type check</td><td>lúc compile</td><td><b>trước</b> khi compile crate</td></tr>
+   <tr><td>Hiểu cú pháp?</td><td>không</td><td>có (kiểu)</td><td>có (biểu thức, kiểu, ident…)</td><td>có (tự parse)</td><td>—</td></tr>
+   <tr><td>Hygiene</td><td>không</td><td>—</td><td>có (biến cục bộ)</td><td>tùy cách viết</td><td>—</td></tr>
+   <tr><td>Ví dụ</td><td><code>#define MAX(a,b)</code></td><td><code>std::vector&lt;T&gt;</code></td><td><code>vec!</code>, <code>println!</code></td><td><code>#[derive(Debug)]</code>, <code>#[tokio::main]</code></td><td>sinh binding, nhúng version</td></tr>
+  </table></div>
+  <p><b>Reflection</b> (chương trình tự xem và sửa cấu trúc của chính nó lúc chạy) có sẵn trong Java, C#; Rust và C++ <b>không có</b>, Rust chỉ mô phỏng được bằng crate ngoài.</p>
+ </div>
+ <p><b>(bổ sung) <code>build.rs</code></b> là file Rust chạy <b>trước</b> khi biên dịch crate: sinh code, dịch thư viện C, đọc file cấu hình. Dòng [4] ở trên là chuỗi do <code>build.rs</code> "nướng" vào binary qua <code>println!("cargo:rustc-env=BUILD_INFO=...")</code>, rồi <code>main.rs</code> đọc bằng macro <code>env!("BUILD_INFO")</code> lúc biên dịch.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">build.rs và macro có mặt khắp nơi trong firmware Rust</div>
+  <p><code>build.rs</code>: nhúng phiên bản hay git hash vào binary, copy <code>memory.x</code> (linker script) cho <code>cortex-m-rt</code>, dịch thư viện C của hãng (ESP-IDF) qua <code>cc</code>/<code>bindgen</code>, sinh code thanh ghi từ file SVD. Macro: <code>#[entry]</code> đánh dấu <code>main</code> của firmware, <code>#[interrupt]</code> khai báo ISR, <code>defmt::info!</code> log siêu nhẹ (chuỗi format nằm ở PC, không nằm trong flash). So với C: <code>#define GPIO_OUT (*(volatile uint32_t*)0x50000504)</code>, không kiểm tra kiểu, không hygiene.</p>
+ </div>
+ <h3>Hai nhóm macro, và những macro bạn đã dùng</h3>
+ <ul class="notes">
+  <li><b>Declarative</b> (<code>macro_rules!</code>): khớp mẫu, viết ngay trong crate. Ví dụ <code>vec!</code>, <code>println!</code>, <code>panic!</code>, <code>assert_eq!</code>.</li>
+  <li><b>Procedural</b> (crate riêng, <code>proc-macro = true</code>), ba loại: derive <code>#[derive(Debug, Clone)]</code>; attribute-like <code>#[route(GET, "/")]</code>, <code>#[tokio::main]</code>; function-like <code>sql!(SELECT ..)</code>. Phần này giảng viên sẽ ra sau. <code>#[test]</code> là attribute built-in.</li>
+ </ul>
+ <p>Dấu <code>!</code> báo cho compiler: đây là <b>lời gọi macro</b>. Vì sao <code>println!</code> phải là macro? (1) Số tham số thay đổi, mà Rust không có hàm variadic như <code>printf(const char*, ...)</code>. (2) Chuỗi format được kiểm tra <b>lúc biên dịch</b>:</p>
+<pre class="err"><code>error: 2 positional arguments in format string, but there is 1 argument
+ --&gt; e1.rs:3:15
+  |
+3 |     println!("{} {}", name);
+  |               ^^ ^^   ----</code></pre>
+ <p>Trong C, <code>printf("%d %d\n", x);</code> vẫn compile (cùng lắm một warning), lúc chạy đọc rác trên stack: UB.</p>
+
+ <h2 id="ch22-2"><small>22.2 <i>· bài 183</i></small>Khuôn đầu tiên: macro_rules!</h2>
+ <p><b>Declarative macro</b> (macro khai báo) là macro viết bằng <code>macro_rules!</code>: bạn khai báo một bộ mẫu và đoạn code thay thế cho từng mẫu. Lời gọi được <b>mở rộng tại chỗ</b> (in-place expansion) lúc biên dịch. Khác hàm: hàm là một lần nhảy (call) lúc chạy.</p>
+ <div class="lcap">Listing 22-2 <span>trích từ projects/s22_183_declarative_macros/src/main.rs</span></div>
+<pre><code>macro_rules! hello_world {
+    () =&gt; {
+        println!("Hello, world!");
+    };
+}
+
+macro_rules! greet {
+    () =&gt; { println!("[2] rule 1: không có token"); };
+    (fw) =&gt; { println!("[2] rule 2: đúng token `fw`"); };
+    (boot now) =&gt; { println!("[2] rule 3: đúng 2 token `boot now`"); };
+}
+
+fn main() {
+    hello_world!();
+    hello_world![];
+    hello_world! {}
+    greet!();
+    greet!(fw);
+    greet!(boot now);
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_183_declarative_macros
+Hello, world!
+Hello, world!
+Hello, world!
+[2] rule 1: không có token
+[2] rule 2: đúng token `fw`
+[2] rule 3: đúng 2 token `boot now`
+[3] trong macro: x = 10
+[3] ngoài macro: x = 1 (không bị macro ghi đè)
+[4] [BOOT] clock ok, uart ok, gpio ok</code></pre>
+ <p><b>Giải phẫu một khuôn:</b> <code>macro_rules!</code> là cú pháp của compiler, theo sau là tên macro. Mỗi <b>rule</b> có dạng <code>(matcher) =&gt; { transcriber };</code>.</p>
+ <ul class="notes">
+  <li><b>Matcher</b>: mẫu token cần khớp (ở <code>hello_world</code> là rỗng). Viết trong <code>()</code>, <code>[]</code> hay <code>{}</code> đều được; quy ước dùng <code>()</code> cho matcher, <code>{}</code> cho transcriber.</li>
+  <li><b>Transcriber</b>: code được phát ra khi mẫu khớp. Các rule ngăn cách bằng <code>;</code> (rule cuối có thể bỏ).</li>
+  <li>Gọi bằng <code>!()</code>, <code>![]</code> hoặc <code>!{}</code>; ở vị trí câu lệnh, dạng <code>{}</code> không cần <code>;</code> cuối.</li>
+  <li><b>(bổ sung)</b> Nhiều rule được thử từ trên xuống. <code>fw</code> trong matcher là <b>token cố định</b>, chỉ khớp khi gọi đúng <code>greet!(fw)</code>. Muốn nhận "giá trị bất kỳ" phải dùng metavariable (mục 22.5).</li>
+ </ul>
+ <p>Hai lỗi đầu tiên ai cũng gặp. Quên <code>!</code>, compiler tưởng gọi hàm, và gợi ý luôn:</p>
+<pre class="err"><code><span class="e">error[E0423]</span>: cannot find function `hello_world` in this scope
+ --&gt; e2.rs:2:13
+  |
+2 | fn main() { hello_world(); }
+  |             ^^^^^^^^^^^ not found in this scope
+  |
+  = note: a macro named `hello_world` exists in another namespace
+help: use `!` to invoke the macro
+  |
+2 | fn main() { hello_world!(); }
+  |                        +</code></pre>
+ <p>Đổ bột mà không khuôn nào vừa:</p>
+<pre class="err"><code>error: no rules expected `1`
+ --&gt; e3.rs:2:26
+  |
+1 | macro_rules! hello_world { () =&gt; { println!("Hello, world!"); }; }
+  | ------------------------ when calling this macro
+2 | fn main() { hello_world!(1); }
+  |                          ^ no rules expected this token in macro call
+  |
+  = note: while trying to match end of macro</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Định nghĩa trước, dùng sau (bổ sung)</div>
+  <p><code>macro_rules!</code> có <b>textual scope</b>: compiler đọc file từ trên xuống, macro chỉ dùng được <b>sau</b> chỗ định nghĩa. Dùng ở file khác thì cần <code>#[macro_export]</code> / <code>#[macro_use]</code> (mục 22.8).</p>
+<pre class="err"><code>error: cannot find macro `early` in this scope
+ --&gt; e5.rs:1:13
+  |
+1 | fn main() { early!(); }
+  |             ^^^^^ consider moving the definition of `early` before this call
+  |
+note: a macro with the same name exists, but it appears later</code></pre>
+ </div>
+ <p><b>(bổ sung) Hygiene, xem trước:</b> macro <code>make_x!</code> khai báo <code>let x = 10;</code>, nhưng <code>x = 1</code> của người gọi không bị đè (dòng [3]). Chiều ngược lại, macro cũng không thấy biến của người gọi nếu không được truyền vào (<code>E0425 … not accessible due to macro hygiene</code>). Đầy đủ ở mục 22.11.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Hàm <code>fn</code></th><th>Macro <code>macro_rules!</code></th></tr>
+  <tr><td>Khi nào xử lý</td><td>gọi lúc chạy (call/ret)</td><td><b>mở rộng lúc biên dịch</b>, dán code tại chỗ</td></tr>
+  <tr><td>Số tham số</td><td>cố định</td><td>thay đổi được</td></tr>
+  <tr><td>Sinh struct/impl/fn</td><td>không</td><td>được</td></tr>
+  <tr><td>Kiểm tra kiểu</td><td>ở chữ ký hàm</td><td>sau khi mở rộng, trên code sinh ra</td></tr>
+  <tr><td>Kích thước code</td><td>một bản trong flash</td><td>mỗi lần gọi một bản sao</td></tr>
+  <tr><td>Debug</td><td>dễ (có stack frame)</td><td>khó hơn (lỗi chỉ vào code sinh ra)</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Macro nhân bản code, flash thì có hạn</div>
+  <p><code>log_boot!()</code> dùng ở 50 chỗ là sinh code ở 50 chỗ. Trên MCU vài chục KB flash, logic dài nên đặt trong <b>hàm</b>, macro chỉ là lớp vỏ mỏng gọi hàm đó. <code>defmt</code> làm đúng như vậy.</p>
+ </div>
+
+ <h2 id="ch22-3"><small>22.3 <i>· bài 184</i></small>Mở máy ra xem: code sau khi mở rộng</h2>
+ <p>Muốn hiểu macro, hãy xem bánh nó dập ra. Giảng viên dùng <b><code>cargo expand</code></b> (cài bằng <code>cargo install cargo-expand</code>). Máy soạn sách chưa cài, nên dùng cờ của compiler <code>-Zunpretty=expanded</code>, vốn chỉ có trên nightly, bật tạm trên stable bằng <code>RUSTC_BOOTSTRAP=1</code>:</p>
+<pre class="term"><code><span class="pr">$</span> RUSTC_BOOTSTRAP=1 cargo rustc -q -p s22_184_macro_expand --bin s22_184_macro_expand -- -Zunpretty=expanded</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">RUSTC_BOOTSTRAP chỉ để học</div>
+  <p>Dùng để xem cho biết. Không đưa nó vào dự án thật.</p>
+ </div>
+ <div class="lcap">Listing 22-3 <span>projects/s22_184_macro_expand: macro và code mở rộng thật (trích phần main)</span></div>
+<pre><code>macro_rules! hello_world {
+    () =&gt; {
+        // Cặp { } dưới đây là của TRANSCRIBER — được dán nguyên vào chỗ gọi
+        {
+            println!("Hello, world!");
+        };
+    };
+}
+// ---- sau khi mở rộng ----
+fn main() {
+    { ::std::io::_print(format_args!("[1] ")); };
+    { { ::std::io::_print(format_args!("Hello, world!\n")); }; };
+    ;
+    { ::std::io::_print(format_args!("[2] Hello, world!\n")); };
+    ;
+    {
+        ::std::io::_print(format_args!("[2] rule (name): chỉ khớp khi gọi đúng hello!(name)\n"));
+    };
+    ;
+}</code></pre>
+ <ul class="notes">
+  <li><code>hello_world!()</code> thành <code>{ { ::std::io::_print(…); }; };</code>: cặp <code>{ }</code> thêm trong transcriber xuất hiện <b>y nguyên</b>. Transcriber được dán nguyên văn.</li>
+  <li>Comment không phải token, nên công cụ in lại code không giữ đúng vị trí của chúng.</li>
+  <li><code>println!</code> cũng là <code>macro_rules!</code> trong std. Rule chính <code>($($arg:tt)*) =&gt; {{ $crate::io::_print($crate::format_args_nl!($($arg)*)); }}</code> nhận <b>mọi token</b> và chuyển cho <code>format_args_nl!</code>. <code>format_args!</code> / <code>format_args_nl!</code> là macro <b>built-in</b> của compiler, nên code mở rộng dừng ở đó.</li>
+ </ul>
+ <p>🆚 Trong C, <code>gcc -E file.c</code> in code sau tiền xử lý, tương đương <code>cargo expand</code>.</p>
+ <h3>Rule <code>(name)</code> KHÔNG phải tham số</h3>
+ <p>Giảng viên thêm rule thứ hai <code>(name) =&gt; { println!("Hello, {}", name); };</code> với ý định nhận một tên, rồi gọi <code>hello!(kiran)</code>:</p>
+<pre class="err"><code>error: no rules expected `kiran`
+ --&gt; e6.rs:5:20
+  |
+1 | macro_rules! hello {
+  | ------------------ when calling this macro
+...
+5 | fn main() { hello!(kiran); }
+  |                    ^^^^^ no rules expected this token in macro call</code></pre>
+ <p>Trong matcher, <code>name</code> là <b>token cố định</b>: rule chỉ khớp khi gọi đúng <code>hello!(name)</code> (crate in ra <code>[2] rule (name): chỉ khớp khi gọi đúng hello!(name)</code>). Muốn bắt giá trị bất kỳ phải có <code>$</code>: mục 22.5. Còn quên <code>!</code> (<code>hello(kiran)</code>) thì được hai lỗi: <code>E0425 cannot find value `kiran`</code> và <code>E0423 cannot find function `hello`</code> kèm gợi ý dùng <code>!</code>.</p>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Thông báo lỗi khác với video</div>
+  <p>Giảng viên nhắc tới lỗi "expected function, found macro". Compiler 1.100 thực tế báo <code>E0423: cannot find function</code> kèm gợi ý <code>help: use `!` to invoke the macro</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Xem code mở rộng khi flash sắp đầy</div>
+  <p>Một dòng <code>info!()</code> của HAL hay <code>defmt</code> có thể sinh khá nhiều code. <code>cargo expand</code> kèm <code>cargo bloat</code> giúp tìm phần nào đang chiếm chỗ.</p>
+ </div>
+
+ <h2 id="ch22-4"><small>22.4 <i>· bài 185</i></small>Token và token tree: bột của máy</h2>
+ <p><b>Token</b> là đơn vị nhỏ nhất có nghĩa của code: keyword (<code>fn</code>), identifier (<code>main</code>, <code>hello</code>), literal (<code>"kiran"</code>, <code>42</code>, <code>'c'</code>, <code>b'a'</code>), punctuation (<code>!</code>, <code>;</code>), delimiter (<code>( ) [ ] { }</code>). Khoảng trắng và comment <b>không</b> phải token. Dấu nhiều ký tự như <code>=&gt;</code>, <code>::</code>, <code>..=</code> là <b>một</b> token; lifetime <code>'a</code> cũng vậy (bổ sung, đã kiểm chứng).</p>
+ <p><b>Token tree</b> (tt) là MỘT trong hai thứ: một token đơn (không phải ngoặc), <b>hoặc</b> một nhóm trong <code>( )</code>/<code>[ ]</code>/<code>{ }</code> chứa bên trong một dãy token tree khác. Cả nhóm chỉ tính là <b>một</b> tt, dù bên trong có bao nhiêu token.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 190" role="img" aria-label="a + 1, [x, y] { z } gồm 6 token tree ở cấp ngoài cùng">
+  <text x="20" y="22" class="lab" font-size="13">a + 1, [x, y] { z }   →   6 token tree ở cấp ngoài</text>
+  <g font-size="18" font-weight="600" text-anchor="middle">
+   <rect x="20" y="40" width="50" height="50" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="45" y="72">a</text>
+   <rect x="80" y="40" width="50" height="50" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="105" y="72">+</text>
+   <rect x="140" y="40" width="50" height="50" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="165" y="72">1</text>
+   <rect x="200" y="40" width="50" height="50" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="225" y="72">,</text>
+   <rect x="260" y="32" width="200" height="66" rx="8" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/><text x="272" y="72">[</text><text x="448" y="72">]</text>
+   <rect x="290" y="44" width="40" height="42" rx="4" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/><text x="310" y="72" font-size="16">x</text>
+   <rect x="340" y="44" width="40" height="42" rx="4" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/><text x="360" y="72" font-size="16">,</text>
+   <rect x="390" y="44" width="40" height="42" rx="4" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/><text x="410" y="72" font-size="16">y</text>
+   <rect x="470" y="32" width="120" height="66" rx="8" fill="var(--tint)" stroke="var(--blue)" stroke-width="3"/><text x="484" y="72">{</text><text x="576" y="72">}</text>
+   <rect x="510" y="44" width="40" height="42" rx="4" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/><text x="530" y="72" font-size="16">z</text>
+  </g>
+  <g font-size="13" text-anchor="middle" style="fill:var(--mute)"><text x="45" y="120">tt 1</text><text x="105" y="120">tt 2</text><text x="165" y="120">tt 3</text><text x="225" y="120">tt 4</text><text x="360" y="120">tt 5 (một nhóm)</text><text x="530" y="120">tt 6 (một nhóm)</text></g>
+  <text x="20" y="160" font-size="13" style="fill:var(--mute)">Bên trong nhóm [ ] lại có 3 tt: x , y.  Dấu &lt; &gt; KHÔNG tạo nhóm, chúng chỉ là punctuation.</text>
+ </svg></div><figcaption><b>Hình 22-3.</b> Token tree: mỗi token đơn là một tt, mỗi nhóm ngoặc là một tt chứa cây con bên trong.</figcaption></figure>
+ <p>Crate của bài dùng macro <code>token_trees!</code> (với <code>$($t:tt)*</code> và <code>stringify!</code>, sẽ học kỹ sau) để đếm và in từng tt:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_185_token_trees
+[1] a + 1                          -&gt; 3 tt: ["a", "+", "1"]
+[1] -1                             -&gt; 2 tt: ["-", "1"]
+[1] a =&gt; b :: c ..= d 'a           -&gt; 8 tt: ["a", "=&gt;", "b", "::", "c", "..=", "d", "'a"]
+<span class="hl">[2] (a + 1)                        -&gt; 1 tt: ["(a + 1)"]</span>
+[2] x [1,2] {y}                    -&gt; 3 tt: ["x", "[1,2]", "{y}"]
+[2] a + 1, [x, y] { z }            -&gt; 6 tt: ["a", "+", "1", ",", "[x, y]", "{ z }"]
+[3] hello!("kiran");               -&gt; 4 tt: ["hello", "!", "(\"kiran\")", ";"]
+[3] fn main() { hello!("kiran"); } -&gt; 4 tt: ["fn", "main", "()", "{ hello!(\"kiran\"); }"]</code></pre>
+ <p class="cap">Để ý <code>-1</code> là <b>2</b> token, và <code>fn main() {…}</code> chỉ là 4 tt ở cấp ngoài.</p>
+ <p>Delimiter phải <b>cân bằng</b>. Không cân bằng thì lỗi ngay ở bước gom token tree, trước cả khi macro được gọi, dù macro nhận mọi thứ:</p>
+<pre class="err"><code>error: mismatched closing delimiter: `}`
+ --&gt; e7.rs:2:17
+  |
+2 | fn main() { foo!(a, (b); }
+  |           -     ^        ^ mismatched closing delimiter
+  |           |     |
+  |           |     unclosed delimiter
+  |           closing delimiter possibly meant for this</code></pre>
+ <p>Vậy macro chạy ở bước nào? Bấm từng bước để đi qua đường ống biên dịch:</p>
+
+ <div class="sim" id="ch22-sim1"></div>
+<script>{
+const {rect,txt,line,hlfill}=SIM;
+const stage=(i)=>['text','tokens','token tree','MỞ RỘNG','AST','type check…'].map((s,k)=>rect(20+k*102,14,96,30,{stroke:k===i?'var(--acc)':'var(--rule)',sw:k===i?3:1,fill:k===i?hlfill('var(--acc)'):'var(--bg)',rx:4})+txt(68+k*102,34,s,{a:'middle',fs:12,w:k===i?700:400})).join('');
+const chip=(x,w,s,kind,c,y)=>{y=y||100;return rect(x,y,w,38,{stroke:c||'var(--ink)',fill:'var(--bg)',rx:4})+txt(x+w/2,y+25,s,{a:'middle',fs:15,w:600})+(kind?txt(x+w/2,y+60,kind,{a:'middle',fs:12,c:'var(--mute)'}):'');};
+const toks=()=>chip(20,90,'hello','ident')+chip(120,40,'!','punct')+chip(170,40,'(','delim','var(--acc)')+chip(220,100,'"kiran"','literal','var(--acc)')+chip(330,40,')','delim','var(--acc)')+chip(380,40,';','punct');
+const node=(x,y,w,s,c)=>rect(x,y,w,36,{stroke:c||'var(--ink)',rx:6})+txt(x+w/2,y+24,s,{a:'middle',fs:13});
+SIM.mount('ch22-sim1',{
+ title:'Mô phỏng 22-1 · Đường đi của một lời gọi macro',sub:'từ chữ đến mã máy; macro chạy ở bước 4',W:640,H:300,
+ code:['macro_rules! hello {','    ($name:literal) => {','        println!("Hello, {}", $name);','    };','}','fn main() {','    hello!("kiran");','}'],
+ steps:[
+  {l:7,t:'Văn bản thô',x:'Với compiler, main.rs lúc đầu chỉ là một dãy ký tự, kể cả khoảng trắng và comment.',d:()=>stage(0)+rect(20,90,600,60,{fill:'var(--tint)',stroke:'var(--rule)'})+txt(36,126,'    hello!("kiran");    // một dòng chữ',{fs:16})},
+  {l:7,t:'Lexing: tách token',x:'Tách thành token và bỏ khoảng trắng, comment. Mỗi token có loại: ident, punct, delim, literal.',d:()=>stage(1)+toks()+txt(20,230,'Khoảng trắng và comment đã biến mất.',{fs:13,c:'var(--mute)'})},
+  {l:7,t:'Gom thành token tree',x:'Cặp ( ) được gom thành MỘT token tree. Dòng này còn 4 tt: hello, !, ( … ), ;. Ngoặc không cân bằng thì lỗi ngay ở đây.',d:()=>stage(2)+chip(20,90,'hello','tt 1')+chip(120,40,'!','tt 2')+rect(166,92,288,54,{stroke:'var(--acc)',sw:3,fill:hlfill('var(--acc)'),rx:8})+txt(310,126,'( "kiran" )',{a:'middle',fs:16,w:600})+txt(310,170,'tt 3: một nhóm',{a:'middle',fs:12,c:'var(--mute)'})+chip(470,40,';','tt 4')},
+  {l:[2,3,7],t:'Mở rộng macro',x:'Thử rule: ($name:literal) khớp, gắn $name = "kiran", rồi dán transcriber vào chỗ gọi. println! cũng là macro nên được mở rộng tiếp, lặp tới khi hết macro (chỉ còn format_args! built-in).',d:()=>stage(3)+rect(20,70,600,44,{stroke:'var(--acc)',sw:3,rx:4})+txt(34,98,'rule ($name:literal) khớp  →  $name = "kiran"',{fs:15,w:600})+line(320,116,320,150,'var(--acc)')+rect(20,156,600,48,{fill:hlfill('var(--acc)'),stroke:'var(--acc)',rx:4})+txt(34,186,'println!("Hello, {}", "kiran");',{fs:16,w:600})+txt(20,236,'Code mới còn macro (println!)? → quay lại bước này.',{fs:13,c:'var(--mute)'})},
+  {l:6,t:'Parse thành AST',x:'Code đã mở rộng hết được parse thành cây cú pháp. Hình này rút gọn để minh họa, không phải AST thật của rustc.',d:()=>stage(4)+node(250,60,140,'fn main')+line(320,96,320,116,'var(--ink)',{sw:2})+node(250,118,140,'block')+line(320,154,320,174,'var(--ink)',{sw:2})+node(200,176,240,'gọi hàm in ra màn hình')+line(280,212,190,234,'var(--ink)',{sw:2})+line(360,212,450,234,'var(--ink)',{sw:2})+node(90,236,200,'"Hello, {}"','var(--blue)')+node(350,236,200,'"kiran"','var(--blue)')},
+  {l:6,t:'Biên dịch thật sự',x:'Phân giải tên → HIR → type check → MIR → borrow check → LLVM IR → mã máy. Macro xong việc từ trước bước này, nên nó không biết kiểu của biến: nó chỉ thấy token.',d:()=>stage(5)+['resolve tên','type check','borrow check','LLVM → máy'].map((s,k)=>rect(20+k*152,110,136,46,{stroke:'var(--ink)',rx:6})+txt(88+k*152,139,s,{a:'middle',fs:13,w:600})+(k<3?line(156+k*152,133,170+k*152,133,'var(--ink)',{sw:2}):'')).join('')+txt(20,210,'Macro không thấy kiểu: chỉ thấy cây token.',{fs:14,w:600,c:'var(--acc)'})}
+ ]});
+}</script>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Preprocessor C chỉ tôn trọng ( ) (bổ sung)</div>
+<pre><code>#define FOO(x) x
+FOO({a, b})   // ❌ C hiểu là 2 tham số: "{a" và "b}" → lỗi "passed 2 arguments"</code></pre>
+  <p>Trong Rust, <code>{a, b}</code> là <b>một</b> token tree, nên không có vấn đề này.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">DSL bằng macro dựa vào token tree</div>
+  <p>Bảng gắn ngắt <code>bind_interrupts!(struct Irqs { UART0 =&gt; InterruptHandler; })</code> của Embassy, hay macro định nghĩa field thanh ghi: tất cả đều là khớp hình dạng cây token.</p>
+ </div>
+
+ <h2 id="ch22-5"><small>22.5 <i>· bài 186–187</i></small>Metavariable: chỗ lõm nhận nhân</h2>
+ <p>Để khuôn nhận "một giá trị bất kỳ", ta khoét một chỗ lõm có tên: <b>metavariable</b>.</p>
+ <div class="lcap">Listing 22-4 <span>trích từ projects/s22_186_macro_rule_binding/src/main.rs</span></div>
+<pre><code>macro_rules! hello {
+    () =&gt; {
+        println!("[1] Hello, world!");
+    };
+    // $name = metavariable, literal = fragment specifier
+    ($name:literal) =&gt; {
+        println!("[1] Hello, {}", $name); // $name: THAY THẾ (substitution)
+    };
+    // Bài tập của giảng viên: 2 tên (dấu `,` là token phải khớp y hệt)
+    ($n1:literal, $n2:literal) =&gt; {
+        println!("[1] Hello, {} and {}", $n1, $n2);
+    };
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Phần của <code>$name:literal</code></th><th>Ý nghĩa</th></tr>
+  <tr><td><code>$</code></td><td>báo hệ thống macro: <b>bắt (bind)</b> token vào biến này</td></tr>
+  <tr><td><code>name</code></td><td><b>metavariable</b>: tên cục bộ trong định nghĩa macro, không đụng tên trong <code>main</code></td></tr>
+  <tr><td><code>:literal</code></td><td><b>fragment specifier</b>: chỉ nhận token loại literal</td></tr>
+ </table></div>
+ <p>Trong matcher, <code>$name</code> <b>bắt</b> token (binding). Trong transcriber, <code>$name</code> được <b>thay</b> bằng token đã bắt (substitution). Dấu <code>,</code> không có <code>$</code> nên là <b>token cố định</b>: lời gọi phải có đúng dấu phẩy ở đó. Xem máy thử khuôn với lời gọi hai tên:</p>
+
+ <div class="sim" id="ch22-sim2"></div>
+<script>{
+const {rect,txt,line,hlfill}=SIM;
+const inp=[[100,90,'"kiran"'],[200,34,','],[244,80,'"rust"']];
+const input=(cur,used)=>txt(20,44,'Lời gọi:',{fs:13,c:'var(--mute)'})+inp.map((t,k)=>{const on=k===cur,u=used&&used.includes(k);return rect(t[0],20,t[1],38,{stroke:on?'var(--acc)':u?'var(--ok)':'var(--ink)',sw:on?3:2,fill:on?hlfill('var(--acc)'):'var(--bg)',rx:4})+txt(t[0]+t[1]/2,45,t[2],{a:'middle',fs:15,w:600});}).join('')+(cur!=null&&cur>=0&&cur<3?'<path d="M'+(inp[cur][0]+inp[cur][1]/2-7)+' 70 '+(inp[cur][0]+inp[cur][1]/2)+' 60 '+(inp[cur][0]+inp[cur][1]/2+7)+' 70Z" fill="var(--acc)"/>':'')+(cur===3?txt(340,45,'◀ hết token',{fs:13,c:'var(--acc)'}):'');
+const R=['rule 1:  ()','rule 2:  ($name:literal)','rule 3:  ($n1:literal, $n2:literal)'];
+const rules=(st)=>R.map((s,k)=>{const y=86+k*54,v=st[k];const c=v==='ok'?'var(--ok)':v==='no'?'var(--rule)':v==='try'?'var(--acc)':'var(--ink)';return rect(20,y,380,42,{stroke:c,sw:v==='try'||v==='ok'?3:2,fill:v==='try'?hlfill('var(--acc)'):'var(--bg)',rx:4})+txt(32,y+27,s,{fs:14,op:v==='no'?.5:1})+(v==='no'?txt(410,y+27,'✗',{fs:18,w:700,c:'var(--red)'}):v==='ok'?txt(410,y+27,'✓',{fs:18,w:700,c:'var(--ok)'}):'');}).join('');
+const binds=(b)=>rect(440,86,180,150,{stroke:'var(--blue)',fill:'var(--tint)',rx:4})+txt(452,108,'Đã bắt (bind)',{fs:12,w:700,c:'var(--blue)'})+b.map((s,k)=>txt(452,136+k*26,s,{fs:14,w:600})).join('');
+const result=(s)=>s?rect(20,256,600,40,{stroke:'var(--acc)',sw:3,fill:hlfill('var(--acc)'),rx:4})+txt(32,282,s,{fs:14,w:600}):'';
+SIM.mount('ch22-sim2',{
+ title:'Mô phỏng 22-2 · Khớp rule, bind và substitute',sub:'output từ cargo run -q -p s22_186_macro_rule_binding',W:640,H:310,
+ code:['macro_rules! hello {','    () => { ... };','    ($name:literal) => { ... };','    ($n1:literal, $n2:literal) => {','        println!("[1] Hello, {} and {}", $n1, $n2);','    };','}','hello!("kiran", "rust");'],
+ steps:[
+  {l:8,t:'Đổ bột vào máy',x:'Bên trong ngoặc của lời gọi có 3 token tree: "kiran", dấu phẩy, "rust". Máy sẽ thử từng rule từ trên xuống.',d:()=>input(null)+rules(['','',''])+binds([])},
+  {l:2,t:'Thử rule 1: ()',x:'Mẫu rỗng nhưng gặp ngay "kiran" → không khớp, chuyển sang rule sau.',d:()=>input(0)+rules(['no','',''])+binds([])},
+  {l:3,t:'Thử rule 2: ($name:literal)',x:'"kiran" là literal → bắt tạm $name = "kiran". Nhưng mẫu đã hết mà còn dấu phẩy → không khớp, bỏ phần đã bắt.',d:()=>input(1,[0])+rules(['no','try',''])+binds(['$name = "kiran"  (tạm)'])},
+  {l:4,t:'Thử rule 3: bắt $n1',x:'$n1:literal bắt "kiran".',d:()=>input(0)+rules(['no','no','try'])+binds(['$n1 = "kiran"'])},
+  {l:4,t:'Token cố định ","',x:'Dấu phẩy trong mẫu không có $, nên phải gặp đúng dấu phẩy. Gặp đúng → đi tiếp.',d:()=>input(1,[0])+rules(['no','no','try'])+binds(['$n1 = "kiran"'])},
+  {l:4,t:'Bắt $n2, hết token: khớp!',x:'$n2 bắt "rust", mẫu hết đúng lúc token hết → rule 3 được chọn. Các rule sau (nếu có) không được thử nữa.',d:()=>input(3,[0,1,2])+rules(['no','no','ok'])+binds(['$n1 = "kiran"','$n2 = "rust"'])},
+  {l:5,t:'Substitute: dập bánh',x:'Transcriber được dán vào chỗ gọi, mỗi $n1, $n2 được thay bằng token đã bắt.',out:'[1] Hello, kiran and rust',d:()=>input(3,[0,1,2])+rules(['no','no','ok'])+binds(['$n1 = "kiran"','$n2 = "rust"'])+result('println!("[1] Hello, {} and {}", "kiran", "rust");')}
+ ]});
+}</script>
+
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_186_macro_rule_binding
+[1] Hello, world!
+[1] Hello, kiran
+[1] Hello, kiran and rust
+[2] Hello, kiran (ident → stringify!)
+[3] "str"      -&gt; "str"
+[3] 'c'        -&gt; 'c'
+[3] 42         -&gt; 42
+[3] 2.5        -&gt; 2.5
+[3] true       -&gt; true
+[3] b"ab"      -&gt; [97, 98]
+[3] -1         -&gt; -1
+[4] bad_order!(fw)  = catch-all $x:tt
+[4] good_order!(fw) = rule (fw)
+[4] good_order!(x)  = catch-all $x:tt
+[5] [FW] boot ok</code></pre>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">"Format specifier" là gọi nhầm</div>
+  <p>Giảng viên (cả ở bài 186, 189, 190) gọi <code>literal</code> là "format specifier". Tên đúng là <b>fragment specifier</b>. "Format specifier" là <code>{}</code> / <code>{:?}</code> trong <code>println!</code>.</p>
+ </div>
+ <ul class="notes">
+  <li>Quên <code>$</code> trong transcriber (viết <code>name</code>), compiler tìm biến thường tên <code>name</code>: <code>error[E0425]: cannot find value `name` in this scope</code>.</li>
+  <li><b>(bổ sung) <code>literal</code> nhận gì?</b> Chuỗi, ký tự, số nguyên, số thực, <code>true</code>/<code>false</code>, byte string, và cả <code>-1</code> (dòng [3]). Truyền identifier <code>hello!(kiran)</code> thì <code>no rules expected `kiran`</code>. Muốn nhận identifier thì dùng <code>$name:ident</code>, rồi <code>stringify!($name)</code> để biến nó thành chuỗi (dòng [2]).</li>
+  <li><b>(bổ sung) Thứ tự rule:</b> rule bắt mọi thứ (<code>$x:tt</code>) đặt đầu tiên sẽ <b>nuốt</b> hết các rule sau, và compiler không cảnh báo (dòng [4]). Cụ thể trước, tổng quát sau.</li>
+  <li>Bài tập của giảng viên (2 tên) trước khi thêm rule 3 cho lỗi <code>no rules expected `,`</code> kèm <code>note: while trying to match meta-variable `$name:literal`</code>. Gọi <code>hello!("x" "y")</code> (thiếu phẩy) hay <code>hello!("x"; "y")</code> đều không khớp.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">concat! ghép chuỗi lúc biên dịch</div>
+<pre><code>macro_rules! log {
+    ($msg:literal) =&gt; { println!(concat!("[5] [FW] ", $msg)) };
+}
+log!("boot ok");   // chuỗi "[5] [FW] boot ok" nằm sẵn trong flash</code></pre>
+  <p>Không tốn RAM hay thời gian lúc chạy (dòng [5]). Trong C: <code>#define LOG(msg) puts("[FW] " msg)</code>, C ghép 2 literal đặt cạnh nhau.</p>
+ </div>
+ <h3>Bài 187: mỗi số lượng tham số một rule thì không ổn</h3>
+ <p>Lời giải bài tập là thêm rule 2 tham số (đã có ở trên). Nhưng hỗ trợ 0..n tham số thì phải viết n + 1 rule gần như y hệt nhau, và gọi 3 tham số mà chưa có rule thì lại <code>no rules expected ','</code>. Đây đúng là thứ macro sinh ra để tránh. Lời giải: <b>repetition</b>, mục sau. Crate <code>s22_187_two_names</code> chạy cả hai cách:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_187_two_names
+[1] Hello, world!
+[1] Hello, kiran
+[1] Hello, kiran and rust
+[2] Hello, a
+[2] Hello, b
+[2] Hello, c
+[2] Hello, d</code></pre>
+ <p>🆚 C99 có <code>__VA_ARGS__</code>, nhưng chỉ <b>chuyển tiếp nguyên cụm</b>, không duyệt được từng tham số.</p>
+
+ <h2 id="ch22-6"><small>22.6 <i>· bài 188–189</i></small>Repetition: khay nhiều ô</h2>
+ <p>Khuôn khay nhiều ô: một rule nhận được n tham số, và dập ra n bánh.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 170" role="img" aria-label="Giải phẫu repetition: mở khối lặp, mẫu lặp, separator, quantifier">
+  <g font-size="22" font-weight="600">
+   <rect x="20" y="30" width="40" height="44" rx="4" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/><text x="28" y="60">$(</text>
+   <rect x="70" y="30" width="250" height="44" rx="4" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="84" y="60">$name:literal</text>
+   <rect x="330" y="30" width="30" height="44" rx="4" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/><text x="338" y="60">)</text>
+   <rect x="380" y="30" width="40" height="44" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><text x="394" y="60">,</text>
+   <rect x="440" y="30" width="40" height="44" rx="4" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="451" y="60">+</text>
+  </g>
+  <g font-size="13" style="fill:var(--mute)"><text x="20" y="98">mở khối lặp ……… đóng</text><text x="130" y="122">mẫu được lặp lại</text><text x="380" y="98">separator</text><text x="380" y="118">(, hoặc ; …)</text><text x="500" y="46">quantifier</text><text x="500" y="66">* = 0..n</text><text x="500" y="86">+ = 1..n</text><text x="500" y="106">? = 0..1</text></g>
+  <text x="20" y="156" font-size="14">Transcriber dùng cùng khối và quantifier:  $( println!("Hello, {}", $name); )+</text>
+ </svg></div><figcaption><b>Hình 22-4.</b> Giải phẫu repetition. Code trong <code>$( )</code> của transcriber được sinh <b>một lần cho mỗi phần tử</b> đã bắt.</figcaption></figure>
+
+ <div class="sim" id="ch22-sim3"></div>
+<script>{
+const {rect,txt,hlfill}=SIM;
+const T=[[90,46,'"a"'],[142,30,','],[178,46,'"b"'],[230,30,','],[266,46,'"c"']];
+const input=(cur,used)=>txt(20,44,'Lời gọi:',{fs:13,c:'var(--mute)'})+T.map((t,k)=>{const on=k===cur,u=used>k;return rect(t[0],20,t[1],38,{stroke:on?'var(--acc)':u?'var(--ok)':'var(--ink)',sw:on?3:2,fill:on?hlfill('var(--acc)'):'var(--bg)',rx:4})+txt(t[0]+t[1]/2,45,t[2],{a:'middle',fs:15,w:600});}).join('');
+const basket=(b,note)=>rect(20,84,600,70,{stroke:'var(--blue)',fill:'var(--tint)',rx:4})+txt(32,106,'$name đã bắt (mỗi vòng lặp một giá trị):',{fs:12,w:700,c:'var(--blue)'})+txt(32,138,b.length?'[ '+b.join(', ')+' ]':'[ ]',{fs:17,w:600})+(note?txt(300,138,note,{fs:13,c:'var(--acc)'}):'');
+const gen=(n,hl)=>txt(20,184,'Code sinh ra:',{fs:12,w:700,c:'var(--mute)'})+['"a"','"b"','"c"'].slice(0,n).map((s,k)=>rect(20,194+k*36,600,30,{stroke:k===hl?'var(--acc)':'var(--rule)',sw:k===hl?3:1,fill:k===hl?hlfill('var(--acc)'):'var(--bg)',rx:4})+txt(32,214+k*36,'println!("[1] Hello, {}", '+s+');',{fs:14})).join('');
+SIM.mount('ch22-sim3',{
+ title:'Mô phỏng 22-3 · Repetition bắt từng phần tử rồi nhân bản code',sub:'output từ cargo run -q -p s22_188_repetition',W:640,H:310,
+ code:['macro_rules! hello {','    ($( $name:literal ),+) => {','        $( println!("[1] Hello, {}", $name); )+','    };','}','hello!("a", "b", "c");'],
+ steps:[
+  {l:6,t:'Đổ bột',x:'5 token tree: ba literal xen hai dấu phẩy.',d:()=>input(-1,0)+basket([])},
+  {l:2,t:'Vòng 1: bắt "a"',x:'Khối $( $name:literal ) bắt "a". Token kế là "," đúng separator → lặp thêm vòng.',d:()=>input(0,0)+basket(['"a"'],'gặp "," → lặp tiếp')},
+  {l:2,t:'Vòng 2: bắt "b"',x:'Lại một literal, lại một dấu phẩy.',d:()=>input(2,2)+basket(['"a"','"b"'],'gặp "," → lặp tiếp')},
+  {l:2,t:'Vòng 3: bắt "c", hết token',x:'Không còn separator → dừng lặp. Quantifier + yêu cầu ít nhất 1 lần: 3 lần, hợp lệ. $name giờ "lặp" 3 lần.',d:()=>input(4,4)+basket(['"a"','"b"','"c"'],'hết token → dừng')},
+  {l:3,t:'Transcriber: bánh thứ nhất',x:'$( … )+ trong transcriber chạy một lần cho mỗi giá trị $name đã bắt.',out:'[1] Hello, a',d:()=>input(-1,5)+basket(['"a"','"b"','"c"'])+gen(1,0)},
+  {l:3,t:'Bánh thứ hai',x:'Lần lặp thứ 2 dùng $name = "b".',out:'[1] Hello, a\n[1] Hello, b',d:()=>input(-1,5)+basket(['"a"','"b"','"c"'])+gen(2,1)},
+  {l:3,t:'Bánh thứ ba',x:'3 phần tử vào, 3 câu println! ra. Không phải viết thêm rule nào.',out:'[1] Hello, a\n[1] Hello, b\n[1] Hello, c',d:()=>input(-1,5)+basket(['"a"','"b"','"c"'])+gen(3,2)}
+ ]});
+}</script>
+
+ <ul class="notes">
+  <li><code>+</code> cần ít nhất 1, nên <code>hello!()</code> báo <code>unexpected end of macro invocation</code>. Đổi sang <code>*</code> thì nhận cả 0 tham số (giảng viên thử <code>*</code> rồi quay lại <code>+</code>).</li>
+  <li><b>(bổ sung) Dấu phẩy cuối:</b> <code>hello!("a", "b",)</code> lỗi <code>unexpected end of macro invocation … while trying to match meta-variable `$name:literal`</code>. Sửa bằng <code>$(,)?</code>: "0 hoặc 1 dấu phẩy". <code>?</code> không đi kèm separator: viết <code>$( $x:literal ),?</code> là lỗi <code>the `?` macro repetition operator does not take a separator</code>.</li>
+  <li><b>(bổ sung) Separator hay terminator:</b> <code>$( $x:expr );*</code> nhận <code>sep!(1; 2; 3)</code> (<code>;</code> ngăn cách); <code>$( $x:expr; )*</code> nhận <code>term!(1; 2; 3;)</code> (<code>;</code> kết thúc mỗi phần tử, bắt buộc có ở cuối).</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Hai lỗi repetition hay gặp (bổ sung)</div>
+  <p>(a) Biến bắt trong <code>$( )</code> phải dùng trong <code>$( )</code> ở transcriber, cùng độ sâu:</p>
+<pre class="err"><code>error: variable `name` is still repeating at this depth
+ --&gt; h3.rs:1:72
+  |
+1 | macro_rules! hello { ($( $name:literal ),+) =&gt; { println!("Hello, {}", $name); }; }
+  |                                                                        ^^^^^</code></pre>
+  <p>(b) Hai biến lặp trong cùng một khối <code>$( )</code> phải có cùng số lần:</p>
+<pre class="err"><code>error: meta-variable `a` repeats 3 times, but `b` repeats 2 times
+ --&gt; h4.rs:1:62
+  |
+1 | macro_rules! zip { ($($a:literal),* ; $($b:literal),*) =&gt; { $( println!("{} {}", $a, $b); )* }; }</code></pre>
+ </div>
+ <h3>Bài tập của giảng viên: repetition chỉ cho 3+ tham số</h3>
+ <p>Đề: có rule 0, 1, 2 tham số và một rule repetition. Chỉ sửa rule repetition sao cho 3 tham số trở lên mới vào nó. Lời giải: bắt riêng 2 tham số đầu, rồi lặp <code>+</code> phần còn lại, tổng cộng ≥ 3.</p>
+ <div class="lcap">Listing 22-5 <span>trích từ projects/s22_189_repetition_3plus/src/main.rs</span></div>
+<pre><code>macro_rules! hello {
+    () =&gt; { println!("[1] Hello1 world"); };
+    ($name:literal) =&gt; { println!("[1] Hello2 {}", $name); };
+    ($name1:literal, $name2:literal) =&gt; {
+        println!("[1] Hello3 {} and {}", $name1, $name2);
+    };
+    ($name1:literal, $name2:literal, $( $name:literal ),+) =&gt; {
+        println!("[1] Hello4 {}", $name1);
+        println!("[1] Hello4 {}", $name2);
+        $( println!("[1] Hello4 {}", $name); )+
+    };
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_189_repetition_3plus
+[1] -- 0 tham số
+[1] Hello1 world
+[1] -- 1 tham số
+[1] Hello2 a
+[1] -- 2 tham số
+[1] Hello3 a and b
+[1] -- 3 tham số
+[1] Hello4 a
+[1] Hello4 b
+[1] Hello4 c
+[1] -- 5 tham số
+[1] Hello4 a
+[1] Hello4 b
+[1] Hello4 c
+[1] Hello4 d
+[1] Hello4 e
+[2] three_first!(1)       = rule 1
+[2] three_first!(1, 2)    = rule 2
+[2] three_first!(1, 2, 3) = rule 3+
+<span class="hl">[3] star_first!(1)    = rule *</span>
+<span class="hl">[3] star_first!(1, 2) = rule *</span></code></pre>
+ <p>Dòng [2]: đưa rule 3+ lên <b>đầu</b> vẫn đúng, vì nó cần tối thiểu 3 nên không "nuốt" lời gọi ít tham số. Dòng [3]: đưa rule <code>$( $n:literal ),*</code> lên đầu thì nó khớp mọi số lượng, các rule sau không bao giờ được dùng. Quy tắc: rule càng tổng quát càng phải đặt <b>sau</b>.</p>
+ <div class="lcap">Listing 22-6 <span>(bổ sung) macro thực tế, trích từ projects/s22_188_repetition/src/main.rs</span></div>
+<pre><code>macro_rules! my_vec {
+    () =&gt; { Vec::new() };
+    ($( $x:expr ),+ $(,)?) =&gt; {{
+        let mut v = Vec::new();
+        $( v.push($x); )+
+        v
+    }};
+}
+macro_rules! sum {
+    ($( $x:expr ),* $(,)?) =&gt; { 0 $( + $x )* };   // chèn được cả toán tử
+}
+macro_rules! init_outputs {
+    ($( $pin:ident ),+ $(,)?) =&gt; {
+        [ $( Pin::new(stringify!($pin)).into_output() ),+ ]
+    };
+}</code></pre>
+<pre class="term"><code>[5] my_vec! = [10, 20, 30], rỗng = []
+[5] sum!(1, 2, 3, 4) = 10, sum!() = 0
+[6] PA0 output = true
+[6] PA1 output = true
+[6] PA5 output = true</code></pre>
+ <p>Trong <code>my_vec!</code>, transcriber dùng <code>{{ … }}</code>: cặp ngoài thuộc cú pháp rule, cặp trong là <b>block expression</b> trả về <code>v</code>. <code>vec!</code> thật trong std cũng có rule cuối <code>($($x:expr),+ $(,)?)</code> giống ta.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">__VA_ARGS__ không duyệt được từng tham số</div>
+<pre><code>#define LOG(fmt, ...) printf(fmt, __VA_ARGS__)   // chuyển tiếp: OK
+// Muốn "làm gì đó với TỪNG tham số" phải dùng mẹo FOR_EACH:
+// đếm tham số bằng macro phụ, định nghĩa FE_1, FE_2, ... FE_N bằng tay.</code></pre>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Cấu hình nhiều chân GPIO một lời gọi</div>
+  <p><code>init_outputs!(PA0, PA1, PA5)</code> ở trên dùng struct giả lập để chạy trên PC. HAL thật dùng repetition để sinh <code>Pin&lt;PA0&gt;</code>, <code>Pin&lt;PA1&gt;</code>… cho hàng chục chân.</p>
+ </div>
+
+ <h2 id="ch22-7"><small>22.7 <i>· bài 190</i></small>Fragment specifier: chọn đúng loại nhân</h2>
+ <p>Với <code>$( $name:literal ),+</code>, gọi <code>hello!(1, 2, 3, 4)</code> vẫn chạy. Nhưng truyền biểu thức thì:</p>
+<pre class="err"><code>error: no rules expected `+`
+ --&gt; i1.rs:2:22
+  |
+2 | fn main() { hello!(1 + 2, 3 + 4, 99 + 1); }
+  |                      ^ no rules expected this token in macro call
+  |
+  = note: while trying to match `,`</code></pre>
+ <p><code>1</code> khớp <code>literal</code>, sau đó macro chờ dấu <code>,</code> mà gặp <code>+</code>. Đổi sang <code>$name:expr</code> thì chạy, in ra giá trị đã tính 3, 7, 100. <code>expr</code> là bất cứ thứ gì tạo ra một giá trị: <code>a + b</code>, lời gọi hàm, block <code>{ … }</code>. Chuỗi <code>"a"</code> vẫn khớp <code>expr</code> vì literal cũng là một expression. Code mở rộng thật:</p>
+<pre><code>fn main() {
+    { ::std::io::_print(format_args!("{0}\n", 1 + 2)); };
+    { ::std::io::_print(format_args!("{0}\n", 3 + 4)); };
+    { ::std::io::_print(format_args!("{0}\n", 99 + 1)); };
+    ;
+}</code></pre>
+ <p>Dấu phẩy cuối: <code>hello!("a", "b", "c",)</code> cần <code>$(,)?</code>; hai dấu phẩy <code>hello!("a", "b",,)</code> lại lỗi <code>no rules expected `,`</code>. <code>$(,)*</code> thì nhận, nhưng chẳng ai viết vậy: giữ <code>?</code>.</p>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">expr là một nút AST "đóng gói" (bổ sung)</div>
+  <p><code>double!(1 + 2)</code> với <code>($e:expr) =&gt; { $e * 2 }</code> cho <b>6</b>; C <code>#define DOUBLE(x) x*2</code> cho 5. Cũng vì đóng gói nên bạn <b>không tách được</b> một <code>expr</code> ra thành phần: không lấy riêng được chữ <code>x</code> từ <code>point.x</code> khi nó đã là <code>expr</code> (mục 22.8).</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th>Specifier</th><th>Khớp với</th><th>Ví dụ</th><th>Được theo sau bởi (follow-set)</th></tr>
+  <tr><td><code>ident</code></td><td>tên: biến, hàm, kiểu, field</td><td><code>speed</code>, <code>Point</code></td><td>bất kỳ</td></tr>
+  <tr><td><code>literal</code></td><td>literal (có thể có <code>-</code> trước)</td><td><code>42</code>, <code>"hi"</code>, <code>-1</code>, <code>true</code></td><td>bất kỳ</td></tr>
+  <tr><td><code>expr</code></td><td>biểu thức</td><td><code>1 + 2</code>, <code>f(x)</code>, <code>{ a }</code></td><td><code>=&gt;</code> <code>,</code> <code>;</code></td></tr>
+  <tr><td><code>ty</code></td><td>kiểu</td><td><code>u8</code>, <code>Vec&lt;T&gt;</code>, <code>&amp;'a str</code></td><td><code>=&gt;</code> <code>,</code> <code>=</code> <code>|</code> <code>;</code> <code>:</code> <code>&gt;</code> <code>[</code> <code>{</code> <code>as</code> <code>where</code>, block</td></tr>
+  <tr><td><code>tt</code></td><td>một token tree</td><td><code>x</code>, <code>+</code>, <code>(a b)</code></td><td>bất kỳ</td></tr>
+  <tr><td><code>block</code></td><td>khối <code>{ … }</code></td><td><code>{ n += 1; n == 3 }</code></td><td>bất kỳ</td></tr>
+  <tr><td><code>stmt</code></td><td>câu lệnh (không gồm <code>;</code> cuối)</td><td><code>let x = 1</code></td><td><code>=&gt;</code> <code>,</code> <code>;</code></td></tr>
+  <tr><td><code>pat</code></td><td>pattern (cho phép <code>|</code>)</td><td><code>Some(1..=9)</code>, <code>A | B</code></td><td><code>=&gt;</code> <code>,</code> <code>=</code> <code>if</code> <code>in</code></td></tr>
+  <tr><td><code>pat_param</code></td><td>pattern không có <code>|</code> ngoài cùng</td><td><code>Some(x)</code></td><td><code>=&gt;</code> <code>,</code> <code>=</code> <code>|</code> <code>if</code> <code>in</code></td></tr>
+  <tr><td><code>path</code></td><td>đường dẫn</td><td><code>std::mem::swap</code></td><td>giống <code>ty</code></td></tr>
+  <tr><td><code>item</code></td><td>fn, struct, impl…</td><td><code>fn f() {}</code></td><td>bất kỳ</td></tr>
+  <tr><td><code>meta</code></td><td>nội dung attribute</td><td><code>derive(Debug)</code></td><td>bất kỳ</td></tr>
+  <tr><td><code>lifetime</code></td><td>lifetime</td><td><code>'a</code>, <code>'static</code></td><td>bất kỳ</td></tr>
+  <tr><td><code>vis</code></td><td>visibility (có thể rỗng)</td><td><code>pub</code>, <code>pub(crate)</code></td><td>gần như bất kỳ</td></tr>
+ </table></div>
+ <p><b>Follow-set</b> là quy tắc để mẫu vẫn khớp được khi Rust thêm cú pháp mới sau này. Vi phạm thì lỗi ngay khi định nghĩa macro:</p>
+<pre class="err"><code>error: `$e:expr` is followed by `+`, which is not allowed for `expr` fragments
+ --&gt; i2.rs:1:29
+  |
+1 | macro_rules! bad { ($e:expr + $f:expr) =&gt; {}; }
+  |                             ^ not allowed after `expr` fragments
+  |
+  = note: allowed there are: `=&gt;`, `,` or `;`</code></pre>
+ <div class="lcap">Listing 22-7 <span>(bổ sung) mỗi loại một ví dụ, output của projects/s22_190_fragment_specifiers</span></div>
+<pre><code>macro_rules! make_getter {           // ident: tạo hàm theo tên người gọi
+    ($name:ident, $val:expr) =&gt; { fn $name() -&gt; u32 { $val } };
+}
+make_getter!(speed, 120);
+macro_rules! make_buffer {           // ty: tạo buffer theo kiểu
+    ($t:ty, $n:expr) =&gt; {{ let buf: [$t; $n] = [&lt;$t&gt;::default(); $n]; buf }};
+}
+macro_rules! my_log {                // tt: chuyển tiếp nguyên cụm, kiểu println!/defmt
+    ($($arg:tt)*) =&gt; { println!("[5] [LOG] {}", format_args!($($arg)*)) };
+}
+macro_rules! is_match {              // pat
+    ($val:expr, $p:pat) =&gt; { matches!($val, $p) };
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_190_fragment_specifiers
+[1] literal: 1
+[1] literal: 2
+[1] literal: 3
+[1] literal: 4
+[1] expr: 3
+[1] expr: 7
+[1] expr: 100
+[1] expr: a
+[1] expr: b
+[1] expr: c
+<span class="hl">[2] double!(1 + 2) = 6 (C: #define DOUBLE(x) x*2 → 5)</span>
+[3] speed() = 120, temperature() = 36
+[4] [u8; 16] → 16 byte
+[4] [u32; 4] → 16 byte
+[4] b[0] = 0, w.len() = 4
+[5] [LOG] sensor 7 = 25.5 C
+[6] retry: thành công ở lần 3
+[6] ok = true, n = 3
+[6] is_match!(5, 1..=9) = true
+[6] is_match!(Some(12), Some(1..=9)) = false
+[7] GPIOA_ODR @ 0x48000014 = 0b1010</code></pre>
+ <p>Truyền biểu thức vào <code>ident</code>, ví dụ <code>make_getter!(1 + 2)</code>, thì <code>no rules expected `1` … while trying to match meta-variable `$name:ident`</code>. Dòng [6] dùng <code>block</code>: <code>retry!(5, { n += 1; n == 3 })</code> chạy khối tối đa 5 lần.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Sinh accessor cho thanh ghi</div>
+<pre><code>macro_rules! register {
+    ($name:ident, $t:ty, $addr:literal) =&gt; {
+        pub mod $name {
+            pub const ADDR: usize = $addr;
+            pub fn write(v: $t) { /* ghi vào "bộ nhớ" giả */ }
+            pub fn read() -&gt; $t { /* đọc */ }
+        }
+    };
+}
+register!(GPIOA_ODR, u32, 0x4800_0014);</code></pre>
+  <p>Kết hợp <code>ident</code> (tên), <code>ty</code> (độ rộng thanh ghi) và <code>literal</code> (địa chỉ). Demo dùng <code>static AtomicU32</code> làm bộ nhớ giả (dòng [7]); trên MCU thật <code>write</code> là <code>core::ptr::write_volatile($addr as *mut $t, v)</code> (chương 21). So với C <code>#define GPIOA_ODR (*(volatile uint32_t*)0x48000014)</code>: không có kiểu riêng, không có namespace.</p>
+ </div>
+
+ <h2 id="ch22-8"><small>22.8 <i>· bài 191</i></small>Bài tập show!: mổ xẻ point.x, và macro ở file khác</h2>
+ <p>Đề (project <code>macro_example_2</code>; file khung có <code>???</code> của khóa không có trong tài liệu kèm theo, nên sách dựng lại đề): với <code>struct Point { x, y, z }</code>, gọi <code>show!(point.x, point.y, point.z)</code> phải in <b>chỉ tên field</b>: <code>x = 10</code>, <code>y = 20</code>, <code>z = 30</code>. Macro nằm ở <code>src/utils.rs</code>, có <code>#[macro_export]</code>.</p>
+ <p>Hai món cần dùng: <b><code>stringify!(…)</code></b> biến token thành chuỗi lúc biên dịch, <b>không tính giá trị</b> (<code>stringify!(1 + 2 * 100)</code> → <code>"1 + 2 * 100"</code>). Và <code>point.x</code> xét cả cụm là một <code>expr</code>, xét riêng là ba token: <code>point</code> (ident), <code>.</code>, <code>x</code> (ident). Với <code>expr</code> thì chỉ có <code>"point.x"</code>; với mẫu <code>$obj:ident . $field:ident</code> thì lấy riêng được <code>$field</code>.</p>
+ <div class="lcap">Listing 22-8 <span>exercises/s22_191_macro_example2/src/utils.rs (trích)</span></div>
+<pre><code>#[macro_export]
+macro_rules! show {
+    // Lời giải bài tập: tách `point.x` thành ident `.` ident
+    ($( $obj:ident . $field:ident ),* $(,)?) =&gt; {
+        $( println!("{} = {}", stringify!($field), $obj.$field); )*
+    };
+}
+
+#[macro_export]
+macro_rules! show_expr {
+    ($( $e:expr ),* $(,)?) =&gt; {
+        $( println!("{} = {}", stringify!($e), $e); )*
+    };
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_191_macro_example2
+[1] show! (ident . ident):
+<span class="hl">x = 10
+y = 20
+z = 30</span>
+[2] show_expr! (expr) — in cả biểu thức:
+point.x = 10
+point.y = 20
+[3] crate::show! cũng gọi được (macro nằm ở gốc crate):
+z = 30
+[4] show_any! (2 rule):
+x = 10
+speed = 120
+[5] point { x = 10, y = 20, z = 30 }
+[6] dump thanh ghi UART:
+cr1 = 8204
+sr = 192
+brr = 1667</code></pre>
+ <p>(bổ sung) <code>show_any!</code> có 2 rule nhận cả <code>point.x</code> lẫn biến đơn <code>speed</code>; <code>show_struct!(point { x, y, z })</code> in kiểu Debug nhờ <code>stringify!($obj)</code>; dòng [6] dump thanh ghi để debug (<code>cr1 = 8204</code> là 0x200C).</p>
+ <h3>Macro ở file khác: <code>#[macro_export]</code> và <code>#[macro_use]</code> (đã kiểm chứng)</h3>
+ <p>Giảng viên nói: không có <code>#[macro_export]</code> thì macro "private trong file đó". Đúng một phần. Thực tế có hai cơ chế:</p>
+ <div class="scroll"><table>
+  <tr><th>Cách viết</th><th>Kết quả</th><th>Cơ chế</th></tr>
+  <tr><td><code>mod utils;</code> (không export, không <code>macro_use</code>)</td><td>lỗi</td><td>macro chỉ sống trong textual scope của <code>utils.rs</code></td></tr>
+  <tr><td><code>#[macro_use] mod utils;</code> <b>trước</b> chỗ dùng</td><td>được</td><td>textual scope được kéo dài ra module cha</td></tr>
+  <tr><td><code>#[macro_use] mod utils;</code> <b>sau</b> chỗ dùng</td><td>lỗi</td><td>textual scope: phải định nghĩa trước</td></tr>
+  <tr><td><code>#[macro_export]</code> + <code>mod utils;</code> (đặt đâu cũng được)</td><td>được: <code>show!</code>, <code>crate::show!</code></td><td>macro được đặt ở <b>gốc crate</b>, tìm theo đường dẫn</td></tr>
+ </table></div>
+<pre class="err"><code>error: cannot find macro `show` in this scope
+ --&gt; main.rs:3:33
+  |
+3 | fn main() { let p = P { x: 1 }; show!(p.x); }
+  |                                 ^^^^
+  |
+  = help: have you added the `#[macro_use]` on the module/import?</code></pre>
+ <ul class="notes">
+  <li>Vẫn <b>phải có <code>mod utils;</code></b>, nếu không file không được biên dịch.</li>
+  <li>Với <code>#[macro_export]</code>, crate khác gọi bằng <code>ten_crate::show!</code>. Khi đó bên trong macro nên gọi hàm/kiểu bằng <code>$crate::…</code> để đường dẫn luôn đúng.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Toán tử stringize # của C</div>
+<pre><code>#define SHOW(x) printf(#x " = %d\n", x)
+SHOW(point.x);    // in "point.x = 10" — C không tách được "x" ra khỏi "point.x"</code></pre>
+  <p>Muốn in mỗi <code>x</code>, C phải truyền riêng: <code>SHOW_FIELD(point, x)</code> → <code>printf(#f " = %d\n", (o).f)</code>.</p>
+ </div>
+
+ <h2 id="ch22-9"><small>22.9 <i>· bài 192</i></small>Sinh boilerplate: một lời gọi, nhiều struct</h2>
+ <p>Declarative macro mạnh nhất ở: giảm boilerplate (constructor, getter/setter, cài trait cho nhiều kiểu), mẫu code lặp (test case, bảng ánh xạ lỗi), DSL nhỏ (<code>vec!</code>, kiểu <code>hashmap!</code>), log và định dạng. Lưu ý: macro <b>không sửa</b> kiểu đã có, nó chỉ <b>sinh thêm</b> code tại chỗ gọi.</p>
+ <p>Vấn đề: mỗi struct lại chép một khối <code>impl … { fn new(…) -&gt; Self { Self { … } } }</code>. Giải pháp: khuôn hai tầng lặp.</p>
+ <div class="lcap">Listing 22-9 <span>projects/s22_192_struct_with_new/src/struct_utils.rs</span></div>
+<pre><code>#[macro_export]
+macro_rules! make_struct_with_new {
+    (
+        $(                                              // lặp: mỗi struct
+            struct $struct_name:ident {
+                $( $field:ident : $ty:ty ),* $(,)?      // lặp: mỗi field (0..n)
+            }
+        ),* $(,)?
+    ) =&gt; {
+        $(
+            struct $struct_name {
+                $( $field: $ty ),*
+            }
+
+            impl $struct_name {
+                pub fn new( $( $field: $ty ),* ) -&gt; Self {
+                    Self { $( $field ),* }
+                }
+            }
+        )*
+    };
+}</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 220" role="img" aria-label="Tầng lặp ngoài cho mỗi struct, tầng lặp trong cho mỗi field, transcriber lặp đúng theo hai tầng">
+  <text x="20" y="22" class="lab" font-size="13">MATCHER</text><text x="340" y="22" class="lab" font-size="13">TRANSCRIBER</text>
+  <rect x="20" y="32" width="290" height="176" rx="6" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="32" y="54" font-size="13" style="fill:var(--acc)">$( … ),*   tầng 1: mỗi struct</text>
+  <text x="32" y="82" font-size="14">struct $struct_name {</text>
+  <rect x="44" y="94" width="250" height="56" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+  <text x="54" y="114" font-size="13" style="fill:var(--blue)">$( … ),*  tầng 2: mỗi field</text>
+  <text x="54" y="138" font-size="14">$field : $ty</text>
+  <text x="32" y="174" font-size="14">$(,)? }</text>
+  <rect x="340" y="32" width="280" height="176" rx="6" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="352" y="54" font-size="13" style="fill:var(--acc)">$( … )*   cùng tầng 1</text>
+  <text x="352" y="82" font-size="14">struct $struct_name { … }</text>
+  <text x="352" y="104" font-size="14">impl $struct_name {</text>
+  <rect x="364" y="114" width="240" height="56" rx="6" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+  <text x="374" y="134" font-size="13" style="fill:var(--blue)">$( … ),*  cùng tầng 2</text>
+  <text x="374" y="158" font-size="14">new($field: $ty, …)</text>
+  <text x="352" y="196" font-size="14">}</text>
+ </svg></div><figcaption><b>Hình 22-5.</b> Cấu trúc lặp của transcriber phải <b>giống hệt</b> matcher: biến bắt ở tầng nào thì dùng ở đúng tầng đó.</figcaption></figure>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_192_struct_with_new
+[1] Point = (100, 200, 300)
+[1] Dimension = 2 x 3 x 4 → volume = 24
+[2] UartConfig { baud: 115200, tx_pin: 17, rx_pin: 16 }
+[2] SpiConfig { freq_hz: 8000000, mode: 0 }
+[3] u8 (1 byte)
+[3] u16 (2 byte)
+[3] u32 (4 byte)
+[3] f64 (8 byte)</code></pre>
+ <ul class="notes">
+  <li>Tầng field dùng <code>*</code> vì <code>struct Empty {}</code> cũng hợp lệ. Mỗi tầng có <code>$(,)?</code> riêng cho dấu phẩy cuối.</li>
+  <li>Macro nằm ở <code>src/struct_utils.rs</code> có <code>#[macro_export]</code>, <code>main.rs</code> có <code>mod struct_utils;</code>. Muốn thêm method (như <code>volume()</code>) thì viết thêm một khối <code>impl Dimension</code> bình thường: một kiểu có thể có nhiều khối <code>impl</code>.</li>
+ </ul>
+ <p>Code sinh ra thật (trích):</p>
+<pre><code>struct Point {
+    x: i32,
+    y: i32,
+    z: i32,
+}
+impl Point {
+    pub fn new(x: i32, y: i32, z: i32) -&gt; Self { Self { x, y, z } }
+}</code></pre>
+ <p><b>Chuyện debug của giảng viên</b> (tái hiện lỗi thật). Lỗi 1: quên bọc toàn bộ transcriber trong <code>$( )*</code> ngoài cùng:</p>
+<pre class="err"><code>error: variable `struct_name` is still repeating at this depth
+ --&gt; j1.rs:3:16
+  |
+3 |         struct $struct_name { $( $field: $ty ),* }
+  |                ^^^^^^^^^^^^
+
+<span class="e">error[E0433]</span>: cannot find type `Point` in this scope
+ --&gt; j1.rs:8:22
+  |
+8 | fn main() { let _p = Point::new(1, 2); }
+  |                      ^^^^^ use of undeclared type `Point`</code></pre>
+ <p>Lỗi thứ hai chỉ là hệ quả: macro hỏng nên struct không được sinh ra. Lỗi 2: dấu phẩy cuối trong thân struct, <code>no rules expected `}` … while trying to match meta-variable `$field:ident`</code>, sửa bằng <code>$(,)?</code> bên trong <code>{ }</code>.</p>
+ <p><b>(bổ sung) Mở rộng:</b> bắt thêm <code>$(#[$meta:meta])*</code> và <code>$vis:vis</code> để nhận <code>#[derive(Debug, Clone)] pub struct UartConfig { pub baud: u32, … }</code> (macro <code>make_struct_ex!</code>, dòng [2]). Cài một trait cho nhiều kiểu: <code>impl_describe!(u8, u16, u32, f64)</code> (dòng [3]); chính std dùng kỹ thuật này cho trait số học của <code>i8..i128</code>, <code>u8..u128</code>, <code>f32</code>, <code>f64</code>. Crate <code>bitflags!</code> cũng là macro sinh boilerplate phổ biến.</p>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Giới hạn: generic</div>
+<pre class="err"><code>error: no rules expected `&lt;`
+ --&gt; j3.rs:7:37
+  |
+7 | make_struct_with_new!(struct Wrapper&lt;T&gt; { v: T });
+  |                                     ^ no rules expected this token in macro call
+  |
+note: while trying to match `{`</code></pre>
+  <p>Hỗ trợ đủ generic, lifetime, <code>where</code> bằng <code>macro_rules!</code> thì matcher rất rối. Cách chuẩn là <b>derive proc macro</b> (chưa học), ví dụ crate <code>derive_new</code> với <code>#[derive(new)]</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">X-macro</div>
+<pre><code>#define UART_FIELDS X(uint32_t, baud) X(uint8_t, tx_pin) X(uint8_t, rx_pin)
+#define X(t, n) t n;
+struct uart_cfg { UART_FIELDS };
+#undef X
+#define X(t, n) cfg.n = n;   /* sinh code khởi tạo */</code></pre>
+  <p>Làm được, nhưng khó đọc, và lỗi chỉ lộ ra sau khi tiền xử lý.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Mỗi ngoại vi một struct cấu hình</div>
+  <p><code>make_struct_ex!</code> sinh <code>UartConfig</code>, <code>SpiConfig</code> kèm <code>new()</code> trong một lời gọi: tiện khi board có nhiều ngoại vi, mỗi ngoại vi cần struct cấu hình riêng.</p>
+ </div>
+
+ <h2 id="ch22-10"><small>22.10 <i>· bài 193</i></small>Getter, setter và chuyện ghép tên</h2>
+ <p>Bài tập của bài 192: viết <code>generate_getters!</code> / <code>generate_setters!</code>. Thử viết thẳng <code>pub fn get_$field(&amp;self)</code>:</p>
+<pre class="err"><code>error: missing parameters for function definition
+ --&gt; j5.rs:1:89
+  |
+1 | ... impl S { $( pub fn get_$field(&amp;self) -&gt; u8 { 0 } )* } }; }
+  |                           ^
+help: add a parameter list
+...
+error: expected one of `-&gt;`, `&lt;`, `where`, or `{`, found identifier `x`</code></pre>
+ <p><code>get_</code> là một token ident, <code>$field</code> (ví dụ <code>x</code>) là một token ident khác. Macro chỉ <b>xếp token cạnh nhau</b>, không ghép thành token mới <code>get_x</code>; compiler đọc thành <code>fn get_</code> rồi đến <code>x</code>. Đây là một trong số ít việc C làm dễ hơn: <code>#define GETTER(f) int get_##f(void)</code>.</p>
+ <p>Giải pháp: crate <b><code>paste</code></b>. Thêm <code>paste = "1"</code> vào <code>[dependencies]</code>, bọc phần sinh code trong <code>::paste::paste! { … }</code> và viết tên cần ghép trong <code>[&lt; … &gt;]</code>:</p>
+ <div class="lcap">Listing 22-10 <span>trích từ projects/s22_193_getters_setters/src/struct_utils.rs</span></div>
+<pre><code>#[macro_export]
+macro_rules! generate_getters {
+    ( $( struct $struct_name:ident { $( $field:ident : $ty:ty ),* $(,)? } ),* $(,)? ) =&gt; {
+        ::paste::paste! {
+            $(
+                impl $struct_name {
+                    $(
+                        pub fn [&lt;get_ $field&gt;](&amp;self) -&gt; &amp;$ty {
+                            &amp;self.$field
+                        }
+                    )*
+                }
+            )*
+        }
+    };
+}
+// generate_setters! tương tự: pub fn [&lt;set_ $field&gt;](&amp;mut self, value: $ty) { self.$field = value; }</code></pre>
+ <p>Macro getter/setter <b>chỉ sinh khối <code>impl</code></b>, nên struct phải định nghĩa ở chỗ khác (ở đây bằng <code>make_struct_with_new!</code>), và ta truyền <b>lại</b> cùng định nghĩa:</p>
+<pre><code>make_struct_with_new!(struct Point { x: i32, y: i32, z: i32 });
+generate_getters!(struct Point { x: i32, y: i32, z: i32 });
+generate_setters!(struct Point { x: i32, y: i32, z: i32 });</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_193_getters_setters
+[1] get_x = 1, get_y = 2, get_z = 3
+[2] sau set: x = 100, y = 2000, z = -7
+[3] UartConfig { baud: 115200, parity: true } → get_baud = 115200, get_parity = true</code></pre>
+ <p>Code mở rộng thật cho thấy ba khối <code>impl Point</code>: một cho <code>new</code>, một cho <code>get_x/get_y/get_z</code>, một cho <code>set_x/set_y/set_z</code>. Nhược điểm: danh sách field lặp 3 lần, sửa một chỗ phải nhớ sửa cả 3. <b>(bổ sung)</b> Gọn hơn là gộp tất cả vào <b>một</b> macro <code>make_data_struct!</code> (dòng [3]) sinh struct + <code>new</code> + getter + setter.</p>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Lưu ý về paste (bổ sung)</div>
+  <ul class="plain">
+   <li>Crate nhỏ (máy soạn sách tải <code>paste v1.0.15</code>, thêm đúng 1 package vào <code>Cargo.lock</code>), nhưng <b>đã ngừng bảo trì</b> (repo archive, RustSec RUSTSEC-2024-0436 dạng informational/unmaintained). Code vẫn chạy tốt; dự án mới có thể cân nhắc bản fork <code>pastey</code>, cú pháp gần như y hệt.</li>
+   <li>Tương lai: nightly có <code>macro_metavar_expr_concat</code>, viết <code>${concat(get_, $field)}</code> ngay trong <code>macro_rules!</code>. Hiện chỉ có trên nightly, sách không chạy thử. <code>concat_idents!</code> cũ cũng chỉ có trên nightly và không dùng để định nghĩa tên mới được.</li>
+   <li><b>Bẫy khi export:</b> crate khác gọi macro có <code>::paste::paste!</code> thì crate đó <b>cũng phải</b> khai báo <code>paste</code>. Thư viện lớn thường tự re-export (<code>pub use paste;</code>) rồi gọi <code>$crate::paste::paste!</code>.</li>
+   <li>Getter trả <code>&amp;$ty</code> đúng cho mọi kiểu, kể cả <code>String</code>. Với kiểu Copy nhỏ (<code>u32</code>, <code>bool</code>), trả giá trị tiện hơn: làm 2 rule hoặc 2 macro.</li>
+  </ul>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">svd2rust sinh hàng nghìn accessor</div>
+  <p><code>make_data_struct!</code> sinh <code>UartConfig</code> với <code>get_baud</code>/<code>set_baud</code>, <code>get_parity</code>/<code>set_parity</code>. PAC thật sinh accessor kiểu này cho từng field thanh ghi, nhưng bằng công cụ sinh code từ file SVD chứ không bằng tay.</p>
+ </div>
+
+ <h2 id="ch22-11"><small>22.11 <i>· bài 194</i></small>Hygiene: mỗi mẻ bánh một màu giấy gói</h2>
+ <p>Compiler gắn cho mỗi định danh một <b>ngữ cảnh cú pháp</b>, cứ hình dung là một "màu giấy gói". <code>x</code> sinh ra trong macro và <code>x</code> viết ở <code>main</code> là <b>hai biến khác nhau</b>, dù cùng tên. Đó là <b>hygiene</b> (vệ sinh macro). Bấm từng bước:</p>
+
+ <div class="sim" id="ch22-sim4"></div>
+<script>{
+const {rect,txt,arrow,region,hlfill}=SIM;
+const B='var(--blue)',O='var(--acc)';
+const xbox=(x,y,c,val,hl,label)=>rect(x,y,170,56,{stroke:c,sw:hl?4:3,fill:hl?hlfill(c):'var(--bg)',rx:6})+txt(x+12,y+22,label,{fs:12,c:c,w:700})+txt(x+12,y+46,'x = '+val,{fs:17,w:600});
+const scopes=(m)=>region(20,40,600,250,'main')+(m?rect(250,70,350,120,{stroke:O,dash:1,fill:'var(--bg)',rx:8})+txt(262,92,'code dán vào từ test!()',{fs:12,c:O,w:700}):'');
+SIM.mount('ch22-sim4',{
+ title:'Mô phỏng 22-4 · Hygiene: hai x cùng tên, khác "màu"',sub:'output từ cargo run -q -p s22_194_macro_hygiene',W:640,H:300,
+ code:['macro_rules! test {','    () => {','        let x = 10;','        println!("[1] x inside macro = {}", x);','    };','}','fn main() {','    let x = 42;','    test!();','    println!("[1] x = {}", x);','}'],
+ steps:[
+  {l:8,t:'x của main',x:'let x = 42 tạo một x mang "màu" của main (xanh).',d:()=>scopes(0)+xbox(40,90,B,42,1,'x · màu main')},
+  {l:[9,3],t:'Mở rộng test!()',x:'Code của macro được dán vào chỗ gọi. let x = 10 bên trong mang "màu" của macro (cam). Trong C, đây sẽ là cùng một tên x.',d:()=>scopes(1)+xbox(40,90,B,42,0,'x · màu main')+xbox(270,104,O,10,1,'x · màu macro')},
+  {l:[9,4],t:'println! bên trong macro',x:'x trong println! của macro cũng mang màu cam, nên tìm thấy x = 10.',out:'[1] x inside macro = 10',d:()=>scopes(1)+xbox(40,90,B,42,0,'x · màu main')+xbox(270,104,O,10,1,'x · màu macro')+txt(270,226,'println!(…, x)  → tìm x màu cam',{fs:13,c:O})+arrow(440,214,440,166,O,{sw:2})},
+  {l:10,t:'println! của main',x:'x ở dòng 10 mang màu xanh, chỉ thấy x màu xanh: 42. Macro không che (shadow) được biến của bạn.',out:'[1] x inside macro = 10\n[1] x = 42',d:()=>scopes(1)+xbox(40,90,B,42,1,'x · màu main')+xbox(270,104,O,10,0,'x · màu macro')+txt(40,226,'println!("[1] x = {}", x)  → tìm x màu xanh',{fs:13,c:B})+arrow(110,214,110,152,B,{sw:2})}
+ ]});
+}</script>
+
+ <p>Còn <b>item</b> (fn, struct, enum, mod…) thì <b>không</b> hygienic: chúng nằm chung namespace của module. Gọi hai lần một macro sinh <code>fn hello()</code>:</p>
+<pre class="err"><code><span class="e">error[E0428]</span>: the name `hello` is defined multiple times
+ --&gt; k1.rs:1:38
+  |
+1 | macro_rules! test_function { () =&gt; { fn hello() { println!("hello"); } }; }
+  |                                      ^^^^^^^^^^
+  |                                      |
+  |                                      `hello` redefined here
+  |                                      previous definition of the value `hello` here
+2 | test_function!();
+3 | test_function!();
+  | ---------------- in this macro invocation
+  |
+  = note: `hello` must be defined only once in the value namespace of this module</code></pre>
+ <div class="lcap">Listing 22-11 <span>trích từ projects/s22_194_macro_hygiene/src/main.rs</span></div>
+<pre><code>macro_rules! print_var {                 // cố ý "phá" hygiene: truyền tên vào
+    ($v:ident) =&gt; { println!("[3] {} = {}", stringify!($v), $v); };
+}
+macro_rules! make_var {
+    ($name:ident) =&gt; { let $name = 0; }; // ident đến từ người gọi → người gọi dùng được
+}
+macro_rules! call_helper {
+    () =&gt; { helper() };                  // tìm helper ở NƠI GỌI
+}
+macro_rules! swap {
+    ($a:ident, $b:ident) =&gt; { let tmp = $a; $a = $b; $b = tmp; };
+}
+macro_rules! make_handler {              // tránh trùng item: bọc trong mod do người gọi đặt tên
+    ($module:ident, $msg:literal) =&gt; {
+        mod $module { pub fn handler() -&gt; &amp;'static str { $msg } }
+    };
+}
+make_handler!(uart_isr, "UART RX interrupt");
+make_handler!(timer_isr, "TIMER0 overflow");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s22_194_macro_hygiene
+[1] x inside macro = 10
+[1] x = 42
+[2] hello
+[3] speed = 120
+[3] counter (do macro tạo) = 0
+<span class="hl">[4] ở gốc: helper() của crate gốc
+[4] trong other::run: helper() cục bộ trong other::run</span>
+[6] sau swap!: tmp = 2, other_val = 1
+[7] UART RX interrupt | TIMER0 overflow</code></pre>
+ <ul class="notes">
+  <li><b>(bổ sung) Phá hygiene có chủ đích:</b> macro không thấy biến của người gọi (lỗi E0425 ở mục 22.2). Muốn dùng thì truyền tên vào qua <code>$v:ident</code>; tên đến từ người gọi mang "màu" người gọi (dòng [3]).</li>
+  <li><b>(bổ sung) Hygiene "mixed site":</b> biến cục bộ, label (<code>'outer</code>), <code>$crate</code> được tìm ở <b>nơi định nghĩa</b> macro; tên hàm, kiểu, module được tìm ở <b>nơi gọi</b>. Dòng [4]: cùng một macro gọi ra hai hàm <code>helper</code> khác nhau. Vì vậy macro export nên viết <code>$crate::helper()</code>. Label cũng hygienic: <code>break 'outer;</code> trong macro gặp <code>error[E0426]: use of undeclared label `'outer`</code>.</li>
+  <li><b>(bổ sung) Tránh trùng item:</b> bọc trong <code>mod $module</code> do người gọi đặt tên (dòng [7]); cho người gọi truyền tên hàm/struct; hoặc impl ẩn danh <code>const _: () = { impl Trait for T { … } };</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bẫy SWAP kinh điển (bổ sung)</div>
+<pre><code>#define SWAP(a, b) { int tmp = a; a = b; b = tmp; }
+int tmp = 1, other = 2;
+SWAP(tmp, other);   // → { int tmp = tmp; tmp = other; other = tmp; }
+                    //   tmp bên trong che tmp bên ngoài → swap SAI, không báo lỗi</code></pre>
+  <p>Macro C nhiều câu lệnh còn cần mẹo <code>do { … } while (0)</code> để dùng an toàn sau <code>if</code> không có ngoặc. Bản Rust <code>swap!(tmp, other_val)</code> ở trên swap đúng (dòng [6]), vì <code>tmp</code> của macro và của người gọi khác màu. (Clippy gợi ý <code>std::mem::swap</code>; crate tắt lint <code>manual_swap</code> vì đang cố ý minh họa.)</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Hai lần cùng một ISR = trùng symbol</div>
+  <p>Code embedded dùng rất nhiều macro sinh item: <code>static</code> cho ngoại vi, hàm ISR qua <code>#[interrupt]</code>, bảng vector ngắt. Hai lần <code>#[interrupt] fn UART0()</code> là trùng symbol, lúc compile hoặc lúc link. Quy tắc "item không hygienic" chính là lý do.</p>
+ </div>
+
+ <h2 id="ch22-12"><small>22.12</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 22-1: max_of! không đọc ADC hai lần</div>
+  <p>Viết <code>max_of!(a, b)</code> trả số lớn hơn mà <b>không đánh giá biểu thức 2 lần</b>, sửa bẫy <code>#define MAX(a,b)</code> của C. Gợi ý: gán <code>$a</code>, <code>$b</code> vào biến cục bộ, bọc trong <code>{{ … }}</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>macro_rules! max_of {
+    ($a:expr, $b:expr) =&gt; {{
+        let a = $a; // đánh giá ĐÚNG 1 lần
+        let b = $b;
+        if a &gt; b { a } else { b }
+    }};
+}
+fn read_adc(counter: &amp;mut u32) -&gt; u32 { *counter += 1; 100 * *counter }
+fn main() {
+    let mut reads = 0;
+    let m = max_of!(read_adc(&amp;mut reads), 150);
+    println!("max = {m}, số lần đọc ADC = {reads}");
+}</code></pre>
+<pre class="term"><code>max = 150, số lần đọc ADC = 1</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 22-2: max! nhận bao nhiêu tham số cũng được</div>
+  <p>Viết <code>max!(a, b, c, …)</code>: nhận ≥ 1 biểu thức, cho phép dấu phẩy cuối. Gợi ý: phần tử đầu làm giá trị khởi tạo, lặp phần còn lại.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>macro_rules! max {
+    ($first:expr $(, $rest:expr)* $(,)?) =&gt; {{
+        #[allow(unused_mut)]
+        let mut m = $first;
+        $( if $rest &gt; m { m = $rest; } )*
+        m
+    }};
+}
+fn main() {
+    println!("{}", max!(3));
+    println!("{}", max!(3, 9, 4,));
+}</code></pre>
+<pre class="term"><code>3
+9</code></pre>
+  <p>Để ý mẫu <code>$first:expr $(, $rest:expr)*</code>: dấu phẩy nằm <b>trong</b> khối lặp, ở đầu mỗi phần tử. <code>#[allow(unused_mut)]</code> vì <code>max!(3)</code> không có <code>$rest</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 22-3: Bảng thanh ghi</div>
+  <p>Viết <code>reg_table!(NAME = ADDR, …)</code> sinh mảng <code>[(&amp;str, u32); N]</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>macro_rules! reg_table {
+    ($( $name:ident = $addr:literal ),* $(,)?) =&gt; {
+        [ $( (stringify!($name), $addr) ),* ]
+    };
+}
+fn main() {
+    let t = reg_table!(GPIO_OUT = 0x5000_0504, GPIO_IN = 0x5000_0510);
+    for (n, a) in t { println!("{n:&lt;9} @ {a:#010x}"); }
+}</code></pre>
+<pre class="term"><code>GPIO_OUT  @ 0x50000504
+GPIO_IN   @ 0x50000510</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 22-4: Bình phương từng biểu thức</div>
+  <p>Viết <code>square_all!(1 + 1, 2 * 3, 4)</code> in từng biểu thức (dạng chữ) và bình phương của nó.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>macro_rules! square_all {
+    ($( $e:expr ),* $(,)?) =&gt; { $( println!("{} → {}", stringify!($e), ($e) * ($e)); )* };
+}
+fn main() { square_all!(1 + 1, 2 * 3, 4); }</code></pre>
+<pre class="term"><code>1 + 1 → 4
+2 * 3 → 36
+4 → 16</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 22-5: Enum biết tên mình</div>
+  <p>Viết <code>make_enum_with_names!(enum Mode { Idle, Run, Sleep })</code> sinh enum kèm <code>fn name(&amp;self) -&gt; &amp;'static str</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>macro_rules! make_enum_with_names {
+    (enum $name:ident { $( $v:ident ),* $(,)? }) =&gt; {
+        #[derive(Debug, Clone, Copy)]
+        enum $name { $( $v ),* }
+        impl $name {
+            fn name(&amp;self) -&gt; &amp;'static str {
+                match self { $( $name::$v =&gt; stringify!($v) ),* }
+            }
+        }
+    };
+}
+make_enum_with_names!(enum Mode { Idle, Run, Sleep });
+fn main() {
+    for m in [Mode::Idle, Mode::Run, Mode::Sleep] { print!("{} ", m.name()); }
+    println!();
+}</code></pre>
+<pre class="term"><code>Idle Run Sleep</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 22-6: Dump thanh ghi dạng hex</div>
+  <p>Viết <code>show_hex!(regs.cr1, regs.sr)</code> in <code>cr1 = 0x0000200c</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>macro_rules! show_hex {
+    ($( $o:ident . $f:ident ),* $(,)?) =&gt; { $( println!("{} = {:#010x}", stringify!($f), $o.$f); )* };
+}
+struct UartRegs { cr1: u32, sr: u32 }
+fn main() {
+    let regs = UartRegs { cr1: 0x200C, sr: 0x00C0 };
+    show_hex!(regs.cr1, regs.sr);
+}</code></pre>
+<pre class="term"><code>cr1 = 0x0000200c
+sr = 0x000000c0</code></pre>
+ </div>
+
+ <h2 id="ch22-13"><small>22.13</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Với <code>macro_rules! sq { ($x:expr) =&gt; { $x * $x }; }</code>, <code>sq!(2 + 3)</code> bằng bao nhiêu? <span class="o">A. 11 · B. 25 · C. Không compile</span></li>
+  <li><code>hello_world();</code> (quên <code>!</code>) cho lỗi gì? <span class="o">A. E0423 cannot find function · B. no rules expected · C. Compile bình thường</span></li>
+  <li>Gọi macro ở dòng <b>trước</b> <code>macro_rules!</code> của nó trong cùng file thì sao? <span class="o">A. Vẫn chạy · B. <code>cannot find macro</code> · C. Chỉ warning</span></li>
+  <li><code>(a + 1)</code> có bao nhiêu token tree ở cấp ngoài? <span class="o">A. 1 · B. 3 · C. 5</span></li>
+  <li>Trong <code>$name:literal</code>, <code>literal</code> gọi là gì? <span class="o">A. Format specifier · B. Fragment specifier · C. Type annotation</span></li>
+  <li>Rule <code>($x:tt)</code> đặt đầu tiên thì sao? <span class="o">A. Các rule sau không bao giờ khớp với input 1 token · B. Compiler báo lỗi</span></li>
+  <li><code>$( $x:literal ),?</code> có hợp lệ không? <span class="o">A. Có · B. Không, <code>?</code> không nhận separator</span></li>
+  <li>Ngay sau <code>$e:expr</code> trong matcher được đặt token nào? <span class="o">A. <code>+</code> · B. <code>,</code></span></li>
+  <li><code>get_$field</code> trong <code>macro_rules!</code> cho ra gì? <span class="o">A. Ident <code>get_x</code> · B. Hai token <code>get_</code> và <code>x</code>, lỗi; cần <code>paste</code></span></li>
+  <li>Gọi hai lần một macro sinh <code>fn hello()</code> trong cùng module thì sao? <span class="o">A. Chạy bình thường · B. E0428</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td><code>$x</code> là một biểu thức → <code>(2+3)*(2+3)</code>; macro C không ngoặc ra 11</td></tr>
+  <tr><td>2</td><td><b>A</b></td><td>Kèm gợi ý <code>help: use `!` to invoke the macro</code></td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Textual scope: định nghĩa trước, dùng sau</td></tr>
+  <tr><td>4</td><td><b>A</b></td><td>Cả nhóm ngoặc là một tt</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Giảng viên gọi nhầm là "format specifier"</td></tr>
+  <tr><td>6</td><td><b>A</b></td><td>Rule đầu khớp trước, compiler không cảnh báo</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Lỗi <code>the `?` macro repetition operator does not take a separator</code></td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Follow-set của <code>expr</code>: <code>=&gt;</code> <code>,</code> <code>;</code></td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Macro xếp token, không tạo tên mới</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Item không hygienic</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Macro sinh code <b>lúc biên dịch</b>, trên <b>token tree</b>, trước type check. C <code>#define</code> thay text: bẫy ưu tiên toán tử, không hygiene. Rust còn có <code>build.rs</code>, không có reflection lúc chạy.</li>
+   <li><code>macro_rules! ten { (matcher) =&gt; { transcriber }; … }</code>, gọi bằng <code>ten!()</code> / <code>![]</code> / <code>!{}</code>, định nghĩa trước khi dùng. Rule thử từ trên xuống: cụ thể trước, tổng quát sau.</li>
+   <li>Xem code sinh ra bằng <code>cargo expand</code> (hoặc <code>-Zunpretty=expanded</code>). Transcriber được dán nguyên văn.</li>
+   <li>Token tree = một token <b>hoặc</b> một nhóm <code>()</code>/<code>[]</code>/<code>{}</code>; ngoặc phải cân bằng.</li>
+   <li><code>$name:spec</code> bắt token (bind), <code>$name</code> trong transcriber thay vào (substitute). Chữ không có <code>$</code> là token cố định.</li>
+   <li>Repetition <code>$( mẫu ) sep quantifier</code>: <code>*</code> 0..n, <code>+</code> 1..n, <code>?</code> 0..1. <code>$(,)?</code> cho dấu phẩy cuối. Transcriber lặp đúng độ sâu như matcher.</li>
+   <li>Fragment specifier: <code>literal</code>, <code>ident</code>, <code>expr</code> (đóng gói như có ngoặc, không tách được), <code>ty</code>, <code>tt</code>, <code>block</code>, <code>pat</code>… có follow-set. <code>stringify!</code> biến token thành chuỗi.</li>
+   <li><code>#[macro_export]</code> đưa macro về gốc crate; <code>#[macro_use] mod x;</code> kéo dài textual scope; vẫn cần <code>mod x;</code>. Ghép tên mới cần <code>paste</code>; generic thì cần proc macro.</li>
+   <li>Hygiene bảo vệ <b>biến</b> và label, không bảo vệ <b>item</b> (E0428). Tên hàm tìm ở nơi gọi, nên export thì dùng <code>$crate::</code>.</li>
+   <li>Embedded: <code>#[entry]</code>, <code>#[interrupt]</code>, <code>defmt::info!</code>, accessor thanh ghi. Macro nhân bản code: để ý flash.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 22</span><span>Tiếp theo: Procedural macro, khi giảng viên đăng video mới</span></div>
+</div></div>
+</section>

@@ -1,0 +1,870 @@
+<section class="chapter" id="ch20" data-title="Package, crate và module">
+<div class="band"><div class="page">
+<div class="head"><span>Phần V · Tổ chức và nâng cao</span><span>Udemy bài 158–167</span></div>
+<section class="opener">
+ <div>
+  <div class="num">Chương 20</div>
+  <h1>Package, crate, module: xây tòa nhà cho code</h1>
+  <p class="orig">Structuring code: Packages, Crates and Modules</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Workspace → package → crate → module: bốn tầng, mỗi tầng một việc</li>
+    <li><code>Cargo.toml</code>, <code>Cargo.lock</code>, SemVer và luật caret, feature, edition</li>
+    <li>Cây module, đường dẫn <code>crate::</code>, <code>super::</code>, <code>self::</code></li>
+    <li>Bốn quy tắc privacy, <code>pub(crate)</code>, <code>pub(super)</code>, và đóng gói struct</li>
+    <li><code>mod x;</code> tìm file ở đâu, hai kiểu bố cục thư mục</li>
+    <li><code>pub use</code>: mặt tiền gọn gàng, giấu cấu trúc bên trong</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Tòa nhà package có sảnh Cargo.toml, các tầng là crate, các phòng là module, phòng khóa là private">
+   <rect x="60" y="30" width="340" height="250" fill="var(--tint)" stroke="var(--ink)" stroke-width="3"/>
+   <path d="M50 30 230 6 410 30" fill="none" stroke="var(--ink)" stroke-width="3"/>
+   <text x="230" y="24" text-anchor="middle" font-size="13" font-weight="600">package</text>
+   <g stroke="var(--rule)" stroke-width="2"><path d="M60 110H400M60 190H400"/></g>
+   <text x="70" y="50" font-size="12" style="fill:var(--mute)">tầng: lib crate</text>
+   <text x="70" y="130" font-size="12" style="fill:var(--mute)">tầng: bin crate (main.rs)</text>
+   <text x="70" y="210" font-size="12" style="fill:var(--mute)">sảnh: Cargo.toml</text>
+   <g stroke-width="2"><rect x="80" y="58" width="90" height="44" fill="var(--bg)" stroke="var(--acc)"/><rect x="185" y="58" width="90" height="44" fill="var(--bg)" stroke="var(--acc)"/><rect x="290" y="58" width="90" height="44" fill="var(--bg)" stroke="var(--rule)"/>
+   <rect x="80" y="138" width="90" height="44" fill="var(--bg)" stroke="var(--acc)"/><rect x="185" y="138" width="90" height="44" fill="var(--bg)" stroke="var(--rule)"/></g>
+   <g font-size="13" text-anchor="middle"><text x="125" y="85">uart</text><text x="230" y="85">spi</text><text x="335" y="85">regs 🔒</text><text x="125" y="165">app</text><text x="230" y="165">log 🔒</text></g>
+   <rect x="200" y="226" width="60" height="54" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="230" y="258" text-anchor="middle" font-size="12">pub use</text>
+   <text x="300" y="250" font-size="12" style="fill:var(--mute)">← quầy lễ tân</text>
+  </svg>
+  <figcaption><b>Hình 20-1.</b> Package là một tòa nhà. Mỗi crate là một khu, mỗi module là một phòng. Phòng mặc định khóa (private); <code>pub</code> là mở cửa đón khách; <code>pub use</code> là quầy lễ tân dẫn khách tới đúng phòng.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Firmware C của bạn có lẽ trông thế này: một thư mục <code>Src/</code> với 40 file <code>.c</code>, một thư mục <code>Inc/</code> với 40 file <code>.h</code>, một <code>Makefile</code> (hoặc <code>CMakeLists.txt</code>) dài 300 dòng, và mỗi hàm có tiền tố <code>uart_</code>, <code>spi_</code> để khỏi đụng tên. Muốn giấu hàm thì <code>static</code>; muốn dùng thư viện ngoài thì copy cả thư mục vào <code>Drivers/</code>. Rust thay tất cả bằng hai thứ: <b>Cargo</b> và <b>hệ thống module</b>.</p>
+ <p>Hình ảnh của chương: một <b>tòa nhà văn phòng</b>. Package là tòa nhà, có bảng thông tin ở sảnh (<code>Cargo.toml</code>). Crate là từng khu. Module là từng phòng, mặc định khóa bằng thẻ từ. Đường dẫn <code>crate::firmware::uart</code> là địa chỉ phòng: "tòa này, tầng firmware, phòng uart".</p>
+
+ <h2 id="ch20-1"><small>20.1 <i>· bài 158</i></small>Package và crate</h2>
+<pre><code>Workspace (tùy chọn)  ── nhiều package dùng chung 1 Cargo.lock + 1 thư mục target/
+  └── Package         ── 1 Cargo.toml · chứa ≥ 1 crate
+        └── Crate     ── ĐƠN VỊ BIÊN DỊCH: 1 file gốc → 1 file kết quả
+              ├── binary crate   (gốc: main.rs / src/bin/*.rs) → file chạy (.exe)
+              └── library crate  (gốc: lib.rs)                  → thư viện (.rlib)</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Khái niệm</th><th>Là gì</th><th>Xác định bởi</th></tr>
+  <tr><td><b>Package</b></td><td>tập hợp ≥ 1 crate đóng gói cùng nhau</td><td>file <code>Cargo.toml</code></td></tr>
+  <tr><td><b>Crate</b></td><td>đơn vị mà <code>rustc</code> biên dịch <b>một lần</b>: từ 1 file gốc (crate root) ra 1 binary hoặc 1 thư viện</td><td><code>main.rs</code> / <code>lib.rs</code> / <code>src/bin/x.rs</code></td></tr>
+  <tr><td><b>Workspace</b></td><td>nhiều package quản lý chung</td><td><code>[workspace]</code> trong <code>Cargo.toml</code> ở thư mục gốc</td></tr>
+ </table></div>
+ <p><code>cargo new my_another_rust_project</code> tạo package binary (<code>src/main.rs</code>); <code>cargo new --lib my_lib</code> tạo package thư viện (<code>src/lib.rs</code> có sẵn hàm <code>add()</code> và một test mẫu). <code>Cargo.toml</code> sinh ra:</p>
+<pre><code>[package]
+name = "my_another_rust_project"   # tên package
+version = "0.1.0"                  # phiên bản CỦA PROJECT (không phải của compiler)
+edition = "2024"                   # bài giảng là 2021; cargo hiện tại mặc định 2024
+
+[dependencies]                     # các package khác cần dùng (đang trống)</code></pre>
+
+ <h3>Cargo.toml và Cargo.lock</h3>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>Cargo.toml</code></th><th><code>Cargo.lock</code></th></tr>
+  <tr><td>Ví như</td><td><b>bản thiết kế</b>: "tôi cần gì"</td><td><b>ảnh chụp</b>: "đã dùng chính xác phiên bản nào"</td></tr>
+  <tr><td>Ai viết</td><td>bạn</td><td>Cargo tự sinh, không sửa tay</td></tr>
+  <tr><td>Ghi phiên bản</td><td>khoảng: <code>serde = "1.0"</code></td><td>chính xác + checksum, kể cả dependency gián tiếp</td></tr>
+  <tr><td>Mục đích</td><td>khai báo</td><td><b>build tái lập được</b>: máy nào cũng ra cùng phiên bản</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Cargo.lock vẫn được tạo khi không có dependency</div>
+  <p>Giảng viên nói <code>Cargo.lock</code> không được tạo khi chưa có dependency. Với cargo hiện tại: ngay sau <code>cargo new</code> thì chưa có, nhưng <code>cargo build</code> lần đầu là có, chỉ chứa chính package đó:</p>
+<pre><code># This file is automatically @generated by Cargo.
+# It is not intended for manual editing.
+version = 4
+
+[[package]]
+name = "my_another_rust_project"
+version = "0.1.0"</code></pre>
+  <p>Có nên commit <code>Cargo.lock</code>? Ứng dụng và firmware: <b>có</b>, để hai năm sau build lại vẫn ra đúng binary đó.</p>
+ </div>
+
+ <h3>Binary crate và library crate</h3>
+ <div class="scroll"><table>
+  <tr><th></th><th>Binary crate</th><th>Library crate</th></tr>
+  <tr><td>Gốc</td><td><code>src/main.rs</code>, <code>src/bin/*.rs</code></td><td><code>src/lib.rs</code></td></tr>
+  <tr><td>Có <code>fn main</code>?</td><td>có</td><td>không</td></tr>
+  <tr><td>Kết quả build</td><td>file chạy (<code>.exe</code>)</td><td>thư viện (<code>.rlib</code>)</td></tr>
+  <tr><td>Số lượng mỗi package</td><td><b>nhiều</b></td><td><b>0 hoặc 1</b></td></tr>
+ </table></div>
+ <p>Quy tắc: package có ít nhất 1 crate; nhiều binary nhưng tối đa 1 library. Có cả <code>lib.rs</code> và <code>main.rs</code> thì được 1 lib + 1 bin, <b>cùng tên</b> package. Mỗi file trong <code>src/bin/</code> là một binary riêng, có <code>main</code> riêng, chạy bằng <code>cargo run --bin &lt;tên_file&gt;</code>.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 620 230" role="img" aria-label="Package s20_158 có lib.rs, main.rs và hai file trong src/bin, build ra một rlib và ba exe">
+  <text x="20" y="22" class="lab" font-size="13">projects/s20_158_package_layout/</text>
+  <text x="400" y="22" class="lab" font-size="13">target/debug/</text>
+  <g font-size="13">
+   <rect x="20" y="36" width="250" height="34" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="32" y="58">src/lib.rs  (library crate)</text>
+   <rect x="20" y="82" width="250" height="34" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="32" y="104">src/main.rs</text>
+   <rect x="20" y="128" width="250" height="34" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="32" y="150">src/bin/calibrate.rs</text>
+   <rect x="20" y="174" width="250" height="34" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="32" y="196">src/bin/report.rs</text>
+   <rect x="400" y="36" width="210" height="34" fill="var(--tint)" stroke="var(--blue)" stroke-width="2"/><text x="412" y="58">libs20_158_...rlib</text>
+   <rect x="400" y="82" width="210" height="34" fill="var(--tint)" stroke="var(--acc)" stroke-width="2"/><text x="412" y="104">s20_158_...exe</text>
+   <rect x="400" y="128" width="210" height="34" fill="var(--tint)" stroke="var(--acc)" stroke-width="2"/><text x="412" y="150">calibrate.exe</text>
+   <rect x="400" y="174" width="210" height="34" fill="var(--tint)" stroke="var(--acc)" stroke-width="2"/><text x="412" y="196">report.exe</text>
+  </g>
+  <g stroke-width="2" fill="none"><path d="M270 53H398" stroke="var(--blue)"/><path d="M270 99H398M270 145H398M270 191H398" stroke="var(--acc)"/></g>
+  <g stroke="var(--blue)" stroke-width="2" fill="none" stroke-dasharray="5 4"><path d="M290 70 C300 85 300 95 286 99"/><path d="M296 70 C315 110 310 140 286 145"/><path d="M302 70 C330 130 320 185 286 191"/></g>
+  <text x="20" y="226" font-size="12" style="fill:var(--mute)">nét đứt: các binary dùng lại lib (use s20_158_package_layout::...)</text>
+ </svg></div><figcaption><b>Hình 20-2.</b> Một package, bốn crate: 1 lib + 3 bin. File kết quả đo thật trong <code>target/debug/</code>.</figcaption></figure>
+ <div class="lcap">Listing 20-1 <span>projects/s20_158_package_layout/src/lib.rs (rút gọn)</span></div>
+<pre><code>/// Điện áp tham chiếu của ADC (mV)
+pub const VREF_MV: u32 = 3300;
+/// ADC 12-bit: 0..=4095
+pub const ADC_MAX: u32 = 4095;
+
+/// Đổi giá trị ADC thô sang millivolt
+pub fn sensor_to_mv(raw: u16) -&gt; u32 {
+    u32::from(raw).min(ADC_MAX) * VREF_MV / ADC_MAX
+}
+/// Áp dụng hiệu chuẩn tuyến tính: mv * gain/1000 + offset
+pub fn calibrate(mv: u32, gain_permille: u32, offset_mv: i32) -&gt; i32 {
+    (mv * gain_permille / 1000) as i32 + offset_mv
+}</code></pre>
+ <p>Các binary dùng lại lib <b>bằng tên package</b> (dấu <code>-</code> trong tên thành <code>_</code>): <code>use s20_158_package_layout::{VREF_MV, sensor_to_mv};</code>. Package nhiều binary thì <code>cargo run</code> không biết chạy cái nào:</p>
+<pre class="err"><code><span class="e">error</span>: `cargo run` could not determine which binary to run. Use the `--bin` option to specify a binary,
+       or the `default-run` manifest key.
+available binaries: my_another_rust_project, srcbin</code></pre>
+ <p>Sửa: chạy <code>--bin &lt;tên&gt;</code>, hoặc khai báo <code>default-run = "s20_158_package_layout"</code> trong <code>[package]</code>.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_158_package_layout
+[main] Ứng dụng chính (src/main.rs)
+[main] ADC    0 →    0 mV (Vref = 3300 mV)
+[main] ADC 2048 → 1650 mV (Vref = 3300 mV)
+[main] ADC 4095 → 3300 mV (Vref = 3300 mV)
+<span class="pr">$</span> cargo run -q -p s20_158_package_layout --bin calibrate
+[calibrate] Công cụ hiệu chuẩn (src/bin/calibrate.rs)
+[calibrate] raw 1000 → 805 mV → sau hiệu chuẩn 793 mV
+[calibrate] raw 2000 → 1611 mV → sau hiệu chuẩn 1607 mV
+[calibrate] raw 3000 → 2417 mV → sau hiệu chuẩn 2421 mV
+<span class="pr">$</span> cargo run -q -p s20_158_package_layout --bin report
+[report] Báo cáo log (src/bin/report.rs)
+[report] 4 mẫu · max = 3300 mV · avg = 1311 mV</code></pre>
+ <p>Test trong <code>lib.rs</code> chạy bằng <code>cargo test -p s20_158_package_layout</code>: <code>test result: ok. 2 passed</code>. Cargo chạy test riêng cho từng crate, binary không có test thì báo <code>0 tests</code>.</p>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">bin/ phải nằm trong src/</div>
+  <p>Slide trang 2 vẽ thư mục <code>bin/</code> nằm ngoài <code>src/</code>. Chạy thử: Cargo chỉ tự nhận <code>src/bin/</code>; file trong <code>bin/</code> ở gốc package bị bỏ qua (<code>error: no bin target named 'rootbin'</code>). Slide 19–21 thì vẽ đúng.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Makefile so với Cargo</div>
+  <div class="scroll"><table>
+   <tr><th>C (Makefile / CMake)</th><th>Rust (Cargo)</th></tr>
+   <tr><td><code>main.c</code> → <code>app.exe</code></td><td><code>src/main.rs</code> → binary crate</td></tr>
+   <tr><td><code>foo.c</code> → <code>libfoo.a</code></td><td><code>src/lib.rs</code> → <code>.rlib</code></td></tr>
+   <tr><td>nhiều target exe trong một Makefile</td><td><code>src/bin/*.rs</code></td></tr>
+   <tr><td>submodule git ghim commit, thư viện vendor</td><td><code>Cargo.lock</code>: ghim phiên bản, tự động</td></tr>
+   <tr><td><code>#include "foo.h"</code> + link <code>-lfoo</code></td><td><code>use ten_package::ham;</code>, không header, không cấu hình linker</td></tr>
+  </table></div>
+ </div>
+ <h3>Workspace: chính repo này</h3>
+<pre><code>[workspace]
+resolver = "3"
+members = ["projects/*", "exercises/*"]   # mỗi bài học là một package</code></pre>
+ <p>Toàn bộ repo dùng <b>một</b> <code>Cargo.lock</code> ở gốc (đang ghi 145 package) và <b>một</b> thư mục <code>target/</code>. Không package con nào có <code>Cargo.lock</code> riêng. Đó là lý do mọi lệnh trong sách đều có <code>-p &lt;tên_package&gt;</code>.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Workspace cho một dự án firmware</div>
+<pre><code>firmware-ws/
+├── Cargo.toml          [workspace] members = ["drivers", "app-fw", "tools"]
+├── Cargo.lock          ← COMMIT: build firmware tái lập được
+├── drivers/            ← LIBRARY crate: driver cảm biến, parser giao thức (#![no_std], test trên PC)
+├── app-fw/             ← BINARY crate: firmware cho MCU (target thumbv7em-none-eabihf)
+└── tools/              ← BINARY crate chạy trên PC: flash, đọc log, hiệu chuẩn (src/bin/*.rs)</code></pre>
+  <p>Logic nằm trong <b>lib</b> nên vừa chạy trên MCU, vừa <code>cargo test</code> được trên PC (chương 5). Binary chỉ là lớp vỏ mỏng gọi vào lib.</p>
+ </div>
+</section>
+
+<div class="sim" id="ch20-sim1"></div>
+<script>{
+const {rect,txt,line,region,cell,hlfill}=SIM;
+const node=(x,y,w,s,o={})=>rect(x,y,w,32,{fill:o.hl?hlfill(o.c||'var(--acc)'):'var(--bg)',stroke:o.hl?(o.c||'var(--acc)'):(o.dim?'var(--rule)':'var(--ink)'),sw:o.hl?3:2,rx:4})+txt(x+10,y+21,s,{fs:13,w:o.hl?700:400,op:o.dim?.45:1});
+const Y=[40,95,150,205,260];
+const M=[['crate',20],['circle',50],['properties (pub)',80],['square',50],['metrics (pub)',80]];
+const F=['src/main.rs','src/circle/mod.rs','src/circle/properties.rs','src/square.rs','src/square/metrics.rs'];
+const tree=(n,h)=>{let s='';for(let k=0;k<n;k++){const [lab,x]=M[k];s+=node(x,Y[k],170,lab,{hl:h===k});if(k>0){const px=k===2?50:k===4?50:20;s+=line(px+12,(k===2?Y[1]:k===4?Y[3]:Y[0])+32,px+12,Y[k]+16,'var(--rule)',{head:false,sw:2})+line(px+12,Y[k]+16,x,Y[k]+16,'var(--rule)',{head:false,sw:2})}}return s};
+const files=(n,h)=>{let s='';for(let k=0;k<n;k++){s+=node(330,Y[k],250,F[k],{hl:h===k,c:'var(--blue)'})+line(256,Y[k]+16,328,Y[k]+16,h===k?'var(--blue)':'var(--rule)',{dash:1,sw:2})}return s};
+const hd=()=>txt(20,26,'CÂY MODULE',{cls:'lab',fs:13})+txt(330,26,'CÂY FILE',{cls:'lab',fs:13});
+SIM.mount('ch20-sim1',{
+ title:'Mô phỏng 20-1 · Từ workspace tới từng file', sub:'package → crate → module → file',
+ W:600,H:300,
+ code:['// Cargo.toml (gốc repo)','[workspace]','members = ["projects/*", "exercises/*"]','','// src/main.rs  (crate root)','mod circle;','mod square;','','// src/circle/mod.rs','pub mod properties;','','// src/square.rs','pub mod metrics;'],
+ steps:[
+  {l:[1,2,3],t:'Workspace',x:'Repo là một workspace: nhiều package, một Cargo.lock, một target/. Mỗi thư mục trong projects/ và exercises/ là một package.',d:()=>region(20,40,560,240,'WORKSPACE TheRustProgrammingLanguage')+cell(40,60,240,52,'Cargo.lock','1 file · 145 package',{c:'var(--blue)',vfs:13})+cell(310,60,250,52,'target/','dùng chung cho mọi package',{c:'var(--blue)',vfs:13})+cell(40,135,160,52,'package','s20_158_…',{hl:1,vfs:13})+cell(220,135,160,52,'package','s20_166_…',{vfs:13})+cell(400,135,160,52,'package','… (nhiều nữa)',{vfs:13,dash:1})+txt(40,230,'tên binary phải khác nhau trong cả workspace (chung target/)',{fs:12,c:'var(--mute)'})},
+  {t:'Package → crate',x:'Package s20_158 có Cargo.toml và 4 crate: 1 lib (lib.rs) + 3 bin (main.rs, src/bin/calibrate.rs, src/bin/report.rs). Mỗi crate là một lần rustc biên dịch.',d:()=>region(20,40,560,240,'PACKAGE s20_158_package_layout')+cell(40,60,250,50,'library crate','src/lib.rs → .rlib',{hl:1,c:'var(--blue)',vfs:13})+cell(40,125,250,40,null,'bin: src/main.rs',{vfs:13})+cell(40,175,250,40,null,'bin: src/bin/calibrate.rs',{vfs:13})+cell(40,225,250,40,null,'bin: src/bin/report.rs',{vfs:13})+txt(320,150,'binary dùng lib bằng',{fs:13,c:'var(--mute)'})+txt(320,172,'use s20_158_package_layout::…',{fs:12,w:600})},
+  {l:5,t:'Crate root = gốc cây',x:'Mở crate s20_166_shapes_files. Gốc là main.rs. Mỗi crate có một module gốc ngầm định, gọi bằng từ khóa crate.',d:()=>hd()+tree(1,0)+files(1,0)},
+  {l:6,t:'mod circle; → tìm file',x:'mod circle; chỉ là KHAI BÁO. Compiler tìm src/circle.rs hoặc src/circle/mod.rs. Ở đây là kiểu mod.rs của bài giảng.',d:()=>hd()+tree(2,1)+files(2,1)},
+  {l:[9,10],t:'Module con properties',x:'Trong circle/mod.rs, pub mod properties; khiến compiler tìm src/circle/properties.rs. Thiếu pub thì main không gọi được circle::properties::… (E0603).',d:()=>hd()+tree(3,2)+files(3,2)},
+  {l:7,t:'mod square; → kiểu mới',x:'square dùng bố cục Rust 2018+: file src/square.rs, không cần mod.rs.',d:()=>hd()+tree(4,3)+files(4,3)},
+  {l:[12,13],t:'Cây module = cây file',x:'pub mod metrics; trong square.rs → src/square/metrics.rs. Xong: mỗi node của cây module ứng đúng một file.',d:()=>hd()+tree(5,4)+files(5,4)},
+  {l:[5,6],t:'Hai lỗi hay gặp',x:'Có CẢ circle.rs lẫn circle/mod.rs → E0761. Quên dòng mod circle; mà vẫn gọi circle::Circle → E0433. File không được khai báo bằng mod thì compiler coi như không tồn tại.',d:()=>hd()+tree(5,1)+files(5)+rect(326,91,258,40,{fill:'none',stroke:'var(--red)',sw:3,rx:4})+txt(586,86,'+ circle.rs → E0761',{fs:12,a:'end',c:'var(--red)',w:700})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <h2 id="ch20-2"><small>20.2 <i>· bài 159</i></small>[package] và Semantic Versioning</h2>
+ <p>Bài giảng dùng ví dụ app lấy tin từ API New York Times với <code>reqwest</code>, <code>serde_json</code>, <code>tokio</code>. <code>cargo build</code> lập tức báo <b>unresolved import</b> vì chưa khai báo dependency nào (bài 161 sửa). Repo không tạo crate này vì nó cần tải crate từ mạng và sẽ đổi <code>Cargo.lock</code> của cả workspace; bài 159–161 minh họa bằng code không cần dependency.</p>
+ <p><code>Cargo.toml</code> gồm các <b>section</b> <code>[tên]</code>, bên trong là cặp <code>key = value</code>. <code>[package]</code> chứa <code>name</code>, <code>version</code>, <code>authors</code>, <code>edition</code>, <code>description</code>, <code>license</code>, <code>default-run</code>... Lưu ý: <b><code>version</code> là phiên bản của project</b>, không liên quan tới <code>rustc</code>. Phiên bản compiler do <code>rust-toolchain.toml</code> hoặc <code>rust-version = "1.85"</code> quyết định.</p>
+ <div class="scroll"><table>
+  <tr><th>Phần</th><th>Tăng khi</th><th>Ví dụ</th></tr>
+  <tr><td><b>MAJOR</b></td><td>thay đổi <b>không tương thích</b>: xóa/đổi tên item <code>pub</code>, đổi chữ ký, thêm/bớt tham số</td><td><code>2.1.4</code> → <code>3.0.0</code></td></tr>
+  <tr><td><b>MINOR</b></td><td>thêm tính năng tương thích ngược</td><td><code>2.1.4</code> → <code>2.2.0</code></td></tr>
+  <tr><td><b>PATCH</b></td><td>sửa lỗi, API không đổi</td><td><code>2.1.4</code> → <code>2.1.5</code></td></tr>
+ </table></div>
+ <p>Project mới bắt đầu ở <code>0.1.0</code>. <code>0.x.y</code> nghĩa là đang phát triển: kể cả tăng MINOR cũng có thể phá code.</p>
+ <h3>Luật caret của Cargo (bổ sung)</h3>
+ <p>Viết <code>tokio = "1.35.1"</code> nghĩa là <code>^1.35.1</code>. Code mẫu tự cài bộ parse và luật caret để kiểm chứng:</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 620 170" role="img" aria-label="Ba khoảng chấp nhận của luật caret">
+  <g font-size="13">
+   <text x="20" y="36" font-weight="600">"1.35.1"</text><rect x="120" y="20" width="420" height="24" fill="var(--tint)" stroke="none"/><rect x="160" y="20" width="300" height="24" fill="var(--acc)"/><text x="166" y="37" style="fill:#fff">&gt;=1.35.1</text><text x="400" y="37" style="fill:#fff">&lt;2.0.0</text><text x="550" y="37" style="fill:var(--mute)">giữ MAJOR</text>
+   <text x="20" y="86" font-weight="600">"0.2.3"</text><rect x="120" y="70" width="420" height="24" fill="var(--tint)" stroke="none"/><rect x="160" y="70" width="140" height="24" fill="var(--blue)"/><text x="166" y="87" style="fill:#fff">&gt;=0.2.3 &lt;0.3.0</text><text x="550" y="87" style="fill:var(--mute)">MINOR = "major"</text>
+   <text x="20" y="136" font-weight="600">"0.0.3"</text><rect x="120" y="120" width="420" height="24" fill="var(--tint)" stroke="none"/><rect x="160" y="120" width="40" height="24" fill="var(--ok)"/><text x="210" y="137">chỉ đúng 0.0.3</text><text x="550" y="137" style="fill:var(--mute)">giữ PATCH</text>
+  </g>
+ </svg></div><figcaption><b>Hình 20-3.</b> Cùng một cách viết, nhưng khoảng chấp nhận co lại khi MAJOR là 0.</figcaption></figure>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_159_semver
+[1] 1.35.1 vs 1.4.0: Greater  (so từng số, KHÔNG so chuỗi: 35 &gt; 4)
+[1] parse("1.2") = Err("'1.2': cần dạng MAJOR.MINOR.PATCH")
+[1] parse("1.x.0") = Err("'x': invalid digit found in string")
+[2] "1.35.1" = &gt;=1.35.1, &lt;2.0.0 → 1.35.0✗  1.35.9✓  1.99.0✓  2.0.0✗
+[2] "0.2.3" = &gt;=0.2.3, &lt;0.3.0 → 0.2.3✓  0.2.9✓  0.3.0✗  1.0.0✗
+[2] "0.0.3" = &gt;=0.0.3, &lt;0.0.4 → 0.0.3✓  0.0.4✗  0.1.0✗  0.0.2✗
+[3] 2.1.4 + Sửa lỗi timeout I2C                                → 2.1.5
+[3] 2.1.4 + Thêm hàm spi.transfer_in_place()                   → 2.2.0
+[3] 2.1.4 + Đổi uart.write(&amp;[u8]) thành write(&amp;[u8], timeout)  → 3.0.0</code></pre>
+ <div class="lcap">Listing 20-2 <span>projects/s20_159_semver/src/main.rs (trích)</span></div>
+<pre><code>#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Version {
+    major: u64, // thứ tự field = thứ tự so sánh khi derive(PartialOrd, Ord)
+    minor: u64,
+    patch: u64,
+}
+impl Version {
+    /// Luật caret của Cargo: "1.35.1" nghĩa là ^1.35.1
+    fn caret_upper_bound(self) -&gt; Version {
+        match (self.major, self.minor) {
+            (0, 0) =&gt; Version { patch: self.patch + 1, ..self },
+            (0, m) =&gt; Version { major: 0, minor: m + 1, patch: 0 },
+            (m, _) =&gt; Version { major: m + 1, minor: 0, patch: 0 },
+        }
+    }
+    fn caret_matches(self, candidate: Version) -&gt; bool {
+        candidate &gt;= self &amp;&amp; candidate &lt; self.caret_upper_bound()
+    }
+}</code></pre>
+ <p>Mẹo trong code: derive <code>PartialOrd</code>/<code>Ord</code> so sánh theo <b>thứ tự khai báo field</b>, nên đặt major, minor, patch đúng thứ tự là có so sánh phiên bản miễn phí. <code>crates.io</code> là kho package chính thức; <code>cargo add tokio --features full</code> thêm dependency mà không cần sửa tay.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">HAL cũng tuân SemVer</div>
+  <p>Khai báo <code>stm32f4xx-hal = "0.21"</code> nghĩa là <code>&gt;=0.21.0, &lt;0.22.0</code>: Cargo tự lấy bản sửa lỗi <code>0.21.x</code>, nhưng <b>không</b> tự nhảy lên <code>0.22</code>, bản có thể đổi API của HAL.</p>
+ </div>
+
+ <h2 id="ch20-3"><small>20.3 <i>· bài 160</i></small>Quy tắc cấu trúc package, [[bin]]</h2>
+ <div class="scroll"><table>
+  <tr><th>Package có</th><th>Crate</th></tr>
+  <tr><td>chỉ <code>src/lib.rs</code></td><td>1 lib, 0 bin</td></tr>
+  <tr><td>chỉ <code>src/main.rs</code></td><td>1 bin</td></tr>
+  <tr><td>cả hai</td><td>1 lib + 1 bin (cùng tên package)</td></tr>
+  <tr><td>thêm <code>src/bin/*.rs</code></td><td>mỗi file thêm 1 bin</td></tr>
+ </table></div>
+ <p>Ví dụ <code>weather_report</code> của bài giảng: <code>main.rs</code>, <code>bin/alert.rs</code>, <code>bin/report.rs</code>, <code>lib.rs</code> là <b>4 crate</b>; mỗi file là một <b>crate root</b>, nơi compiler bắt đầu biên dịch. Binary dùng lib qua <code>use weather_report::get_temperature;</code>, và hàm phải <code>pub</code>. Muốn đổi tên file exe, dùng <code>[[bin]]</code>:</p>
+ <div class="lcap">Listing 20-3 <span>projects/s20_160_weather_report/Cargo.toml</span></div>
+<pre><code>[package]
+name = "s20_160_weather_report"
+version = "0.1.0"
+edition = "2024"
+default-run = "s20_160_weather_app"
+
+[[bin]]
+name = "s20_160_weather_app"
+path = "src/main.rs"
+
+[[bin]]
+name = "s20_160_report_app"
+path = "src/bin/report.rs"
+
+[[bin]]
+name = "s20_160_alert"
+path = "src/bin/alert.rs"</code></pre>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">[[bin]] hai ngoặc, không phải [bin]</div>
+  <p><code>[[bin]]</code> là <b>mảng các bảng</b> (array of tables) trong TOML: mỗi khối là một binary. Bài giảng viết <code>[bin]</code> một ngoặc, và đó là lỗi:</p>
+<pre class="err"><code><span class="e">error</span>: invalid type: map, expected a sequence
+ --&gt; Cargo.toml:8:1
+  |
+8 | [bin]</code></pre>
+ </div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_160_weather_report
+[weather_app] Hanoi: 31.5 °C
+<span class="pr">$</span> cargo run -q -p s20_160_weather_report --bin s20_160_report_app
+[report_app] Hanoi    31.5 °C
+[report_app] Da Lat   18.0 °C
+[report_app] Hue      25.0 °C
+<span class="pr">$</span> cargo run -q -p s20_160_weather_report --bin s20_160_alert
+[alert] ⚠ Hanoi 31.5 °C &gt; 30 °C: cảnh báo nắng nóng!</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Tên binary phải duy nhất trong workspace</div>
+  <p>Mọi package dùng chung <code>target/</code>. Bài 158 đã có binary <code>report</code>, nên ở đây phải đặt tiền tố <code>s20_160_</code>, kẻo hai file <code>report.exe</code> đè lên nhau.</p>
+ </div>
+
+ <h2 id="ch20-4"><small>20.4 <i>· bài 161</i></small>[dependencies] và feature</h2>
+ <p>Dependency là package khác, có <code>Cargo.toml</code> và <b>edition riêng</b>. Cargo giải toàn bộ đồ thị dependency (kể cả gián tiếp), tải từ crates.io, rồi ghim phiên bản vào <code>Cargo.lock</code>. Ngoài <code>[dependencies]</code> còn có <code>[dev-dependencies]</code> (chỉ cho test, ví dụ) và <code>[build-dependencies]</code> (cho <code>build.rs</code>).</p>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">"1.35.1" không có nghĩa là "trong 1.35.x"</div>
+  <p>Giảng viên nói <code>tokio = "1.35.1"</code> là "≥1.35.1 nhưng trong 1.35.x". Theo Cargo Book, đó là caret: <code>&gt;=1.35.1, &lt;2.0.0</code> (đã kiểm chứng ở mục 20.2).</p>
+  <div class="scroll"><table>
+   <tr><th>Viết</th><th>Nghĩa</th></tr>
+   <tr><td><code>"1.35.1"</code> = <code>"^1.35.1"</code></td><td><code>&gt;=1.35.1, &lt;2.0.0</code></td></tr>
+   <tr><td><code>"~1.35.1"</code></td><td><code>&gt;=1.35.1, &lt;1.36.0</code> (tilde: đúng ý giảng viên muốn nói)</td></tr>
+   <tr><td><code>"=1.35.1"</code></td><td>đúng bản <code>1.35.1</code></td></tr>
+   <tr><td><code>"*"</code></td><td>bất kỳ</td></tr>
+   <tr><td><code>"&gt;=1.2, &lt;1.5"</code></td><td>khoảng tùy chọn</td></tr>
+  </table></div>
+ </div>
+ <p>Bài giảng gặp lỗi <code>no method named `json` found for struct `Response`</code>: method <code>json()</code> của <code>reqwest</code> nằm sau <b>feature</b> <code>json</code>, mặc định tắt. Bật nó:</p>
+<pre><code>reqwest = { version = "0.11.23", features = ["json"] }
+tokio = { version = "1.35.1", features = ["full"] }</code></pre>
+ <p><b>Feature</b> là cờ <b>biên dịch có điều kiện</b>: code gắn <code>#[cfg(feature = "json")]</code> chỉ được biên dịch khi feature bật. Crate nhỏ hơn, build nhanh hơn. Tự định nghĩa feature cho crate của mình (không cần mạng):</p>
+ <div class="lcap">Listing 20-4 <span>projects/s20_161_features/</span></div>
+<pre><code># Cargo.toml
+[features]
+default = []          # mặc định: không bật feature nào
+json = []             # bật code xuất JSON
+verbose = []          # bật log chi tiết
+all = ["json", "verbose"]   # feature gộp: bật "all" = bật cả hai</code></pre>
+<pre><code>/// Chỉ được biên dịch khi bật feature "json"
+#[cfg(feature = "json")]
+fn to_json(r: &amp;Reading) -&gt; String {
+    format!(r#"{{"sensor":"{}","value":{:.1}}}"#, r.sensor, r.value)
+}
+/// Macro log chỉ in khi bật "verbose" — tắt thì code log biến mất khỏi binary
+macro_rules! vlog {
+    ($($arg:tt)*) =&gt; {
+        if cfg!(feature = "verbose") {
+            println!("  [verbose] {}", format!($($arg)*));
+        }
+    };
+}
+fn main() {
+    // ...
+    #[cfg(feature = "json")]
+    println!("json : {}", to_json(&amp;r));
+    #[cfg(not(feature = "json"))]
+    println!("json : (feature \"json\" đang TẮT)");
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_161_features
+text : temp0 = 26.5
+json : (feature "json" đang TẮT)
+features bật: json=false, verbose=false
+<span class="pr">$</span> cargo run -q -p s20_161_features --features json
+text : temp0 = 26.5
+json : {"sensor":"temp0","value":26.5}
+features bật: json=true, verbose=false
+<span class="pr">$</span> cargo run -q -p s20_161_features --features all
+  [verbose] đọc cảm biến temp0
+text : temp0 = 26.5
+json : {"sensor":"temp0","value":26.5}
+features bật: json=true, verbose=true</code></pre>
+ <p>Gọi <code>to_json(&amp;r)</code> khi chưa bật feature, compiler còn chỉ ra chỗ đã "cắt" nó:</p>
+<pre class="err"><code><span class="e">error[E0425]</span>: cannot find function `to_json` in this scope
+note: found an item that was configured out
+   |
+19 | #[cfg(feature = "json")]
+   |       ---------------- the item is gated behind the `json` feature</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Feature ≈ #ifdef + Kconfig</div>
+  <p>Feature giống <code>#ifdef CONFIG_JSON</code> + <code>-DCONFIG_JSON</code> trong Makefile, hay Kconfig của Zephyr/ESP-IDF. Khác ở chỗ feature khai báo trong <code>Cargo.toml</code>, bật theo dependency, và Cargo tự gộp feature khi nhiều crate cùng dùng một dependency.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Feature có mặt khắp nơi trong firmware Rust</div>
+  <p>Chọn chip: <code>esp-hal = { version = "..", features = ["esp32c3"] }</code>, <code>stm32f4xx-hal = { features = ["stm32f411"] }</code>. Bật log <code>defmt</code>, chọn board, bật tắt driver: đều là feature.</p>
+ </div>
+
+ <h2 id="ch20-5"><small>20.5 <i>· bài 162</i></small>Rust edition</h2>
+ <p><b>Edition</b> là cơ chế đưa vào thay đổi <b>không tương thích ngược</b> (từ khóa mới, quy tắc mới) mà không phá code cũ. Mỗi crate tự khai báo edition của mình.</p>
+ <div class="scroll"><table>
+  <tr><th>Edition</th><th>Từ Rust</th><th>Ghi chú</th></tr>
+  <tr><td>2015</td><td>1.0</td><td></td></tr>
+  <tr><td>2018</td><td>1.31</td><td><code>async</code>, <code>await</code>, <code>dyn</code> thành từ khóa; hệ module mới (không cần <code>mod.rs</code>)</td></tr>
+  <tr><td>2021</td><td>1.56</td><td>bài giảng nói đây là bản mới nhất</td></tr>
+  <tr><td><b>2024</b></td><td><b>1.85</b></td><td>repo này dùng: tham chiếu tới <code>static mut</code> là lỗi, <code>gen</code> được dành riêng, phải viết <code>unsafe extern</code></td></tr>
+ </table></div>
+ <p>Ví dụ <code>fn async() -&gt; u8 { 5 }</code>: compile ngon ở edition 2015 (in <code>5</code>), nhưng từ 2018 trở đi báo <code>error: expected identifier, found keyword `async`</code>. Lối thoát là <b>raw identifier</b> <code>r#async</code>.</p>
+ <p>Thí nghiệm trộn edition: crate <code>s20_162_editions</code> (2024) phụ thuộc thư viện <code>legacy_2015</code> (2015) qua <b>path dependency</b>:</p>
+ <div class="lcap">Listing 20-5 <span>projects/s20_162_editions/ và legacy_2015/</span></div>
+<pre><code># s20_162_editions/Cargo.toml
+[dependencies]
+legacy_2015 = { path = "legacy_2015" }
+
+# legacy_2015/Cargo.toml
+[package]
+name = "legacy_2015"
+version = "0.1.0"
+edition = "2015"   # edition cũ: `async` chưa là từ khóa</code></pre>
+<pre><code>// legacy_2015/src/lib.rs
+/// Hàm tên `async` — hợp lệ ở edition 2015
+pub fn async() -&gt; &amp;'static str {
+    "gọi từ thư viện edition 2015"
+}
+pub fn checksum(data: &amp;[u8]) -&gt; u8 {
+    data.iter().fold(0u8, |acc, b| acc ^ b)
+}
+
+// src/main.rs (edition 2024)
+println!("[1] legacy_2015::r#async() → {}", legacy_2015::r#async());
+// legacy_2015::async();
+//     ⛔ error: expected identifier, found keyword `async`
+let r#async = 5;</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_162_editions
+[1] legacy_2015::r#async() → gọi từ thư viện edition 2015
+[2] legacy_2015::checksum(b"AT\r\n") = 0x12
+[3] let r#async = 5</code></pre>
+ <p>Mỗi crate được biên dịch theo edition của chính nó, rồi liên kết với nhau bình thường. Path dependency nằm trong thư mục workspace tự động thành member. Nâng edition: <code>cargo fix --edition</code> tự sửa code, rồi đổi <code>edition = ".."</code>.</p>
+
+ <h2 id="ch20-6"><small>20.6 <i>· bài 163</i></small>Module và đường dẫn</h2>
+ <p>Module dùng để: <b>phân cấp</b> code thành cây; tạo <b>namespace</b> (<code>geometry::shapes::circle::area</code> và <code>rectangle::area</code> không đụng nhau); <b>đóng gói</b> (mặc định private); và gom code liên quan một chỗ. Mỗi crate có một module gốc ngầm định, gọi bằng từ khóa <code>crate</code>.</p>
+ <div class="lcap">Listing 20-6 <span>projects/s20_163_modules/src/main.rs (rút gọn)</span></div>
+<pre><code>/// Hàm ở GỐC crate
+fn log_vehicle_details(make: &amp;str, model: &amp;str, year: u32) {
+    println!("    [log] {make} {model} ({year})");
+}
+mod cars {
+    // struct pub NHƯNG field cũng phải pub thì code bên ngoài mới tạo được bằng literal
+    pub struct Car {
+        pub make: String,
+        pub model: String,
+        pub year: u32,
+    }
+    pub fn info(c: &amp;Car) {
+        println!("[car] {} {} ({})", c.make, c.model, c.year);
+        // log_vehicle_details(&amp;c.make, &amp;c.model, c.year);
+        //     ⛔ error[E0425]: cannot find function `log_vehicle_details` in this scope
+        crate::log_vehicle_details(&amp;c.make, &amp;c.model, c.year); // đường dẫn tuyệt đối từ gốc crate
+    }
+}
+mod motorcycles {
+    use crate::log_vehicle_details; // hoặc đưa vào scope một lần bằng `use`
+    // ...
+}
+mod parent {
+    fn parent_private_function() { /* ... */ }
+    pub fn call_child() {
+        child::child_public_function();
+        // child::child_private_function();
+        //     ⛔ error[E0603]: function `child_private_function` is private
+    }
+    pub mod child {
+        fn child_private_function() { /* ... */ }
+        pub fn child_public_function() {
+            super::parent_private_function(); // CON gọi được hàm private của CHA
+            child_private_function();
+        }
+    }
+}
+fn main() {
+    let c = cars::Car { make: "Toyota".to_string(), model: "Vios".to_string(), year: 2020 };
+    cars::info(&amp;c); // đường dẫn tương đối: cars là con của module gốc
+    parent::child::child_public_function();
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Tình huống</th><th>Lỗi</th></tr>
+  <tr><td><code>struct Car</code> chưa có <code>pub</code></td><td><code>error[E0603]: struct `Car` is private</code></td></tr>
+  <tr><td><code>pub struct Car</code> nhưng field private</td><td><code>error[E0451]: field `make` of struct `Car` is private</code></td></tr>
+  <tr><td>trong <code>cars</code>, gọi thẳng <code>log_vehicle_details(..)</code> ở gốc</td><td><code>error[E0425]: cannot find function ...</code></td></tr>
+ </table></div>
+ <div class="scroll"><table>
+  <tr><th>Đường dẫn</th><th>Bắt đầu từ</th><th>Ví dụ</th></tr>
+  <tr><td><code>a::b</code> (tương đối)</td><td>module hiện tại</td><td><code>cars::info(&amp;c)</code> trong <code>main</code></td></tr>
+  <tr><td><code>crate::</code> (tuyệt đối)</td><td>gốc crate</td><td><code>crate::log_vehicle_details(..)</code></td></tr>
+  <tr><td><code>super::</code></td><td>module cha</td><td><code>super::parent_private_function()</code></td></tr>
+  <tr><td><code>self::</code> (bổ sung)</td><td>chính module hiện tại, viết rõ ra</td><td><code>self::child::child_public_function()</code> trong <code>parent</code></td></tr>
+ </table></div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_163_modules
+[car] Toyota Vios (2020)
+    [log] Toyota Vios (2020)
+[motorcycle] Honda Wave (2018)
+    [log] Honda Wave (2018)
+--- main gọi parent::child::child_public_function()
+[child]  child_public_function
+[parent] parent_private_function (private)
+[child]  child_private_function (private)
+--- main gọi parent::call_child()
+[child]  child_public_function
+[parent] parent_private_function (private)
+[child]  child_private_function (private)</code></pre>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Thiếu dấu &amp;</div>
+  <p>Giảng viên quên dấu <code>&amp;</code> khi truyền <code>String</code> cho tham số <code>&amp;str</code> trong <code>log_vehicle_details(c.make, ...)</code>. Phải là <code>&amp;c.make</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Từ tiền tố tên sang namespace thật</div>
+  <div class="scroll"><table>
+   <tr><th>C</th><th>Rust</th></tr>
+   <tr><td>không namespace: tự đặt tiền tố <code>uart_init</code>, <code>spi_init</code></td><td><code>uart::init</code>, <code>spi::init</code></td></tr>
+   <tr><td><code>static</code> = chỉ thấy trong file <code>.c</code></td><td>mặc định private trong module</td></tr>
+   <tr><td>struct trong <code>.h</code>: field luôn lộ (trừ opaque pointer)</td><td>private theo từng field</td></tr>
+  </table></div>
+ </div>
+
+ <h2 id="ch20-7"><small>20.7 <i>· bài 164</i></small>Bốn quy tắc privacy</h2>
+ <div class="scroll"><table>
+  <tr><th>#</th><th>Quy tắc</th><th>Ví dụ (đã chạy thử)</th></tr>
+  <tr><td>1</td><td>mọi item <b>mặc định private</b></td><td><code>firmware::firmware_secret()</code> từ main → E0603</td></tr>
+  <tr><td>2</td><td><b>cha KHÔNG</b> thấy private của <b>con</b></td><td><code>firmware</code> gọi <code>uart::uart_internal()</code> → E0603</td></tr>
+  <tr><td>3</td><td><b>con THẤY</b> private của <b>mọi tổ tiên</b></td><td><code>uart::send</code> gọi <code>super::firmware_secret()</code> → được</td></tr>
+  <tr><td>4</td><td><b>anh em KHÔNG</b> thấy private của nhau</td><td><code>spi</code> gọi <code>super::uart::uart_internal()</code> → E0603</td></tr>
+ </table></div>
+ <p>Muốn chia sẻ giữa anh em: đặt item ở tổ tiên chung, hoặc đánh dấu <code>pub</code>. Ngoài <code>pub</code> còn các mức chi tiết hơn (bổ sung):</p>
+ <div class="scroll"><table>
+  <tr><th>Từ khóa</th><th>Ai thấy</th></tr>
+  <tr><td>(không có)</td><td>module hiện tại và các module con</td></tr>
+  <tr><td><code>pub(super)</code></td><td>thêm module <b>cha</b></td></tr>
+  <tr><td><code>pub(in crate::a)</code></td><td>trong module <code>crate::a</code></td></tr>
+  <tr><td><code>pub(crate)</code></td><td>toàn crate, nhưng crate khác thì không</td></tr>
+  <tr><td><code>pub</code></td><td>mọi nơi</td></tr>
+ </table></div>
+ <p>Bấm từng bước để xem compiler đi theo đường dẫn và kiểm tra quyền ở từng cánh cửa:</p>
+</section>
+
+<div class="sim" id="ch20-sim2"></div>
+<script>{
+const {rect,txt,line,cell,hlfill}=SIM;
+const box=(x,y,w,h,title,items,hl)=>{let s=rect(x,y,w,h,{fill:hl?hlfill('var(--acc)'):'var(--bg)',stroke:hl?'var(--acc)':'var(--ink)',sw:hl?3:2,rx:6})+txt(x+10,y+20,title,{fs:13,w:700});items.forEach((it,k)=>{s+=txt(x+14,y+42+k*20,it[0],{fs:12,c:it[1]?'var(--ok)':'var(--mute)'})});return s};
+const T=(h)=>box(220,14,170,40,'crate (main.rs)',[],h==='crate')+box(170,80,270,64,'mod firmware',[['🔒 firmware_secret()',0],['pub report()',1]],h==='fw')+box(20,180,270,108,'pub mod uart',[['🔒 uart_internal()',0],['pub send()',1],['pub(super) baud()',1],['pub(crate) stats()',1]],h==='uart')+box(330,180,250,64,'pub mod spi',[['pub transfer()',1]],h==='spi')+line(305,54,305,80,'var(--rule)',{head:false,sw:2})+line(240,144,160,180,'var(--rule)',{head:false,sw:2})+line(370,144,450,180,'var(--rule)',{head:false,sw:2});
+const res=(ok,a,b)=>rect(20,298,560,40,{fill:hlfill(ok?'var(--ok)':'var(--red)'),stroke:ok?'var(--ok)':'var(--red)',rx:4})+txt(32,323,(ok?'✓ ':'✕ ')+a,{fs:13,w:700,c:ok?'var(--ok)':'var(--red)'})+txt(300,323,b,{fs:12});
+const A=(x1,y1,x2,y2,ok)=>line(x1,y1,x2,y2,ok?'var(--ok)':'var(--red)',{sw:3});
+SIM.mount('ch20-sim2',{
+ title:'Mô phỏng 20-2 · Ai gọi được ai?', sub:'đường dẫn + 4 quy tắc privacy',
+ W:600,H:345,
+ code:[`mod firmware {`,`    fn firmware_secret() -> u32 { 0xC0FFEE }`,`    pub mod uart {`,`        fn uart_internal() -> &'static str {..}`,`        pub fn send(b: u8) { super::firmware_secret(); .. }`,`        pub(super) fn baud() -> u32 { 115_200 }`,`        pub(crate) fn stats() -> u32 { 42 }`,`    }`,`    pub mod spi {`,`        pub fn transfer(b: u8) -> u8 { /* super::uart::uart_internal() */ }`,`    }`,`    pub fn report() { uart::baud(); /* uart::uart_internal() */ }`,`}`,`fn main() {`,`    firmware::uart::send(0x41);`,`    firmware::uart::stats();`,`    // firmware::uart::baud();`,`    // firmware::firmware_secret();`,`}`],
+ steps:[
+  {l:[14,15],t:'main → firmware::uart::send',x:'Đường dẫn tương đối từ gốc: firmware (con của gốc, gốc thấy được) → uart (pub mod) → send (pub). Mọi cửa đều mở.',out:'[uart] send 0x41 (uart_internal, key 0xC0FFEE)',d:()=>T('uart')+A(300,54,300,80,1)+A(250,144,170,180,1)+res(1,'firmware::uart::send','mọi bậc trên đường đều thấy được')},
+  {l:5,t:'Quy tắc 3: con thấy tổ tiên',x:'Trong uart::send, super:: là firmware. firmware_secret là private của CHA, mà con thì thấy private của mọi tổ tiên.',d:()=>T('fw')+A(150,180,200,140,1)+res(1,'super::firmware_secret()','quy tắc 3: con thấy private của tổ tiên')},
+  {l:12,t:'Quy tắc 2: cha không thấy con',x:'firmware::report thử gọi uart::uart_internal(). Cha KHÔNG được nhìn vào private của con.',d:()=>T('uart')+A(260,144,120,200,0)+res(0,'error[E0603]','function `uart_internal` is private')},
+  {l:10,t:'Quy tắc 4: anh em không thấy nhau',x:'spi đi super::uart::uart_internal(): lên cha rồi sang anh em uart. uart_internal là private của uart, spi không phải con cháu của uart.',d:()=>T('uart')+A(400,180,380,144,1)+A(330,144,120,205,0)+res(0,'error[E0603]','function `uart_internal` is private')},
+  {l:[6,12],t:'pub(super): chỉ mở cho cha',x:'baud() là pub(super): firmware (cha) gọi được, in 115200. Nhưng main gọi firmware::uart::baud() thì bị chặn.',out:'[firmware] baud (pub(super)) = 115200',d:()=>T('fw')+A(240,144,140,240,1)+res(0,'main → firmware::uart::baud()','error[E0603]: function `baud` is private')},
+  {l:[7,16],t:'pub(crate): cả crate thấy',x:'stats() là pub(crate): mọi nơi trong crate gọi được, kể cả main. Crate khác dùng thư viện này thì không.',out:'[main] stats (pub(crate)) = 42',d:()=>T('uart')+A(300,54,300,80,1)+A(250,144,170,180,1)+res(1,'firmware::uart::stats()','pub(crate): trong crate là mở')},
+  {l:[2,18],t:'Quy tắc 1: mặc định private',x:'firmware_secret không có pub. main là cha của firmware, mà cha không thấy private của con.',d:()=>T('fw')+A(300,54,300,80,0)+res(0,'error[E0603]','function `firmware_secret` is private')}
+ ]
+});
+}</script>
+
+<section class="body">
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_164_privacy
+[uart] send 0x41 (uart_internal, key 0xC0FFEE)
+[spi]  transfer 0x0F
+[main] spi trả về 0xF0
+[firmware] baud (pub(super)) = 115200
+[main] stats (pub(crate)) = 42</code></pre>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Một câu cho cả bốn quy tắc</div>
+  <p>Item private nhìn thấy được trong <b>module định nghĩa nó và mọi module con cháu</b>. Ai đứng ngoài nhánh cây đó (cha, anh em, người ngoài) thì không thấy.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Thanh ghi thô không bao giờ lộ ra</div>
+  <p>Driver đặt hàm đọc/ghi thanh ghi thô ở mức private hoặc <code>pub(crate)</code>, chỉ lộ API an toàn bằng <code>pub</code>. Người dùng thư viện không thể chọc thẳng vào thanh ghi, kể cả khi muốn.</p>
+ </div>
+
+ <h2 id="ch20-8"><small>20.8 <i>· bài 165</i></small>Đóng gói struct</h2>
+ <p>Field <code>pub</code> thì code bên ngoài gán được giá trị sai (<code>year = 9999</code>, <code>duty = 150%</code>). Mẫu chuẩn: <b>struct <code>pub</code>, field private, method <code>pub</code></b>. Chỉ có một cửa vào là method có kiểm tra, nên dữ liệu luôn hợp lệ.</p>
+ <div class="lcap">Listing 20-7 <span>projects/s20_165_struct_encapsulation/src/main.rs</span></div>
+<pre><code>mod car {
+    /// struct PUB, field PRIVATE → bên ngoài chỉ đi qua method
+    #[derive(Debug)]
+    pub struct Car {
+        make: String,
+        model: String,
+        year: u32,
+    }
+    // `impl` không cần (và không được) gắn pub; từng method mới cần pub
+    impl Car {
+        pub fn new(make: &amp;str, model: &amp;str, year: u32) -&gt; Self {
+            Car { make: make.to_string(), model: model.to_string(), year }
+        }
+        pub fn make(&amp;self) -&gt; &amp;str { &amp;self.make }  // getter: chỉ đọc
+        pub fn year(&amp;self) -&gt; u32 { self.year }
+        /// setter có KIỂM TRA → dữ liệu luôn hợp lệ
+        pub fn set_year(&amp;mut self, year: u32) {
+            if (1886..=2030).contains(&amp;year) {
+                self.year = year;
+            } else {
+                println!("    [set_year] bỏ qua năm không hợp lệ: {year}");
+            }
+        }
+    }
+}
+// c.year = 9999;
+//     ⛔ error[E0616]: field `year` of struct `Car` is private</code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">PWM không thể bị cấu hình sai</div>
+<pre><code>impl Pwm {
+    pub fn new(freq_hz: u32) -&gt; Result&lt;Self, PwmError&gt; {
+        let mut p = Pwm { freq_hz: 1_000, duty_percent: 0 };
+        p.set_freq(freq_hz)?;
+        Ok(p)
+    }
+    pub fn set_duty(&amp;mut self, pct: u8) -&gt; Result&lt;(), PwmError&gt; {
+        if pct &gt; 100 {
+            return Err(PwmError::DutyOver100(pct));
+        }
+        self.duty_percent = pct;
+        Ok(())
+    }
+    /// Giá trị ghi vào thanh ghi so sánh (timer ARR = 999)
+    pub fn compare_value(&amp;self) -&gt; u32 {
+        999 * u32::from(self.duty_percent) / 100
+    }
+}</code></pre>
+  <p><code>Pwm::new(500_000)</code> trả <code>Err(FreqOutOfRange(500000))</code>, nên không thể tạo ra một <code>Pwm</code> cấu hình sai.</p>
+ </div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_165_struct_encapsulation
+[1] Toyota Vios (2020)
+    [set_year] bỏ qua năm không hợp lệ: 9999
+[1] sau set_year: Car { make: "Toyota", model: "Vios", year: 2023 }
+[2] set_duty(75)  → Ok(())
+[2] set_duty(150) → Err(DutyOver100(150))
+[2] set_freq(0)   → Err(FreqOutOfRange(0))
+[2] PWM 20000 Hz, compare = 749 (duty vẫn 75%)
+[2] Pwm::new(500_000) → Err(FreqOutOfRange(500000))</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Opaque pointer, không cần nữa</div>
+  <p>Muốn giấu field trong C phải dùng <b>opaque pointer</b>: <code>typedef struct pwm pwm_t;</code> trong <code>.h</code>, định nghĩa struct trong <code>.c</code>, kèm <code>malloc</code> hoặc pool tĩnh. Rust giấu field mà không cần con trỏ hay heap: <code>Pwm</code> vẫn nằm gọn trên stack.</p>
+ </div>
+ <p>Tên module theo <code>snake_case</code>: <code>mod CarModule {}</code> sinh <code>warning: module `CarModule` should have a snake case name</code>.</p>
+
+ <h2 id="ch20-9"><small>20.9 <i>· bài 166</i></small>Tách module ra file riêng</h2>
+ <ol class="plain">
+  <li>Chuyển thân <code>mod circle { ... }</code> sang <code>src/circle.rs</code>, <b>không</b> giữ vỏ <code>mod circle {}</code>.</li>
+  <li>Khai báo trong <code>main.rs</code>: <code>mod circle;</code>. Compiler tìm <code>src/circle.rs</code> <b>hoặc</b> <code>src/circle/mod.rs</code>. Thiếu dòng này thì <code>error[E0433]: cannot find module or crate `circle` in this scope</code>.</li>
+  <li>Kiểu thư mục: <code>src/circle/mod.rs</code>, tên file bắt buộc là <code>mod.rs</code>; <code>main.rs</code> không phải sửa gì.</li>
+  <li>Module con: <code>src/circle/properties.rs</code>, khai báo <code>mod properties;</code> trong <code>circle/mod.rs</code>.</li>
+  <li>main gọi <code>circle::properties::arc_length(..)</code> khi <code>properties</code> còn private: <code>error[E0603]: module `properties` is private</code>. Sửa thành <code>pub mod properties;</code>.</li>
+ </ol>
+ <figure><div class="figwrap"><svg viewBox="0 0 620 190" role="img" aria-label="Hai kiểu bố cục module: kiểu mod.rs và kiểu mới">
+  <text x="20" y="22" class="lab" font-size="13">KIỂU mod.rs (bài giảng)</text>
+  <text x="330" y="22" class="lab" font-size="13">KIỂU MỚI (Rust 2018+, khuyên dùng)</text>
+  <g font-size="13">
+   <text x="20" y="50">src/</text><text x="40" y="76">main.rs   (mod circle;)</text><text x="40" y="102" style="fill:var(--acc)">circle/</text><text x="60" y="128" style="fill:var(--acc)">mod.rs        ← module circle</text><text x="60" y="154">properties.rs ← circle::properties</text>
+   <text x="330" y="50">src/</text><text x="350" y="76">main.rs   (mod square;)</text><text x="350" y="102" style="fill:var(--blue)">square.rs      ← module square</text><text x="350" y="128" style="fill:var(--blue)">square/</text><text x="370" y="154">metrics.rs ← square::metrics</text>
+  </g>
+  <text x="20" y="182" font-size="12" style="fill:var(--red)">có cả circle.rs lẫn circle/mod.rs → E0761</text>
+ </svg></div><figcaption><b>Hình 20-4.</b> Crate demo dùng cả hai: <code>circle</code> theo kiểu <code>mod.rs</code>, <code>square</code> theo kiểu mới. Cây module luôn trùng cây file.</figcaption></figure>
+<pre class="err"><code><span class="e">error[E0761]</span>: file for module `circle` found at both "src\circle.rs" and "src\circle\mod.rs"
+  = help: delete or rename one of them to remove the ambiguity</code></pre>
+ <div class="lcap">Listing 20-8 <span>projects/s20_166_shapes_files/src/circle/properties.rs</span></div>
+<pre><code>use super::Circle; // Circle nằm ở module cha (circle)
+
+// Thêm method cho Circle từ một module KHÁC (cùng crate) — hợp lệ.
+// Method này pub → gọi được ở mọi nơi thấy Circle, dù module `properties` có private hay không.
+impl Circle {
+    pub fn circumference(&amp;self) -&gt; f64 {
+        2.0 * std::f64::consts::PI * self.radius
+    }
+}
+/// Độ dài cung: L = r · θ, với θ tính bằng RADIAN
+pub fn arc_length(radius: f64, angle_rad: f64) -&gt; f64 {
+    radius * angle_rad
+}</code></pre>
+ <p>Chi tiết thú vị: <code>c.circumference()</code> gọi được từ main ngay cả khi <code>properties</code> private. Method đi theo visibility của chính nó và của kiểu <code>Circle</code>, không theo module chứa khối <code>impl</code>.</p>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">arc_length nhận radian, không phải độ</div>
+  <p>Giảng viên truyền <code>90</code> (độ) vào <code>arc_length</code>. Sai đơn vị! Phải đổi: <code>90.0_f64.to_radians()</code>. Đúng ra <code>4.712</code>, truyền nhầm ra <code>270.000</code>.</p>
+ </div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_166_shapes_files
+[1] circle area          = 28.274
+[1] circle circumference = 18.850
+[2] arc_length(r=3, 90°) = 4.712
+<span class="hl">[2] (truyền nhầm 90 như là radian: 270.000 — sai!)</span>
+[2] kiểm tra: π·r/2 = 4.712
+[3] square area     = 9.000
+[3] square diagonal = 4.243</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Tạm biệt file .h</div>
+  <div class="scroll"><table>
+   <tr><th>C</th><th>Rust</th></tr>
+   <tr><td><code>circle.h</code> (khai báo) + <code>circle.c</code> (định nghĩa)</td><td>một file <code>circle.rs</code>, không header</td></tr>
+   <tr><td><code>#include "circle.h"</code></td><td><code>mod circle;</code> (chỉ ở file cha) + <code>use</code></td></tr>
+   <tr><td><code>static</code> trong <code>.c</code> = private</td><td>mặc định private</td></tr>
+   <tr><td>thêm file vào Makefile/CMake</td><td>compiler tự tìm theo <code>mod</code></td></tr>
+  </table></div>
+ </div>
+
+ <h2 id="ch20-10"><small>20.10 <i>· bài 167</i></small>Re-export với pub use</h2>
+ <p>Sau bài 166, người dùng phải gọi <code>circle::properties::arc_length(..)</code>, nghĩa là phải biết bên trong <code>circle</code> có module <code>properties</code>. Muốn API gọn và giấu cấu trúc bên trong, dùng <b>re-export</b>:</p>
+ <div class="lcap">Listing 20-9 <span>projects/s20_167_reexport/src/circle/mod.rs</span></div>
+<pre><code>// Khai báo module con (PRIVATE): compiler biên dịch properties.rs như một phần của circle
+mod properties;
+
+// Re-export: đưa vào scope VÀ công khai dưới tên circle::arc_length
+pub use properties::arc_length;
+// Re-export kèm đổi tên
+pub use properties::sector_area as sector;</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Dòng</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>mod properties;</code> / <code>pub mod properties;</code></td><td><b>khai báo module</b>: biên dịch <code>properties.rs</code> như một phần của <code>circle</code></td></tr>
+  <tr><td><code>use properties::arc_length;</code></td><td>đưa vào scope <b>nội bộ</b> của <code>circle</code>, không lộ ra ngoài</td></tr>
+  <tr><td><code>pub use properties::arc_length;</code></td><td>đưa vào scope <b>và công khai</b> dưới namespace <code>circle</code></td></tr>
+ </table></div>
+</section>
+
+<div class="sim" id="ch20-sim3"></div>
+<script>{
+const {rect,txt,line,cell,hlfill}=SIM;
+const mod=(x,y,w,h,title,items,o={})=>{let s=rect(x,y,w,h,{fill:o.hl?hlfill(o.c||'var(--acc)'):(o.lock?'var(--tint)':'var(--bg)'),stroke:o.hl?(o.c||'var(--acc)'):'var(--ink)',sw:o.hl?3:2,rx:6,dash:o.lock})+txt(x+10,y+20,title,{fs:13,w:700});items.forEach((it,k)=>{s+=txt(x+14,y+42+k*20,it,{fs:12})});return s};
+const base=(h)=>mod(20,20,250,60,'crate (main.rs)',['mod circle; use prelude::*;'],{hl:h==='crate'})+mod(20,110,250,110,'mod prelude',['pub use crate::circle::{','  Circle, arc_length, sector};'],{hl:h==='prelude',c:'var(--blue)'})+mod(320,20,260,120,'circle (mặt tiền)',['pub struct Circle','pub use … arc_length','pub use … sector_area as sector'],{hl:h==='circle'})+mod(320,170,260,90,'🔒 mod properties',['pub fn arc_length','pub fn sector_area'],{hl:h==='prop',c:'var(--ok)',lock:h!=='prop'});
+const res=(ok,a,b)=>rect(20,272,560,40,{fill:hlfill(ok?'var(--ok)':'var(--red)'),stroke:ok?'var(--ok)':'var(--red)',rx:4})+txt(32,297,(ok?'✓ ':'✕ ')+a,{fs:13,w:700,c:ok?'var(--ok)':'var(--red)'})+txt(290,297,b,{fs:12});
+const L=(x1,y1,x2,y2,c)=>line(x1,y1,x2,y2,c||'var(--acc)',{sw:3});
+SIM.mount('ch20-sim3',{
+ title:'Mô phỏng 20-3 · Một lời gọi đi qua quầy lễ tân', sub:'pub use, prelude và đổi tên',
+ W:600,H:320,
+ code:['// src/circle/mod.rs','mod properties;                 // private','pub use properties::arc_length;','pub use properties::sector_area as sector;','','// src/main.rs','mod circle;','mod prelude { pub use crate::circle::{Circle, arc_length, sector}; }','use prelude::*;','','circle::properties::arc_length(2.0, angle); // thử','circle::arc_length(c.radius, angle)','arc_length(c.radius, angle)','sector(c.radius, angle)'],
+ steps:[
+  {l:[2,3,4],t:'Bố cục',x:'properties là private: người ngoài không vào được. Nhưng circle đặt hai "quầy lễ tân": pub use arc_length và pub use sector_area as sector.',d:()=>base()},
+  {l:11,t:'Đi thẳng vào phòng khóa',x:'main gọi circle::properties::arc_length. Đường đi qua circle (pub) rồi chạm cửa properties (private): dừng.',d:()=>base('prop')+L(270,50,318,60)+L(450,140,450,168,'var(--red)')+res(0,'error[E0603]','module `properties` is private')},
+  {l:[3,12],t:'Đi qua quầy lễ tân',x:'circle::arc_length trỏ tới mục re-export trong circle; compiler lần theo pub use để tới properties::arc_length. Người gọi không cần biết properties tồn tại.',out:'[1] circle::arc_length(3, 90°) = 4.712',d:()=>base('circle')+L(270,50,318,80)+L(440,100,440,168,'var(--ok)')+res(1,'circle::arc_length','→ properties::arc_length = 4.712')},
+  {l:[8,9,13],t:'Qua prelude: không cần tiền tố',x:'use prelude::* đưa arc_length vào scope của main. Chuỗi: prelude → circle::arc_length → properties::arc_length.',out:'[1] circle::arc_length(3, 90°) = 4.712\n[2] arc_length (prelude)     = 4.712',d:()=>base('prelude')+L(145,80,145,108,'var(--blue)')+L(270,160,318,80,'var(--blue)')+L(440,100,440,168,'var(--ok)')+res(1,'arc_length(..)','prelude → circle → properties')},
+  {l:[4,14],t:'Re-export kèm đổi tên',x:'sector là tên mới của properties::sector_area. r² · θ / 2 với r = 3, θ = π/2.',out:'[1] circle::arc_length(3, 90°) = 4.712\n[2] arc_length (prelude)     = 4.712\n[3] sector (đổi tên)         = 7.069',d:()=>base('circle')+L(270,175,318,120,'var(--blue)')+L(480,120,480,168,'var(--ok)')+res(1,'sector(..)','= properties::sector_area = 7.069')},
+  {l:3,t:'Nếu quên chữ pub',x:'Viết use properties::arc_length; (không pub) thì nó chỉ dùng được bên trong circle. main gọi circle::arc_length sẽ bị chặn.',d:()=>base('circle')+L(270,50,318,80,'var(--red)')+res(0,'error[E0603]','function import `arc_length` is private')}
+ ]
+});
+}</script>
+
+<section class="body">
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_167_reexport
+[1] circle::arc_length(3, 90°) = 4.712
+[2] arc_length (prelude)     = 4.712
+[3] sector (đổi tên)         = 7.069
+[4] area                     = 28.274</code></pre>
+ <p>Lợi ích lớn nhất: sau này có đổi tên hoặc dời <code>properties</code> đi đâu, chỉ cần sửa dòng <code>pub use</code>; code người dùng không phải sửa gì. Thư viện thường re-export ở <code>lib.rs</code> gốc, hoặc gom vào module <code>prelude</code>. <code>pub use x::*</code> (glob) re-export mọi item <code>pub</code> của <code>x</code>.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">HAL prelude</div>
+  <p><code>use stm32f4xx_hal::prelude::*;</code> hay <code>esp_hal::prelude::*</code> là đúng mẫu này: một dòng là có đủ trait hay dùng, không cần biết chúng nằm sâu ở module nào. <code>embedded_hal::digital::OutputPin</code> cũng là một đường dẫn đã được sắp xếp gọn qua re-export.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Umbrella header, nhưng có khóa</div>
+<pre><code>/* circle.h — header "mặt tiền" */
+#include "circle_internal/properties.h"   /* người dùng chỉ #include "circle.h" */</code></pre>
+  <p>C không ẩn được <code>properties.h</code>: ai cũng <code>#include</code> thẳng được. Rust thì <code>mod properties;</code> private là chặn hẳn.</p>
+ </div>
+
+ <h2 id="ch20-11"><small>20.11</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 20-1: Phiên bản nào được chấp nhận?</div>
+  <p>Với luật caret của Cargo: <code>"1.35.1"</code> có nhận <code>1.99.0</code> không? <code>"0.2.3"</code> có nhận <code>0.3.0</code> không? <code>"0.0.3"</code> có nhận <code>0.0.4</code> không? Đổi <code>uart.write(&amp;[u8])</code> thành <code>write(&amp;[u8], timeout)</code> trong thư viện <code>2.1.4</code> thì lên bản nào?</p>
+  <div class="sol">Lời giải</div>
+  <p>Chạy <code>cargo run -q -p s20_159_semver</code> là thấy đáp án:</p>
+<pre class="term"><code>[2] "1.35.1" = &gt;=1.35.1, &lt;2.0.0 → 1.35.0✗  1.35.9✓  1.99.0✓  2.0.0✗
+[2] "0.2.3" = &gt;=0.2.3, &lt;0.3.0 → 0.2.3✓  0.2.9✓  0.3.0✗  1.0.0✗
+[2] "0.0.3" = &gt;=0.0.3, &lt;0.0.4 → 0.0.3✓  0.0.4✗  0.1.0✗  0.0.2✗
+[3] 2.1.4 + Đổi uart.write(&amp;[u8]) thành write(&amp;[u8], timeout)  → 3.0.0</code></pre>
+  <p>Có / không / không / <code>3.0.0</code> (đổi chữ ký là breaking change).</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 20-2: Chỉ bật verbose</div>
+  <p>Đoán output của <code>cargo run -q -p s20_161_features --features verbose</code> trước khi chạy.</p>
+  <div class="sol">Lời giải</div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s20_161_features --features verbose
+  [verbose] đọc cảm biến temp0
+text : temp0 = 26.5
+json : (feature "json" đang TẮT)
+features bật: json=false, verbose=true</code></pre>
+  <p>Dòng <code>[verbose]</code> xuất hiện vì <code>cfg!(feature = "verbose")</code> là <code>true</code>; nhánh <code>#[cfg(not(feature = "json"))]</code> vẫn được biên dịch vì <code>json</code> tắt.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 20-3: Getter duty, và có nên có set_compare?</div>
+  <p>Thêm getter <code>duty(&amp;self) -&gt; u8</code> cho <code>Pwm</code>. Có nên thêm setter <code>set_compare</code> không?</p>
+  <div class="sol">Lời giải</div>
+<pre><code>mod pwm {
+    pub struct Pwm { duty_percent: u8 }
+    impl Pwm {
+        pub fn new() -&gt; Self { Pwm { duty_percent: 0 } }
+        pub fn set_duty(&amp;mut self, pct: u8) -&gt; Result&lt;(), u8&gt; {
+            if pct &gt; 100 { return Err(pct); }
+            self.duty_percent = pct;
+            Ok(())
+        }
+        pub fn duty(&amp;self) -&gt; u8 { self.duty_percent }
+    }
+}
+let mut p = pwm::Pwm::new();
+println!("set_duty(75) → {:?}, duty() = {}", p.set_duty(75), p.duty());
+println!("set_duty(150) → {:?}, duty() = {}", p.set_duty(150), p.duty());</code></pre>
+<pre class="term"><code>set_duty(75) → Ok(()), duty() = 75
+set_duty(150) → Err(150), duty() = 75</code></pre>
+  <p>(Bản rút gọn của <code>Pwm</code> để chạy riêng.) <b>Không</b> nên có <code>set_compare</code>: giá trị compare được <b>suy ra</b> từ duty; cho đặt trực tiếp thì hai giá trị sẽ không còn khớp nhau. Đó chính là lợi ích của đóng gói.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 20-4: Giấu metrics sau mặt tiền</div>
+  <p>Cho <code>square</code> một module con private <code>metrics</code> chứa <code>diagonal</code>. Làm sao để người dùng gọi <code>square::diagonal(3.0)</code>, còn <code>square::metrics::diagonal</code> thì bị chặn?</p>
+  <div class="sol">Lời giải</div>
+<pre><code>mod square {
+    mod metrics {
+        pub fn diagonal(side: f64) -&gt; f64 { side * std::f64::consts::SQRT_2 }
+    }
+    pub use metrics::diagonal;
+}
+println!("square::diagonal(3.0) = {:.3}", square::diagonal(3.0));</code></pre>
+<pre class="term"><code>square::diagonal(3.0) = 4.243</code></pre>
+  <p>Gọi đường cũ <code>square::metrics::diagonal(3.0)</code>:</p>
+<pre class="err"><code><span class="e">error[E0603]</span>: module `metrics` is private</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 20-5: self::, super:: và crate:: cùng chỉ một chỗ</div>
+  <p>Trong <code>parent::call_child</code>, gọi <code>child_public_function</code> bằng <code>self::</code> và bằng <code>crate::</code>. Kết quả có khác không?</p>
+  <div class="sol">Lời giải</div>
+<pre><code>mod parent {
+    fn parent_private_function() { println!("[parent] private"); }
+    pub fn call_child() {
+        self::child::child_public_function();
+        crate::parent::child::child_public_function();
+    }
+    pub mod child {
+        pub fn child_public_function() {
+            println!("[child] public");
+            super::parent_private_function();
+        }
+    }
+}
+parent::call_child();</code></pre>
+<pre class="term"><code>[child] public
+[parent] private
+[child] public
+[parent] private</code></pre>
+  <p>Hai đường dẫn cùng tới một hàm. <code>self::</code> bắt đầu từ module hiện tại (<code>parent</code>), <code>crate::</code> bắt đầu từ gốc.</p>
+ </div>
+
+ <h2 id="ch20-12"><small>20.12</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Một package có tối đa bao nhiêu library crate? <span class="o">A. 1 · B. Không giới hạn</span></li>
+  <li>Binary <code>src/bin/report.rs</code> tên là gì? <span class="o">A. <code>bin_report</code> · B. <code>report</code></span></li>
+  <li>Package có <code>main.rs</code> và <code>src/bin/a.rs</code>, chạy <code>cargo run</code> không kèm <code>--bin</code>? <span class="o">A. Chạy <code>main.rs</code> · B. Lỗi "could not determine which binary to run" (trừ khi có <code>default-run</code>)</span></li>
+  <li>Khai báo binary trong <code>Cargo.toml</code> dùng gì? <span class="o">A. <code>[bin]</code> · B. <code>[[bin]]</code></span></li>
+  <li>Muốn khóa dependency trong <code>1.35.x</code>, viết gì? <span class="o">A. <code>"1.35.1"</code> · B. <code>"~1.35.1"</code></span></li>
+  <li>Gọi hàm tên <code>async</code> của thư viện edition 2015 từ code edition 2024 thế nào? <span class="o">A. <code>async()</code> · B. <code>r#async()</code></span></li>
+  <li><code>pub struct Car { make: String }</code>: bên ngoài viết <code>Car { make: .. }</code> được không? <span class="o">A. Được · B. Không, E0451 field private</span></li>
+  <li>Module <code>uart</code> gọi được hàm private của module anh em <code>spi</code> không? <span class="o">A. Được · B. Không</span></li>
+  <li>Có cả <code>circle.rs</code> lẫn <code>circle/mod.rs</code> thì sao? <span class="o">A. Chọn <code>circle.rs</code> · B. Lỗi E0761</span></li>
+  <li>Muốn người dùng gọi <code>circle::arc_length</code> mà vẫn giấu <code>properties</code>? <span class="o">A. <code>pub mod properties;</code> · B. <code>mod properties;</code> + <code>pub use properties::arc_length;</code></span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>A</b></td><td>Nhiều binary, tối đa 1 lib</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Tên file</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Đã chạy thử</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Mảng bảng; <code>[bin]</code> báo "expected a sequence"</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Tilde; còn <code>"1.35.1"</code> là caret <code>&lt;2.0.0</code></td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Raw identifier</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Field cũng cần <code>pub</code></td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Quy tắc 4</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Compiler không đoán, bắt bạn xóa một file</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Re-export qua mặt tiền</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Package = <code>Cargo.toml</code> + ≥ 1 crate; crate = đơn vị biên dịch; ≤ 1 lib (<code>lib.rs</code>) + nhiều bin (<code>main.rs</code>, <code>src/bin/*.rs</code>); <code>[[bin]]</code>, <code>default-run</code>.</li>
+   <li>Workspace: nhiều package, một <code>Cargo.lock</code>, một <code>target/</code>; tên bin phải duy nhất. <code>Cargo.lock</code> tự sinh khi build, commit cho app/firmware.</li>
+   <li>SemVer MAJOR.MINOR.PATCH, <code>0.x</code> chưa ổn định. <code>"1.35.1"</code> = <code>^</code> = <code>&lt;2.0.0</code>; <code>~</code>, <code>=</code>, <code>*</code>. Feature: <code>[features]</code>, <code>#[cfg(feature = "..")]</code>, <code>--features</code>.</li>
+   <li>Edition 2015/2018/2021/2024 theo từng crate, trộn được; <code>r#async</code>; <code>cargo fix --edition</code>.</li>
+   <li>Module: <code>mod</code> inline hoặc file; gốc là <code>crate</code>; đường dẫn tương đối, <code>crate::</code>, <code>super::</code>, <code>self::</code>; <code>use</code> để rút gọn.</li>
+   <li>Privacy: mặc định private; cha không thấy con; con thấy tổ tiên; anh em không thấy nhau; <code>pub(crate)</code>, <code>pub(super)</code>. Struct <code>pub</code>, field private, setter có kiểm tra.</li>
+   <li><code>mod x;</code> → <code>x.rs</code> hoặc <code>x/mod.rs</code> (cả hai là E0761). <code>pub use</code> re-export, giấu module bên trong, làm prelude/facade.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 20</span><span>Tiếp theo: Raw pointer và smart pointer · Udemy bài 168</span></div>
+</div></div>
+</section>

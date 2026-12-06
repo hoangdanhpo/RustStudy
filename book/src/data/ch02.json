@@ -1,0 +1,20 @@
+{"errors":[
+ {"code":"E0765","msg":"unterminated double quote string","hint":"Chuỗi không được đóng. Với raw string chứa \"#, chuỗi đóng sớm: dùng thêm dấu #, vd r##\"...\"##.","where":"ch02-12"}
+],
+"terms":[
+ {"en":"macro","vi":"macro","note":"tên kết thúc bằng !, được nở ra thành code lúc compile (println!, format!)","where":"ch02-1"},
+ {"en":"stdout","vi":"luồng xuất chuẩn","note":"luồng 1, có buffer theo dòng; print!/println! ghi vào đây","where":"ch02-2"},
+ {"en":"stderr","vi":"luồng lỗi chuẩn","note":"luồng 2, không buffer; eprint!/eprintln! ghi vào đây","where":"ch02-2"},
+ {"en":"buffer","vi":"bộ đệm","note":"vùng nhớ gom dữ liệu trước khi đẩy ra thiết bị","where":"ch02-2"},
+ {"en":"flush","vi":"đẩy bộ đệm","note":"std::io::stdout().flush() đẩy ngay nội dung đang chờ ra màn hình","where":"ch02-2"},
+ {"en":"redirect","vi":"chuyển hướng","note":"> chuyển stdout, 2> chuyển stderr ra file","where":"ch02-3"},
+ {"en":"placeholder","vi":"chỗ giữ chỗ","note":"{} {0} {name} trong chuỗi định dạng, được thay bằng giá trị","where":"ch02-4"},
+ {"en":"string literal","vi":"chuỗi viết trực tiếp","note":"chuỗi ghi thẳng trong code; tham số đầu của println! phải là loại này","where":"ch02-4"},
+ {"en":"format specifier","vi":"đặc tả định dạng","note":"phần sau dấu : trong {}, vd {:#010X}, {:.2e}","where":"ch02-8"},
+ {"en":"lint","vi":"kiểm tra tĩnh","note":"quy tắc phát hiện code dở; Clippy có hàng trăm lint, mức allow/warn/deny/forbid","where":"ch02-7"},
+ {"en":"idiomatic","vi":"đúng phong cách Rust","note":"viết theo cách cộng đồng Rust quen dùng, vd duyệt for item in arr","where":"ch02-7"},
+ {"en":"two's complement","vi":"bù 2","note":"cách lưu số âm; {:x}/{:b} in đúng các bit này, -1i8 = 0xff","where":"ch02-9"},
+ {"en":"escape sequence","vi":"chuỗi thoát","note":"\\\" \\ \n \t; riêng trong macro format dùng {{ }} để in ngoặc nhọn","where":"ch02-10"},
+ {"en":"scientific notation","vi":"ký hiệu khoa học","note":"a × 10^n, viết 1.23e4; in bằng {:e}, {:.2e}","where":"ch02-11"},
+ {"en":"raw string","vi":"chuỗi thô","note":"r\"...\" không xử lý escape; r#\"...\"# chứa được dấu \"","where":"ch02-12"}
+]}

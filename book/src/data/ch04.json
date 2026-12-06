@@ -1,0 +1,23 @@
+{"errors":[
+ {"code":"E0373","msg":"closure may outlive the current function, but it borrows `x`, which is owned by the current function","hint":"Thread/closure mượn biến cục bộ nhưng có thể sống lâu hơn hàm. Thêm move (chuyển quyền sở hữu), dùng Arc, hoặc thread::scope.","where":"ch04-6"},
+ {"code":"E0499","msg":"cannot borrow `x` as mutable more than once at a time","hint":"Hai chỗ cùng giữ &mut một biến (vd hai thread cùng ghi). Dùng Mutex hoặc Atomic, hoặc tách thời gian mượn.","where":"ch04-6"},
+ {"code":"E0381","msg":"used binding `x` isn't initialized","hint":"Đọc biến trước khi gán. Gán giá trị lúc khai báo hoặc trên mọi nhánh trước khi đọc.","where":"ch04-7"},
+ {"code":"E0308","msg":"mismatched types","hint":"Kiểu truyền vào khác kiểu mong đợi; Rust không ép kiểu ngầm, kể cả u8 → u32. Dùng as, From/into, hoặc sửa đúng kiểu.","where":"ch04-9"},
+ {"code":"E0605","msg":"non-primitive cast","hint":"as chỉ đổi giữa các kiểu nguyên thủy; không ép được struct hay &Struct sang kiểu khác. Viết hàm/From riêng.","where":"ch04-8"}
+],
+"terms":[
+ {"en":"buffer overflow","vi":"tràn bộ đệm","note":"ghi nhiều hơn kích thước buffer, đè lên vùng nhớ bên cạnh","where":"ch04-1"},
+ {"en":"undefined behavior","vi":"hành vi không xác định (UB)","note":"chuẩn C/C++ không quy định hậu quả","where":"ch04-1"},
+ {"en":"bounds checking","vi":"kiểm tra biên","note":"Rust so index với độ dài trước mỗi lần truy cập","where":"ch04-1"},
+ {"en":"panic","vi":"dừng có kiểm soát","note":"lỗi không phục hồi lúc chạy; mặc định unwinding rồi thoát với mã 101","where":"ch04-2"},
+ {"en":"stack unwinding","vi":"tháo ngăn xếp","note":"khi panic, gọi drop() cho mọi biến còn sống theo thứ tự ngược","where":"ch04-2"},
+ {"en":"panic hook","vi":"hàm móc khi panic","note":"std::panic::set_hook cài hàm chạy ngay khi panic","where":"ch04-3"},
+ {"en":"catch_unwind","vi":"bắt panic","note":"bọc code có thể panic; trả Err thay vì dừng chương trình","where":"ch04-3"},
+ {"en":"memory leak","vi":"rò rỉ bộ nhớ","note":"vùng nhớ không còn truy cập được nhưng chưa giải phóng","where":"ch04-4"},
+ {"en":"reference cycle","vi":"vòng tham chiếu","note":"Rc trỏ vòng nhau, strong count không về 0; sửa bằng Weak","where":"ch04-4"},
+ {"en":"data race","vi":"tranh chấp dữ liệu","note":"≥2 thread cùng vùng nhớ, ≥1 ghi, không đồng bộ","where":"ch04-5"},
+ {"en":"dangling reference","vi":"tham chiếu treo","note":"tham chiếu tới dữ liệu đã bị hủy","where":"ch04-6"},
+ {"en":"Mutex","vi":"khóa loại trừ","note":"dữ liệu nằm trong khóa, phải lock() mới truy cập được","where":"ch04-6"},
+ {"en":"atomic","vi":"thao tác nguyên tử","note":"đọc-sửa-ghi không thể bị chen ngang, không cần lock","where":"ch04-6"},
+ {"en":"type confusion","vi":"nhầm kiểu","note":"đọc vùng nhớ như thể nó chứa kiểu khác","where":"ch04-8"}
+]}

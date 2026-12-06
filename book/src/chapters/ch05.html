@@ -1,0 +1,1079 @@
+<section class="chapter" id="ch05" data-title="Viết test ngay từ đầu">
+<div class="band"><div class="page">
+<div class="head"><span>Phần I · Làm quen với Rust</span><span>Udemy bài 23–26</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 5</div>
+  <h1>Trạm kiểm tra cuối dây chuyền: unit test</h1>
+  <p class="orig">Unit testing</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Rust có sẵn bộ test, gõ đúng một lệnh <code>cargo test</code></li>
+    <li>TDD: viết test đỏ trước, code xanh sau, rồi dọn dẹp</li>
+    <li><code>#[cfg(test)]</code>, <code>mod tests</code>, <code>#[test]</code>: test nằm ngay cạnh code nhưng không vào firmware</li>
+    <li>Bộ <code>assert!</code>, <code>debug_assert!</code> và <code>#[should_panic]</code></li>
+    <li>Tách I/O khỏi logic để test được mọi đầu vào lỗi, kèm <code>#[ignore]</code></li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Một bo mạch nằm trên jig test có kim đo, màn hình bên cạnh báo 4 passed 0 failed">
+   <text x="20" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">JIG TEST (cargo test)</text>
+   <rect x="20" y="40" width="250" height="240" fill="var(--tint)"/>
+   <rect x="44" y="70" width="200" height="110" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <rect x="66" y="92" width="56" height="44" fill="none" stroke="var(--blue)" stroke-width="2"/>
+   <text x="94" y="119" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--blue)">fn adc</text>
+   <rect x="140" y="92" width="80" height="44" fill="none" stroke="var(--blue)" stroke-width="2"/>
+   <text x="180" y="119" text-anchor="middle" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--blue)">fn parse</text>
+   <text x="144" y="166" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">bo mạch = code của bạn</text>
+   <g stroke="var(--acc)" stroke-width="3"><path d="M84 180v40M110 180v40M160 180v40M196 180v40"/></g>
+   <g fill="var(--acc)"><circle cx="84" cy="180" r="4"/><circle cx="110" cy="180" r="4"/><circle cx="160" cy="180" r="4"/><circle cx="196" cy="180" r="4"/></g>
+   <rect x="44" y="220" width="200" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="144" y="245" text-anchor="middle" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">kim đo = các #[test]</text>
+   <path d="M244 240 C280 240 290 150 316 150" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 5"/>
+   <rect x="300" y="70" width="150" height="160" rx="6" fill="#15171a" stroke="var(--ink)" stroke-width="2"/>
+   <text x="312" y="98" font-size="12" font-family="JetBrains Mono,monospace" fill="#e8e6e1">adc_max ... ok</text>
+   <text x="312" y="120" font-size="12" font-family="JetBrains Mono,monospace" fill="#e8e6e1">adc_zero ... ok</text>
+   <text x="312" y="142" font-size="12" font-family="JetBrains Mono,monospace" fill="#e8e6e1">adc_half ... ok</text>
+   <text x="312" y="164" font-size="12" font-family="JetBrains Mono,monospace" fill="#e8e6e1">over_range ... ok</text>
+   <text x="312" y="200" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace" fill="#8fd18f">4 passed</text>
+   <text x="312" y="218" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace" fill="#8fd18f">0 failed</text>
+   <circle cx="420" cy="205" r="12" fill="#2f7d4f"/>
+   <text x="375" y="262" text-anchor="middle" font-size="13" font-weight="700" font-family="Be Vietnam Pro,sans-serif" fill="var(--ok)">PASS: cho xuất xưởng</text>
+  </svg>
+  <figcaption><b>Hình 5-1.</b> Unit test giống jig test cuối dây chuyền: mỗi <code>#[test]</code> là một kim đo, <code>cargo test</code> bấm nút đo tất cả và in phiếu PASS/FAIL. Jig không đi theo sản phẩm ra khỏi nhà máy.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Nhà máy nào làm bo mạch cũng có một cái jig test ở cuối dây chuyền: đặt bo lên, mấy chục cây kim đo chọc xuống, đèn xanh thì cho đi, đèn đỏ thì giữ lại. Không ai mang jig đó giao cho khách cùng bo mạch. Unit test trong Rust y chang vậy: <b>kim đo</b> nằm ngay cạnh code, chạy bằng một nút bấm, và không bao giờ lọt vào firmware xuất xưởng.</p>
+ <p>Chương này dùng một hình ảnh duy nhất: <b>jig test</b>. Mỗi hàm <code>#[test]</code> là một kim đo. <code>assert_eq!</code> là phép so số đo với ngưỡng. <code>cargo test</code> là nút "đo tất cả". Và <code>#[cfg(test)]</code> là cái khung jig: chỉ lắp vào khi kiểm, tháo ra khi đóng gói.</p>
+
+ <h2 id="ch05-1"><small>5.1 <i>· bài 23</i></small>Bộ test có sẵn trong hộp</h2>
+ <p>Ở C, muốn unit test bạn phải đi chợ trước: chọn Unity, CppUTest hay GoogleTest, cài vào, viết thêm target trong Makefile hoặc CMake, link cho đúng. Ở Rust thì không. Framework test là <b>một phần của ngôn ngữ và thư viện chuẩn</b>, và nó cắm sẵn vào Cargo. Viết test xong, gõ:</p>
+<pre class="term"><code><span class="pr">$</span> cargo test</code></pre>
+ <p>Cargo tự làm ba việc: compile một <b>bản build riêng cho test</b>, chạy từng test (mặc định <b>song song</b> trên nhiều thread), rồi gom kết quả in thành báo cáo.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Jig tự làm so với jig có sẵn</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C/C++</th><th>Rust</th></tr>
+   <tr><td>Framework test</td><td>Không có sẵn: Unity, CppUTest, GoogleTest, Ceedling…</td><td><b>Có sẵn</b></td></tr>
+   <tr><td>Cấu hình build cho test</td><td>Tự viết target riêng trong Makefile/CMake, tự link</td><td>Không cần, Cargo lo hết</td></tr>
+   <tr><td>Lệnh chạy</td><td><code>make test</code>, <code>ctest</code>… mỗi dự án một kiểu</td><td>Luôn là <code>cargo test</code></td></tr>
+   <tr><td>Test nằm đâu</td><td>File riêng, vd <code>test_uart.c</code></td><td>Cùng file với code (unit test) hoặc thư mục <code>tests/</code></td></tr>
+  </table></div>
+ </div>
+
+ <h3>Ba loại kim đo</h3>
+ <div class="scroll"><table>
+  <tr><th>Loại</th><th>Đo cái gì</th><th>Nằm ở đâu</th></tr>
+  <tr><td><b>Unit test</b> (kiểm thử đơn vị)</td><td><b>Từng</b> hàm, method, module riêng lẻ: so giá trị <b>mong đợi</b> (expected) với giá trị <b>thực tế</b> (actual)</td><td>Cùng file với code, trong <code>mod tests</code></td></tr>
+  <tr><td><b>Integration test</b> (kiểm thử tích hợp)</td><td><b>Nhiều thành phần ghép lại</b> có chạy đúng với nhau không, vd driver UART + parser giao thức + app</td><td>Thư mục <code>tests/</code></td></tr>
+  <tr><td><b>Doc test</b></td><td>Code ví dụ trong doc comment <code>///</code> có còn đúng và chạy được không</td><td>Trong comment <code>///</code></td></tr>
+  <tr><td>Benchmark, load test…</td><td>Hiệu năng, chịu tải</td><td>Thư viện ngoài</td></tr>
+ </table></div>
+ <p>Có một thứ bộ test chuẩn <b>không</b> có: <b>mocking</b> (giả lập các thành phần phụ thuộc phức tạp để test riêng một phần). Muốn mock thì thêm crate ngoài vào <code>[dependencies]</code>, ví dụ <code>mockall</code>.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Test logic trên PC, khỏi cắm board</div>
+  <p>Trong C, muốn test driver trên PC thường phải dựng cả dàn Ceedling + Unity + CMock (hoặc fff để giả hàm). Với Rust, phần <b>logic thuần</b> như tính toán, parse giao thức, CRC, state machine được viết thành hàm riêng rồi <code>cargo test</code> ngay trên PC. Còn mock thanh ghi hay bus I2C để test driver cảm biến thì dùng crate như <code>mockall</code>, vai trò giống CMock.</p>
+ </div>
+
+ <h2 id="ch05-2"><small>5.2 <i>· bài 23</i></small>TDD: đỏ, xanh, dọn dẹp</h2>
+ <p>Trước hết nhìn qua hình dạng một unit test (bài sau mổ xẻ kỹ từng dòng):</p>
+<pre><code>fn adc_to_millivolts(raw: u16) -&gt; u32 { ... }   // code thật
+
+#[cfg(test)]            // chỉ compile module này khi chạy `cargo test`
+mod tests {             // module chứa test
+    use super::*;       // lấy các hàm của file này vào để dùng
+
+    #[test]             // đánh dấu: đây là một test case
+    fn adc_max_is_3300_mv() {
+        assert_eq!(adc_to_millivolts(4095), 3300);   // actual == expected ?
+    }
+}</code></pre>
+ <ul class="notes">
+  <li><code>#[cfg(test)]</code> gần giống <code>#ifdef UNIT_TEST</code> trong C: code test <b>không có</b> trong binary thật, firmware không bị phình.</li>
+  <li><code>assert_eq!(a, b)</code>: nếu <code>a != b</code> thì <b>panic</b>, test bị đánh dấu <b>FAILED</b> và in ra cả hai giá trị.</li>
+ </ul>
+
+ <p><b>TDD</b> (Test-Driven Development, phát triển hướng kiểm thử) đảo ngược thói quen: viết <b>test trước</b>, code sau. Vòng lặp chỉ có ba màu:</p>
+ <ol class="plain">
+  <li><b>🔴 RED:</b> chọn bước nhỏ nhất, viết một test <b>sẽ fail</b>. Chưa viết code. Compile lỗi cũng tính là đỏ, khi đó thêm code vừa đủ để compile được.</li>
+  <li><b>🟢 GREEN:</b> sửa code <b>vừa đủ</b> để test pass. Không hơn.</li>
+  <li><b>🔵 REFACTOR:</b> dọn code (đặt tên rõ, bỏ trùng lặp), rồi chạy lại <b>toàn bộ</b> test để chắc không làm hỏng test cũ.</li>
+ </ol>
+ <p>Lặp lại với test tiếp theo. Cùng làm thử một vòng với bài toán quen thuộc của dân embedded: <b>ADC 12-bit</b> (0..4095), Vref = 3300 mV, viết <code>adc_to_millivolts(raw: u16) -&gt; u32</code>. Bấm <b>Bước tiếp</b> để đi qua từng màu. Output và lỗi trong mô phỏng là output thật.</p>
+</section>
+
+<div class="sim" id="ch05-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const RED='#d13b1a';
+const node=(x,y,lab,sub,c,on)=>rect(x,y,150,64,{rx:10,stroke:on?c:'var(--rule)',sw:on?4:2,fill:on?hlfill(c):'var(--bg)'})+txt(x+75,y+28,lab,{a:'middle',fs:16,w:800,c:on?c:'var(--mute)'})+txt(x+75,y+50,sub,{a:'middle',fs:12,c:'var(--mute)'});
+const loop=(k)=>node(225,20,'RED','test fail trước',RED,k===0)+node(410,150,'GREEN','code vừa đủ','var(--ok)',k===1)+node(40,150,'REFACTOR','dọn code','var(--blue)',k===2)+arrow(375,52,485,150,'var(--mute)',{sw:2})+line(410,182,192,182,'var(--mute)',{sw:2})+arrow(115,150,225,52,'var(--mute)',{sw:2});
+const card=(title,l1,l2,c)=>rect(40,250,520,72,{stroke:c,sw:2,fill:'var(--bg)'})+txt(54,272,title,{fs:13,w:700,c:c})+txt(54,294,l1,{fs:13})+(l2?txt(54,314,l2,{fs:13,c:'var(--mute)'}):'');
+SIM.mount('ch05-sim1',{
+ title:'Mô phỏng 5-1 · Một vòng TDD cho hàm ADC',sub:'projects/s05_23_unit_testing',
+ W:600,H:340,
+ code:['const VREF_MV: u32 = 3300;','const ADC_MAX: u32 = (1 << 12) - 1; // 4095','fn adc_to_millivolts(raw: u16) -> u32 {','    let raw = u32::from(raw).min(ADC_MAX);','    raw * VREF_MV / ADC_MAX','}','#[test]','fn adc_max_is_3300_mv() {','    assert_eq!(adc_to_millivolts(4095), 3300);','}'],
+ steps:[
+  {l:[7,8,9,10],t:'RED: chỉ có test',x:'Vòng 1 bắt đầu bằng test, chưa có hàm. cargo test không compile được. Đúng như TDD mong đợi: đỏ.',out:'error[E0425]: cannot find function `adc_to_millivolts` in this scope',
+   d:()=>loop(0)+card('Code hiện có','chỉ có hàm test, chưa có adc_to_millivolts','compile lỗi = vẫn tính là RED',RED)},
+  {l:[3,6],t:'Vừa đủ để compile',x:'Thêm hàm trả về 0. Compile được, nhưng test fail: left là giá trị thực tế (0), right là giá trị mong đợi (3300).',out:'tests::adc_max_is_3300_mv --- FAILED\nassertion `left == right` failed\n  left: 0\n right: 3300',
+   d:()=>loop(0)+card('fn adc_to_millivolts(raw: u16) -> u32 { let _ = raw; 0 }','4095 → 0, mong đợi 3300','test chạy được nhưng vẫn đỏ',RED)},
+  {l:5,t:'GREEN: công thức',x:'Sửa vừa đủ: raw * 3300 / 4095. Chạy lại, test pass.',out:'test tests::adc_max_is_3300_mv ... ok',
+   d:()=>loop(1)+card('raw * 3300 / 4095','4095 * 3300 / 4095 = 3300  ✓','','var(--ok)')},
+  {l:[1,2,5],t:'REFACTOR: đặt tên',x:'Thay số "magic" bằng hằng số VREF_MV, ADC_MAX. Chạy lại toàn bộ test: vẫn xanh thì mới được đi tiếp.',out:'test tests::adc_max_is_3300_mv ... ok',
+   d:()=>loop(2)+card('raw * VREF_MV / ADC_MAX','ý nghĩa giữ nguyên, code dễ đọc hơn','','var(--blue)')},
+  {l:5,t:'Vòng 3: 2048 → 1650',x:'Test mới về làm tròn. Nếu viết chia trước nhân sau thì 2048 / 4095 = 0 trong phép chia nguyên, ra 0 mV. Phải nhân TRƯỚC, chia SAU.',out:'test tests::adc_half_is_about_1650_mv ... ok',
+   d:()=>loop(1)+card('raw / ADC_MAX * VREF_MV  ✗   vs   raw * VREF_MV / ADC_MAX  ✓','2048 / 4095 = 0 → 0 mV (sai)','2048 * 3300 / 4095 = 1650 (đúng)','var(--ok)')},
+  {l:4,t:'Vòng 4: input nhiễu 5000',x:'Nghĩ ra test trước buộc bạn nghĩ tới đầu vào sai. 5000 vượt 12-bit, phải kẹp lại bằng .min(ADC_MAX). Bốn test đều xanh.',out:'test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s',
+   d:()=>loop(1)+card('u32::from(raw).min(ADC_MAX)','5000 → kẹp còn 4095 → 3300 mV','vòng 2 (0 → 0) pass ngay, không cần sửa code','var(--ok)')}
+ ]});
+}</script>
+
+<section class="body">
+ <p>Cả bốn vòng gom lại thành bảng sau. Mỗi vòng chỉ thêm <b>một</b> test:</p>
+ <div class="scroll"><table>
+  <tr><th>Vòng</th><th>Test mới</th><th>Khiến code thay đổi gì</th></tr>
+  <tr><td>1</td><td><code>4095 → 3300</code></td><td>Có công thức</td></tr>
+  <tr><td>2</td><td><code>0 → 0</code></td><td>Pass luôn, không đổi gì</td></tr>
+  <tr><td>3</td><td><code>2048 → 1650</code></td><td>Phải nhân trước, chia sau</td></tr>
+  <tr><td>4</td><td><code>5000 → 3300</code> (nhiễu)</td><td>Thêm <code>.min(ADC_MAX)</code> để kẹp</td></tr>
+ </table></div>
+
+ <div class="lcap">Listing 5-1 <span>projects/s05_23_unit_testing/src/main.rs</span></div>
+<pre><code>/// Điện áp tham chiếu của ADC (mV)
+const VREF_MV: u32 = 3300;
+/// Giá trị lớn nhất của ADC 12-bit = 2^12 - 1
+const ADC_MAX: u32 = (1 &lt;&lt; 12) - 1; // 4095
+
+/// Đổi giá trị ADC thô sang millivolt: mV = raw * VREF / ADC_MAX
+fn adc_to_millivolts(raw: u16) -&gt; u32 {
+    let raw = u32::from(raw).min(ADC_MAX); // &gt; 4095 (nhiễu/sai) → kẹp lại
+    raw * VREF_MV / ADC_MAX // nhân TRƯỚC rồi mới chia để không mất độ chính xác
+}
+
+fn main() {
+    for raw in [0, 1024, 2048, 4095] {
+        println!("ADC {raw:4} → {:4} mV", adc_to_millivolts(raw));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*; // lấy các hàm của module cha (file này) vào để test
+
+    #[test]
+    fn adc_max_is_3300_mv() {
+        assert_eq!(adc_to_millivolts(4095), 3300);
+    }
+
+    #[test]
+    fn adc_zero_is_0_mv() {
+        assert_eq!(adc_to_millivolts(0), 0);
+    }
+
+    #[test]
+    fn adc_half_is_about_1650_mv() {
+        assert_eq!(adc_to_millivolts(2048), 1650);
+    }
+
+    // input lỗi lớn hơn 4095 không được vượt Vref
+    #[test]
+    fn adc_over_range_is_clamped() {
+        assert_eq!(adc_to_millivolts(5000), 3300);
+        assert_eq!(adc_to_millivolts(u16::MAX), 3300);
+    }
+}</code></pre>
+ <p class="run">Chạy thử chương trình, rồi chạy test:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s05_23_unit_testing
+ADC    0 →    0 mV
+ADC 1024 →  825 mV
+ADC 2048 → 1650 mV
+ADC 4095 → 3300 mV
+<span class="pr">$</span> cargo test -p s05_23_unit_testing
+running 4 tests
+test tests::adc_half_is_about_1650_mv ... ok
+test tests::adc_zero_is_0_mv ... ok
+test tests::adc_over_range_is_clamped ... ok
+test tests::adc_max_is_3300_mv ... ok
+<span class="hl">test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</span></code></pre>
+ <p class="cap">Thứ tự các dòng <code>test … ok</code> có thể khác giữa các lần chạy, vì test chạy song song. Thêm <code>-q</code> thì Cargo chỉ in mỗi test một dấu chấm.</p>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Một test panic không kéo sập test khác</div>
+  <p>Mỗi test chạy độc lập. Một kim đo báo đỏ thì các kim khác vẫn đo tiếp, cuối cùng bạn nhận phiếu kiểu <code>3 passed; 1 failed</code>. Thử sức 5-1 sẽ cho bạn tự làm đỏ một test để xem.</p>
+ </div>
+
+ <h2 id="ch05-3"><small>5.3 <i>· bài 23</i></small>TDD hay TLD, và viết code embedded sao cho test được</h2>
+ <p>TDD không phải cách duy nhất. <b>TLD</b> (Test-Last Development) là cách truyền thống: <b>viết code trước</b>, xong tính năng rồi mới viết test, test là một giai đoạn riêng.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>TDD</th><th>TLD</th></tr>
+  <tr><td>Thứ tự</td><td>Test → Code → Refactor</td><td>Code → Test</td></tr>
+  <tr><td>Ưu điểm</td><td>Thiết kế tốt, test bao phủ nhiều, refactor an toàn</td><td>Nhanh lúc đầu, quen tay</td></tr>
+  <tr><td>Nhược điểm</td><td>Chậm lúc đầu, cần kỷ luật</td><td>Dễ bỏ sót test ("hết giờ rồi"), code khó test vì không được thiết kế để test</td></tr>
+ </table></div>
+ <p>TDD mang lại gì? Phát triển <b>từng bước nhỏ</b> nên dễ kiểm soát độ phức tạp. <b>Phản hồi liên tục</b>, hỏng đâu biết ngay. <b>Tiết kiệm thời gian</b> test tay (nạp firmware, bấm nút, ngó log). <b>Refactor tự tin</b> vì có lưới an toàn. <b>Chất lượng</b> và <b>thiết kế</b> tốt hơn vì phải nghĩ tới test trước nên code tự tách thành hàm nhỏ. <b>Bảo trì</b> dễ hơn vì test cũ cũng là tài liệu.</p>
+ <p>Vậy cái nào thắng? Theo slide của khóa học, tranh luận này <b>chưa ngã ngũ</b>. Nhiều công ty làm <b>kết hợp</b>: TDD cho phần quan trọng, nơi bug gây hậu quả nặng; TLD cho phần ít quan trọng, nơi tốc độ phát triển được ưu tiên.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Phần nào nên TDD?</div>
+  <p>Những chỗ <b>có thể tính sai</b>: chuyển đổi ADC/cảm biến, parse giao thức (UART frame, Modbus, gói BLE), CRC/checksum, state machine, bộ điều khiển PID, kiểm tra giới hạn an toàn (quá dòng, quá nhiệt). Phần ít cần là code "dán" thanh ghi và khởi tạo ngoại vi, vốn dĩ phải thử trên board.</p>
+ </div>
+
+ <h3>Tách logic khỏi phần cứng (bổ sung)</h3>
+ <p>Bí quyết để code embedded test được: <b>hàm logic nhận số và trả số</b>, không tự đọc thanh ghi. Phần đụng phần cứng giữ thật mỏng.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 220" role="img" aria-label="Lớp phần cứng mỏng đưa giá trị raw cho các hàm logic thuần, cargo test gọi thẳng các hàm logic trên PC">
+  <text x="20" y="24" class="lab" font-size="13">PHẦN CỨNG (khó test, giữ mỏng)</text>
+  <rect x="20" y="36" width="230" height="150" fill="var(--tint)" stroke="var(--rule)"/>
+  <text x="40" y="76" font-size="14" fill="var(--ink)">đọc thanh ghi ADC</text>
+  <text x="40" y="106" font-size="14" fill="var(--ink)">ghi GPIO, UART…</text>
+  <text x="40" y="146" font-size="12" fill="var(--mute)">chỉ thử được trên board</text>
+  <text x="370" y="24" class="lab" font-size="13">LOGIC THUẦN (dễ test)</text>
+  <rect x="370" y="36" width="250" height="150" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+  <text x="390" y="80" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--blue)">adc_to_millivolts(raw)</text>
+  <text x="390" y="112" font-size="14" font-family="JetBrains Mono,monospace" fill="var(--blue)">battery_percent(mv)</text>
+  <text x="390" y="150" font-size="12" fill="var(--mute)">nhận số, trả số</text>
+  <path d="M250 72 L360 72" stroke="var(--acc)" stroke-width="3"/><path d="M356 65 370 72 356 79Z" fill="var(--acc)"/>
+  <text x="290" y="64" font-size="12" fill="var(--acc)">raw</text>
+  <path d="M370 130 L260 130" stroke="var(--acc)" stroke-width="3"/><path d="M264 123 250 130 264 137Z" fill="var(--acc)"/>
+  <text x="290" y="150" font-size="12" fill="var(--acc)">kết quả</text>
+  <rect x="420" y="196" width="150" height="22" fill="var(--ok)"/>
+  <text x="495" y="212" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">cargo test trên PC</text>
+  <path d="M495 196 L495 186" stroke="var(--ok)" stroke-width="3"/>
+ </svg></div><figcaption><b>Hình 5-2.</b> Lớp phần cứng chỉ đọc/ghi rồi chuyền số. Toàn bộ phần tính toán nằm trong hàm thuần, nên <code>cargo test</code> gọi được ngay trên PC, không cần board.</figcaption></figure>
+ <p>Đây cũng là thiết kế tốt trong C. Khác biệt là Rust làm việc test rẻ tới mức bạn <b>sẽ thật sự viết test</b>.</p>
+
+ <h2 id="ch05-4"><small>5.4 <i>· bài 24</i></small>Muốn đo thì phải có chỗ chọc kim: tách main thành hàm</h2>
+ <p>Quay lại Exercise-diy-5 ở Chương 3 (đổi số giây sang <code>HH:MM:SS</code>). Code cũ viết <b>hết trong <code>main</code></b>, nên không test được: bạn không thể gọi riêng "nửa sau của main". Giống một bo mạch không chừa test point, kim đo chẳng có chỗ nào để chọc.</p>
+ <p><code>main</code> đang làm hai việc: (1) đọc bàn phím rồi đổi thành <code>u32</code>, (2) đổi tổng số giây thành chuỗi <code>"HH:MM:SS"</code> và in ra. Tách mỗi việc thành một hàm. Vì code có trước, test viết sau, đây là <b>TLD</b>.</p>
+ <p>Giảng viên tách <code>convert_seconds_to_24hr_format</code> theo bốn bước:</p>
+ <ol class="plain">
+  <li>Tạo hàm rỗng, cắt code từ <code>main</code> dán vào.</li>
+  <li>Compiler báo thiếu biến <code>total_seconds</code>: biến này phải <b>truyền từ ngoài vào</b>, nên thêm tham số <code>total_seconds: u32</code>.</li>
+  <li>Đổi <code>println!</code> thành <b><code>format!</code></b>, vì <code>format!</code> <b>trả về <code>String</code></b> (Chương 2). Test cần một giá trị để so, không so được cái đã in ra màn hình.</li>
+  <li>Ghi kiểu trả về <code>-&gt; String</code>.</li>
+ </ol>
+ <div class="lcap">Listing 5-2 <span>trích projects/s05_24_writing_test_cases/src/main.rs</span></div>
+<pre><code>use std::io;
+
+fn main() {
+    let total_seconds = get_user_input();
+    println!(
+        "Time in 24hr format is: {}",
+        convert_seconds_to_24hr_format(total_seconds)
+    );
+}
+
+/// Chức năng 2: đổi tổng số giây → chuỗi "HH:MM:SS"
+fn convert_seconds_to_24hr_format(total_seconds: u32) -&gt; String {
+    if total_seconds &gt; 86_399 {
+        panic!("Your input should be between 0 to 86,399");
+    }
+
+    let hours = total_seconds / 3600;
+    let remaining_seconds = total_seconds % 3600;
+    let minutes = remaining_seconds / 60;
+    let seconds = remaining_seconds % 60;
+
+    // let 24hr_format = ...
+    //     ⛔ error: expected identifier, found `24hr_format`  (tên không được bắt đầu bằng số)
+    let format_24hr = format!("{hours:02}:{minutes:02}:{seconds:02}");
+
+    #[allow(clippy::needless_return)] // giữ `return` như bài giảng để nhấn mạnh giá trị trả về
+    return format_24hr;
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> echo 45296 | cargo run -q -p s05_24_writing_test_cases
+Enter the time of the day in seconds(0 to 86,399):
+Time in 24hr format is: 12:34:56</code></pre>
+ <ul class="notes">
+  <li><b>Tên biến không được bắt đầu bằng số</b> (Chương 3): <code>let 24hr_format</code> bị chặn với <code>error: expected identifier, found `24hr_format`</code>, nên đổi thành <code>format_24hr</code>.</li>
+  <li><code>panic!</code> ở đây gần giống <code>exit()</code> trong C, nhưng kèm thông báo lỗi rõ ràng.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính bài giảng: <code>return</code> ở dòng cuối</div>
+  <p>Giảng viên giữ <code>return format_24hr;</code> để nhấn mạnh giá trị trả về. Chạy Clippy sẽ bị nhắc <code>needless_return</code>: dòng cuối của hàm là expression thì bỏ luôn <code>return</code> và dấu <code>;</code> (Chương 3, bài 20). Code mẫu giữ <code>return</code> cho giống bài giảng, kèm <code>#[allow(clippy::needless_return)]</code>. Code Rust "chuẩn" thì viết gọn <code>format!(…)</code> ở dòng cuối.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Tách "đọc RTC" khỏi "định dạng giờ"</div>
+  <p><code>convert_seconds_to_24hr_format</code> không đụng bàn phím hay màn hình: nhận số, trả chuỗi. Trong firmware, tương tự là tách hàm "đọc thanh ghi RTC" khỏi hàm "định dạng giờ để hiện lên LCD". Hàm thứ hai test trên PC được.</p>
+ </div>
+
+ <h2 id="ch05-5"><small>5.5 <i>· bài 24</i></small>Lắp khung jig: <code>#[cfg(test)]</code>, <code>mod tests</code>, <code>#[test]</code></h2>
+ <p>Chỗ để viết test trông như sau:</p>
+<pre><code>#[cfg(test)]          // ① attribute: compile có điều kiện
+mod tests {           // ② module chứa test
+    // test cases goes here
+}</code></pre>
+ <p><b>① <code>#[cfg(test)]</code></b> là một <b>attribute</b> (thuộc tính). Cú pháp <code>#[tên(đối_số)]</code>, gắn lên <b>item</b> nằm ngay dưới nó (module, hàm, struct…). <code>cfg</code> là viết tắt của <i>configuration</i>, dùng cho <b>conditional compilation</b> (biên dịch có điều kiện). <code>test</code> là <b>predicate</b> (điều kiện), chỉ đúng khi bạn đang chạy <code>cargo test</code>. Gộp lại: module <code>tests</code> chỉ được compile khi chạy test. <code>cargo build</code> <b>bỏ qua hoàn toàn</b>, nên test không nằm trong binary thật.</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 640 250" role="img" aria-label="Cùng file main.rs, cargo build tạo binary không có mod tests, cargo test tạo binary test có mod tests và bộ chạy test">
+  <rect x="20" y="70" width="170" height="130" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="105" y="60" text-anchor="middle" class="lab" font-size="13">main.rs</text>
+  <text x="34" y="100" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--ink)">fn main()</text>
+  <text x="34" y="126" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--ink)">fn convert()</text>
+  <rect x="30" y="140" width="150" height="48" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="40" y="160" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--acc)">#[cfg(test)]</text>
+  <text x="40" y="179" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--acc)">mod tests</text>
+  <path d="M190 110 C260 110 260 60 330 60" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M318 53 330 60 318 67Z" fill="var(--ink)"/>
+  <path d="M190 160 C260 160 260 190 330 190" fill="none" stroke="var(--acc)" stroke-width="2"/><path d="M318 183 330 190 318 197Z" fill="var(--acc)"/>
+  <text x="212" y="76" font-size="13" font-weight="700" fill="var(--ink)">cargo build</text>
+  <text x="212" y="212" font-size="13" font-weight="700" fill="var(--acc)">cargo test</text>
+  <rect x="330" y="24" width="290" height="80" fill="var(--tint)" stroke="var(--rule)"/>
+  <text x="344" y="48" font-size="13" font-weight="700" fill="var(--ink)">binary thật (firmware)</text>
+  <text x="344" y="72" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--ink)">main + convert</text>
+  <text x="344" y="94" font-size="12" fill="var(--mute)">mod tests bị bỏ hẳn, 0 byte</text>
+  <rect x="330" y="140" width="290" height="96" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="344" y="164" font-size="13" font-weight="700" fill="var(--acc)">binary test (bản build riêng)</text>
+  <text x="344" y="188" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--ink)">convert + mod tests</text>
+  <text x="344" y="210" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--ink)">+ bộ chạy test (harness)</text>
+  <text x="344" y="228" font-size="12" fill="var(--mute)">tìm mọi #[test], chạy, in báo cáo</text>
+ </svg></div><figcaption><b>Hình 5-3.</b> Cùng một file nguồn, hai sản phẩm. <code>cargo build</code> không bao giờ nhìn thấy <code>mod tests</code>; <code>cargo test</code> bật predicate <code>test</code> và build một binary riêng có thêm bộ chạy test.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>#ifdef UNIT_TEST</code>, nhưng tự bật</div>
+<pre><code>#ifdef UNIT_TEST          // ≈ #[cfg(test)]
+void test_convert(void) { ... }
+#endif</code></pre>
+  <p>Trong C bạn phải <b>tự</b> định nghĩa <code>UNIT_TEST</code> trong Makefile/CMake cho target test. <code>cargo test</code> thì <b>tự bật</b> <code>test</code>, không ai phải nhớ.</p>
+ </div>
+
+ <p>Muốn tin chắc <code>cargo build</code> bỏ qua module test? Thử cho test gọi một hàm <b>không tồn tại</b> (thí nghiệm bổ sung, đã chạy thật):</p>
+<pre><code>#[cfg(test)]
+mod tests {
+    #[test]
+    fn uses_missing_function() {
+        assert_eq!(this_function_does_not_exist(), 1);   // hàm KHÔNG tồn tại!
+    }
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Kết quả</th></tr>
+  <tr><td><code>cargo build</code></td><td>✅ Thành công: module test không được compile nên không thấy lỗi</td></tr>
+  <tr><td><code>cargo test</code></td><td>⛔ <code>error[E0425]: cannot find function `this_function_does_not_exist` in this scope</code></td></tr>
+ </table></div>
+
+ <p><b>② <code>mod tests</code></b> tạo một <b>module</b>: cách tổ chức và đóng gói code, gom các thứ liên quan dưới một <b>tên phạm vi</b> (named scope). Giống <code>namespace</code> của C++: tránh trùng tên, kiểm soát ai thấy được cái gì. Tên module viết <code>snake_case</code>. Module sẽ học kỹ ở Phần V.</p>
+
+ <h3>Kim đo là hàm có <code>#[test]</code></h3>
+<pre><code>#[cfg(test)]
+mod tests {
+    // Không phải test case: helper dùng chung cho các test
+    fn helper_function() { }
+
+    #[test]                       // ← Cargo coi hàm này là MỘT test case
+    fn test_your_test_case_1() { }
+
+    #[test]
+    fn test_your_test_case_2() { }
+}</code></pre>
+ <ul class="notes">
+  <li><b>Test case = hàm có <code>#[test]</code>.</b> <code>cargo test</code> chỉ chạy những hàm này.</li>
+  <li>Hàm <b>không</b> có <code>#[test]</code> là <b>helper</b>: không bị chạy như test, dùng để chứa code dùng chung.</li>
+  <li>Đặt tên test kiểu <b>tình huống + kết quả mong đợi</b>, vd <code>test_when_total_seconds_is_zero_expected_00_00_00</code>. Khi fail, đọc tên là biết hỏng ở đâu.</li>
+ </ul>
+
+ <h3>Mỗi hàm một ngăn kim đo: module con</h3>
+ <p>Trong <code>mod tests</code> có thể chia tiếp module con theo từng hàm được test: <code>mod time_format</code> cho <code>convert_seconds_to_24hr_format</code>, <code>mod user_input</code> cho phần đọc input (mục 5.10). Báo cáo của <code>cargo test</code> in <b>đường dẫn đầy đủ</b>, tự nhóm theo hàm:</p>
+<pre class="term"><code>test tests::time_format::test_when_total_seconds_is_zero_expected_00_00_00 ... ok</code></pre>
+
+ <h3>Lên kế hoạch trước khi chọc kim</h3>
+ <p>Trước khi gõ test, liệt kê các tình huống, <b>ưu tiên giá trị biên</b>:</p>
+ <div class="scroll"><table>
+  <tr><th>#</th><th>Input</th><th>Mong đợi</th><th>Loại</th></tr>
+  <tr><td>1</td><td><code>0</code></td><td><code>"00:00:00"</code></td><td>Biên dưới</td></tr>
+  <tr><td>2</td><td><code>86400</code></td><td><b>panic</b></td><td>Vừa vượt biên trên</td></tr>
+  <tr><td>3</td><td><code>86399</code></td><td><code>"23:59:59"</code></td><td>Biên trên (giây cuối của ngày)</td></tr>
+  <tr><td>4</td><td>số âm</td><td>panic?</td><td>Mục 5.8: hóa ra <b>không cần</b></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Kỹ thuật giá trị biên (bổ sung)</div>
+  <p>Bug hay nằm <b>ở biên</b>: <code>0</code>, <code>max</code>, <code>max + 1</code>, <code>min - 1</code>. Trong embedded: buffer đầy và rỗng, ADC <code>0</code> và <code>4095</code>, timer tràn. Kim đo đặt ở biên bắt được nhiều lỗi nhất.</p>
+ </div>
+
+ <div class="lcap">Listing 5-3 <span>trích projects/s05_24_writing_test_cases/src/main.rs</span></div>
+<pre><code>#[cfg(test)]
+mod tests {
+    // Module con: gom test của hàm convert_seconds_to_24hr_format
+    mod time_format {
+        // Hàm cần test nằm ở gốc crate (ngoài module `tests`) → phải chỉ đường
+        use crate::convert_seconds_to_24hr_format;
+
+        #[test]
+        fn test_when_total_seconds_is_zero_expected_00_00_00() {
+            assert_eq!("00:00:00", convert_seconds_to_24hr_format(0));
+        }
+
+        #[test]
+        fn test_when_total_seconds_is_86399_expected_23_59_59() {
+            assert_eq!("23:59:59", convert_seconds_to_24hr_format(86_399));
+        }
+
+        #[test]
+        fn test_some_middle_values() {
+            check(3661, "01:01:01");
+            check(45_296, "12:34:56");
+            check(43_200, "12:00:00");
+        }
+
+        // Không có #[test] → KHÔNG phải test case, chỉ là hàm hỗ trợ (helper)
+        fn check(total_seconds: u32, expected: &amp;str) {
+            assert_eq!(expected, convert_seconds_to_24hr_format(total_seconds));
+        }
+    }
+
+    // Module con: gom test của phần đọc input (bài 26)
+    mod user_input {
+        // 1. nhập 0 → trả 0     2. số dương → trả đúng số đó
+        // 3. số âm → panic      4. nhập chữ → panic     5. số &gt; u32::MAX → panic
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo test -p s05_24_writing_test_cases
+running 3 tests
+test tests::time_format::test_some_middle_values ... ok
+test tests::time_format::test_when_total_seconds_is_86399_expected_23_59_59 ... ok
+test tests::time_format::test_when_total_seconds_is_zero_expected_00_00_00 ... ok
+<span class="hl">test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</span></code></pre>
+ <p class="cap">Helper <code>check</code> không có <code>#[test]</code>, nên báo cáo chỉ đếm 3 test.</p>
+
+ <h2 id="ch05-6"><small>5.6 <i>· bài 25</i></small>Bộ đồng hồ đo: các macro assert</h2>
+ <p>Thấy <code>tên!</code> là biết <b>macro</b>: <code>println!</code>, <code>format!</code>, <code>assert!</code>… Macro là <b>code sinh ra code</b> lúc compile, cách mở rộng ngôn ngữ mà không phải sửa compiler (Phần V có hẳn một chương). Muốn tra, vào <code>doc.rust-lang.org/std</code> và tìm <code>assert</code>.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Macro Rust không phải <code>#define</code></div>
+  <p>Cả hai đều được "mở rộng" trước khi chạy. Nhưng macro Rust <b>hiểu cú pháp và kiểu</b>, không thay thế chuỗi thô. Nên không có bẫy kinh điển <code>#define SQ(x) x*x</code> làm <code>SQ(1+2)</code> ra <code>5</code>.</p>
+ </div>
+
+ <div class="scroll"><table>
+  <tr><th>Macro</th><th>Panic khi</th><th>Có trong bản release?</th></tr>
+  <tr><td><code>assert!(expr)</code></td><td><code>expr</code> là <code>false</code></td><td>✅ <b>Có</b></td></tr>
+  <tr><td><code>assert!(expr, "msg {}", x)</code></td><td>như trên, kèm thông báo tự viết</td><td>✅ Có</td></tr>
+  <tr><td><code>assert_eq!(left, right)</code></td><td><code>left != right</code></td><td>✅ Có</td></tr>
+  <tr><td><code>assert_ne!(left, right)</code></td><td><code>left == right</code></td><td>✅ Có</td></tr>
+  <tr><td><code>debug_assert!(expr)</code></td><td><code>expr</code> là <code>false</code></td><td>❌ <b>Không</b>: bị bỏ khi build <code>--release</code></td></tr>
+  <tr><td><code>debug_assert_eq!</code> / <code>debug_assert_ne!</code></td><td>như bản không <code>debug_</code></td><td>❌ Không</td></tr>
+ </table></div>
+ <p>Khi <code>assert_eq!</code> fail, nó in cả hai vế (output thật):</p>
+<pre class="term"><code>assertion `left == right` failed: x phải bằng x + 1 (không thể!)
+  left: 2
+ right: 3</code></pre>
+ <p>Còn <code>assert_ne!</code> fail thì:</p>
+<pre class="term"><code>assertion `left != right` failed: x không được bằng 2
+  left: 2
+ right: 2</code></pre>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính bài giảng: left/right, không phải expected/actual</div>
+  <p>Hai tham số của <code>assert_eq!</code> tên là <b>left</b> và <b>right</b>, không phải "expected" và "actual". Macro chỉ so bằng nhau nên <b>thứ tự không quan trọng</b> về mặt kết quả. Quy ước thường gặp (và giảng viên dùng) là viết <b>expected trước</b>: <code>assert_eq!("00:00:00", convert(0))</code>. Còn ví dụ ADC ở mục 5.2 viết actual trước. Cả hai đều đúng, chỉ cần một dự án thống nhất một kiểu để đọc báo cáo khỏi nhầm.</p>
+ </div>
+
+ <h3><code>assert!</code> và <code>debug_assert!</code>: debug khác release</h3>
+ <div class="lcap">Listing 5-4 <span>trích projects/s05_25_assert_macros/src/main.rs</span></div>
+<pre><code>fn main() {
+    // ── 1. assert!(điều_kiện, "thông báo tùy chọn") ─────────────────
+    let sensor_ok = true;
+    assert!(sensor_ok, "sensor init failed!"); // true → không làm gì, chạy tiếp
+    println!("[1] assert!(true) → chạy tiếp");
+
+    // ── 2. assert_eq! / assert_ne! ──────────────────────────────────
+    let x = 2;
+    assert_eq!(x, 1 + 1); // left == right → OK
+    assert_ne!(x, 3); // left != right → OK
+    println!("[2] assert_eq!(2, 1 + 1) và assert_ne!(2, 3) → OK");
+
+    // Hàm được test bên dưới (nếu main không gọi → warning: function is never used)
+    println!(
+        "[2] 45296 giây = {}",
+        convert_seconds_to_24hr_format(45_296)
+    );
+
+    // ── 3. debug_assert!: CHỈ có trong bản debug ────────────────────
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+    println!("[3] Đang chạy bản: {profile}");
+    let config_valid = false;
+    debug_assert!(config_valid, "config không hợp lệ (debug_assert!)");
+    println!("[3] Qua được debug_assert!(false) → vì đây là bản RELEASE");
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s05_25_assert_macros
+[1] assert!(true) → chạy tiếp
+[2] assert_eq!(2, 1 + 1) và assert_ne!(2, 3) → OK
+[2] 45296 giây = 12:34:56
+[3] Đang chạy bản: debug
+
+<span class="hl">thread 'main' (7660) panicked at projects\s05_25_assert_macros\src\main.rs:34:5:
+config không hợp lệ (debug_assert!)</span>
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+<span class="pr">$</span> cargo run -q -p s05_25_assert_macros --release
+[1] assert!(true) → chạy tiếp
+[2] assert_eq!(2, 1 + 1) và assert_ne!(2, 3) → OK
+[2] 45296 giây = 12:34:56
+[3] Đang chạy bản: release
+<span class="hl">[3] Qua được debug_assert!(false) → vì đây là bản RELEASE</span></code></pre>
+ <p class="cap">Bản debug dừng với exit code 101. Bản release đi thẳng qua <code>debug_assert!</code> như không có gì.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>assert()</code> của C chính là <code>debug_assert!</code></div>
+  <div class="scroll"><table>
+   <tr><th>C</th><th>Rust</th></tr>
+   <tr><td><code>assert(x)</code> trong <code>assert.h</code>: <b>biến mất</b> khi có <code>NDEBUG</code> (thường bật ở bản release)</td><td>≈ <code>debug_assert!</code></td></tr>
+   <tr><td>(không có sẵn)</td><td><code>assert!</code>: <b>luôn</b> kiểm tra</td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Firmware nên dùng cái nào?</div>
+  <p><b><code>assert!</code></b> cho điều kiện <b>an toàn</b> phải luôn đúng, kể cả ngoài hiện trường: index buffer, giới hạn PWM, trạng thái state machine không hợp lệ. Sai thì panic, vào <code>panic_handler</code>, đưa hệ thống về trạng thái an toàn.</p>
+  <p><b><code>debug_assert!</code></b> cho kiểm tra <b>tốn thời gian</b> chỉ cần lúc phát triển: quét toàn bộ buffer, kiểm tra trong ISR chạy 10 kHz. Bản release không tốn một chu kỳ CPU nào.</p>
+ </div>
+
+ <h2 id="ch05-7"><small>5.7 <i>· bài 25</i></small>Test cầu chì: <code>#[should_panic]</code></h2>
+ <p>Có những bài kiểm tra mà <b>hỏng mới là đạt</b>. Thử cầu chì quá dòng: cầu chì phải đứt. Hàm của ta cũng vậy: đưa <code>86400</code> vào, nó <b>phải</b> panic. Attribute <code>#[should_panic]</code> nói với bộ chạy test: "panic thì tính là pass".</p>
+<pre><code>#[test]
+#[should_panic]                          // pass nếu hàm panic (bất kể thông báo gì)
+fn test_when_total_seconds_is_86400_function_must_panic() {
+    super::super::convert_seconds_to_24hr_format(86_400);
+}
+
+#[test]
+#[should_panic(expected = "should be between 0 to 86,399")]   // + thông báo phải CHỨA chuỗi này
+fn test_when_total_seconds_is_86400_panic_message_matches() {
+    super::super::convert_seconds_to_24hr_format(86_400);
+}</code></pre>
+ <ul class="notes">
+  <li><code>#[should_panic]</code> là <b>attribute</b>, không phải macro (không có <code>!</code>).</li>
+  <li><code>expected</code> so <b>chuỗi con</b>: thông báo panic <b>chứa</b> chuỗi đó là pass, không cần khớp toàn bộ.</li>
+ </ul>
+ <div class="scroll"><table>
+  <tr><th>Tình huống</th><th>Kết quả (đã chạy thật)</th></tr>
+  <tr><td>Hàm panic, có <code>#[should_panic]</code></td><td>✅ <code>... - should panic ... ok</code></td></tr>
+  <tr><td><code>expected</code> là chuỗi con của thông báo</td><td>✅ ok</td></tr>
+  <tr><td><code>expected = "Invalid seconds"</code> (không phải chuỗi con)</td><td>❌ FAILED: <code>panic did not contain expected string</code>, in kèm <code>panic message</code> và <code>expected substring</code></td></tr>
+  <tr><td>Hàm <b>không</b> panic</td><td>❌ FAILED: <code>note: test did not panic as expected</code></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Cầu chì đứt vì lý do khác</div>
+  <p>Không có <code>expected</code> thì <b>bất kỳ</b> panic nào cũng làm test pass. Nếu hàm panic vì tràn số chứ không phải vì kiểm tra biên, test vẫn xanh: <b>pass nhầm</b>. Nên luôn ghi <code>expected</code>.</p>
+ </div>
+
+ <p>Giờ ghép tất cả lại. Mô phỏng dưới đây chạy bộ test của <code>s05_25_assert_macros</code>: 4 test thường, 2 test cố ý fail được gắn <code>#[ignore]</code> (mục 5.10 sẽ nói kỹ) để xem thông báo lỗi. Tên hàm được rút gọn cho vừa khung; output là output thật.</p>
+</section>
+
+<div class="sim" id="ch05-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const RED='#d13b1a';
+const NAMES=['…_zero_expected_00_00_00','…_86400_function_must_panic','…_86400_panic_message_matches','…_86399_expected_23_59_59','demo_should_panic_wrong_message','demo_assert_eq_fails'];
+const TAGS=['','should_panic','should_panic(expected)','','ignore + should_panic','ignore'];
+const COL={wait:'var(--rule)',run:'var(--acc)',ok:'var(--ok)',fail:RED,ign:'var(--mute)'};
+const LAB={wait:'chờ',run:'đang đo',ok:'ok',fail:'FAILED',ign:'ignored'};
+const cards=(st,cur)=>NAMES.map((n,k)=>{const y=34+k*46,s=st[k],c=COL[s],on=k===cur;return rect(14,y,320,38,{stroke:on?c:(s==='wait'?'var(--rule)':c),sw:on?3:2,fill:on?hlfill(c):'var(--bg)'})+txt(24,y+17,n,{fs:12})+txt(24,y+32,TAGS[k],{fs:11,c:'var(--mute)'})+rect(262,y+8,64,22,{fill:s==='wait'?'var(--bg)':c,stroke:c,sw:1,rx:4})+txt(294,y+24,LAB[s],{a:'middle',fs:12,w:700,c:s==='wait'?'var(--mute)':'#fff'})}).join('')+txt(14,22,'BẢNG KIM ĐO (6 hàm #[test])',{cls:'lab',fs:13});
+const bench=(title,rows,verdict,c)=>txt(356,22,'BÀN ĐO',{cls:'lab',fs:13})+rect(356,34,270,170,{fill:'var(--tint)',stroke:'var(--rule)',sw:1})+txt(370,60,title,{fs:13,w:700})+rows.map((r,k)=>txt(370,88+k*24,r,{fs:13,c:k===rows.length-1&&r.startsWith('→')?c:'var(--ink)'})).join('')+(verdict?rect(370,170,240,26,{fill:c,stroke:c,sw:1,rx:4})+txt(490,188,verdict,{a:'middle',fs:13,w:700,c:'#fff'}):'');
+
+const st=(s)=>s.split('').map(ch=>({w:'wait',r:'run',o:'ok',f:'fail',i:'ign'})[ch]);
+SIM.mount('ch05-sim2',{
+ title:'Mô phỏng 5-2 · cargo test chạy thế nào',sub:'rút gọn từ projects/s05_25_assert_macros',
+ W:640,H:320,
+ code:['#[cfg(test)]','mod tests { mod time_format {','  #[test] fn …_zero_expected_00_00_00()','  #[test] #[should_panic] fn …_must_panic()','  #[test] #[should_panic(expected = "should be between','          0 to 86,399")] fn …_message_matches()','  #[test] fn …_86399_expected_23_59_59()','  #[test] #[ignore] #[should_panic(expected =','          "Invalid seconds")] fn demo_should_panic_…()','  #[test] #[ignore] fn demo_assert_eq_fails()','} }'],
+ steps:[
+  {l:1,t:'Build bản test',x:'cargo test bật predicate test, nên mod tests được compile cùng với một bộ chạy test (harness). Bản build thường không hề có những thứ này.',out:'$ cargo test -p s05_25_assert_macros',
+   d:()=>cards(st('wwwwww'),-1)+bench('cfg(test) = BẬT',['compile main.rs + mod tests','+ harness của thư viện chuẩn','= một binary test riêng'],'',RED)},
+  {l:[3,4,5,7,8,10],t:'Tìm các kim đo',x:'Harness gom mọi hàm có #[test]: tìm thấy 6. Helper không có #[test] sẽ không bị chạy. Test mặc định chạy song song trên nhiều thread.',out:'running 6 tests',
+   d:()=>cards(st('wwwwww'),-1)+bench('Danh sách test',['6 hàm có #[test]','2 hàm có #[ignore] → bỏ qua','4 hàm sẽ được chạy'],'',RED)},
+  {l:3,t:'Test thường: so hai vế',x:'assert_eq!("00:00:00", convert(0)). Hai vế bằng nhau, hàm test chạy hết không panic → ok.',out:'running 6 tests\ntest tests::time_format::test_when_total_seconds_is_zero_expected_00_00_00 ... ok',
+   d:()=>cards(st('owwwww'),0)+bench('assert_eq!',['left  = "00:00:00"','right = convert(0) = "00:00:00"','→ bằng nhau, không panic'],'PASS','var(--ok)')},
+  {l:4,t:'should_panic: phải đứt mới đạt',x:'convert(86_400) gọi panic!. Harness bắt được panic, và vì có #[should_panic] nên tính là pass.',out:'running 6 tests\n…\ntest tests::time_format::test_when_total_seconds_is_86400_function_must_panic - should panic ... ok',
+   d:()=>cards(st('oowwww'),1)+bench('#[should_panic]',['convert(86_400)','panic: "Your input should be','  between 0 to 86,399"','→ có panic như mong đợi'],'PASS','var(--ok)')},
+  {l:[5,6],t:'expected: so chuỗi con',x:'Thông báo panic có chứa "should be between 0 to 86,399" → pass. Chuỗi con là đủ, không cần khớp nguyên câu.',out:'…\ntest tests::time_format::test_when_total_seconds_is_86400_panic_message_matches - should panic ... ok',
+   d:()=>cards(st('ooowww'),2)+bench('should_panic(expected)',['message: "Your input should','  be between 0 to 86,399"','chứa "should be between…"?','→ có'],'PASS','var(--ok)')},
+  {l:7,t:'Biên trên',x:'assert_eq!("23:59:59", crate::convert(86_399)). Bằng nhau → ok.',out:'…\ntest tests::time_format::test_when_total_seconds_is_86399_expected_23_59_59 ... ok',
+   d:()=>cards(st('ooooww'),3)+bench('assert_eq!',['left  = "23:59:59"','right = convert(86_399)','→ bằng nhau'],'PASS','var(--ok)')},
+  {l:[8,9,10],t:'Hai test bị ignore',x:'Hai hàm có #[ignore] không được chạy, chỉ báo "ignored" kèm lý do ghi trong attribute.',out:'test tests::time_format::demo_assert_eq_fails ... ignored, cố ý fail: assert_eq! với 2 giá trị khác nhau\ntest tests::time_format::demo_should_panic_wrong_message ... ignored, cố ý fail: expected không phải chuỗi con của thông báo panic',
+   d:()=>cards(st('ooooii'),-1)+bench('#[ignore]',['không chạy','đếm vào cột "ignored"'],'BỎ QUA','var(--mute)')},
+  {l:1,t:'Phiếu kết quả',x:'Không có test nào fail nên kết quả tổng là ok. Thứ tự các dòng ở bản thật có thể khác vì test chạy song song.',out:'test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s',
+   d:()=>cards(st('ooooii'),-1)+bench('Tổng kết',['4 passed','0 failed','2 ignored'],'test result: ok','var(--ok)')},
+  {l:9,t:'-- --ignored: expected sai',x:'Chạy riêng test bị ignore. Hàm có panic, nhưng thông báo không chứa "Invalid seconds" → FAILED.',out:'$ cargo test -p s05_25_assert_macros -- --ignored\nnote: panic did not contain expected string\n      panic message: "Your input should be between 0 to 86,399"\n expected substring: "Invalid seconds"',
+   d:()=>cards(st('wwwwfw'),4)+bench('should_panic(expected)',['message: "Your input should…"','chứa "Invalid seconds"?','→ không'],'FAILED',RED)},
+  {l:10,t:'-- --ignored: hai vế khác nhau',x:'assert_eq!(x, x + 1) với x = 2: left 2, right 3 → panic → FAILED. Cả hai test fail nên tổng kết là FAILED.',out:'assertion `left == right` failed: x phải bằng x + 1 (không thể!)\n  left: 2\n right: 3\ntest result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s',
+   d:()=>cards(st('wwwwff'),5)+bench('assert_eq!',['left  = 2','right = 3','→ khác nhau → panic'],'FAILED',RED)}
+ ]});
+}</script>
+
+<section class="body">
+ <p>Toàn bộ output thật của hai lần chạy:</p>
+<pre class="term"><code><span class="pr">$</span> cargo test -p s05_25_assert_macros
+running 6 tests
+test tests::time_format::demo_assert_eq_fails ... ignored, cố ý fail: assert_eq! với 2 giá trị khác nhau
+test tests::time_format::demo_should_panic_wrong_message ... ignored, cố ý fail: expected không phải chuỗi con của thông báo panic
+test tests::time_format::test_when_total_seconds_is_86399_expected_23_59_59 ... ok
+test tests::time_format::test_when_total_seconds_is_zero_expected_00_00_00 ... ok
+test tests::time_format::test_when_total_seconds_is_86400_panic_message_matches - should panic ... ok
+test tests::time_format::test_when_total_seconds_is_86400_function_must_panic - should panic ... ok
+<span class="hl">test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s</span>
+<span class="pr">$</span> cargo test -p s05_25_assert_macros -- --ignored
+running 2 tests
+test tests::time_format::demo_should_panic_wrong_message - should panic ... FAILED
+test tests::time_format::demo_assert_eq_fails ... FAILED
+failures:
+---- tests::time_format::demo_should_panic_wrong_message stdout ----
+thread 'tests::time_format::demo_should_panic_wrong_message' (10520) panicked at projects\s05_25_assert_macros\src\main.rs:41:9:
+Your input should be between 0 to 86,399
+note: panic did not contain expected string
+      panic message: "Your input should be between 0 to 86,399"
+ expected substring: "Invalid seconds"
+---- tests::time_format::demo_assert_eq_fails stdout ----
+thread 'tests::time_format::demo_assert_eq_fails' (14424) panicked at projects\s05_25_assert_macros\src\main.rs:98:13:
+assertion `left == right` failed: x phải bằng x + 1 (không thể!)
+  left: 2
+ right: 3
+failures:
+    tests::time_format::demo_assert_eq_fails
+    tests::time_format::demo_should_panic_wrong_message
+<span class="hl">test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s</span></code></pre>
+
+ <h2 id="ch05-8"><small>5.8 <i>· bài 25</i></small>Chỉ đường cho kim đo: <code>super::</code> và <code>crate::</code></h2>
+ <p>Test nằm trong <code>tests::time_format</code>, còn hàm cần test nằm ở <b>gốc crate</b>. Gọi thẳng tên hàm thì compiler không tìm thấy. Phải chỉ đường.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 620 230" role="img" aria-label="Cây module: gốc crate chứa convert và mod tests; tests chứa time_format. Từ time_format đi super hai lần mới tới gốc crate">
+  <rect x="20" y="20" width="250" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="34" y="42" font-size="13" font-weight="700" fill="var(--ink)">crate (gốc, main.rs)</text>
+  <text x="34" y="61" font-size="12" font-family="JetBrains Mono,monospace" fill="var(--blue)">convert_seconds_to_24hr_format</text>
+  <rect x="80" y="100" width="190" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="94" y="125" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--ink)">mod tests</text>
+  <rect x="140" y="170" width="190" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="154" y="195" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--acc)">mod time_format</text>
+  <path d="M50 70 V120 H80 M110 140 V190 H140" fill="none" stroke="var(--rule)" stroke-width="2"/>
+  <path d="M330 190 C380 190 380 120 280 120" fill="none" stroke="var(--acc)" stroke-width="2"/><path d="M292 113 280 120 292 127Z" fill="var(--acc)"/>
+  <text x="380" y="160" font-size="13" fill="var(--acc)">super (lên 1 cấp)</text>
+  <path d="M270 120 C330 120 330 45 282 45" fill="none" stroke="var(--acc)" stroke-width="2"/><path d="M294 38 282 45 294 52Z" fill="var(--acc)"/>
+  <text x="340" y="78" font-size="13" fill="var(--acc)">super::super (lên 2 cấp)</text>
+  <text x="430" y="30" font-size="13" fill="var(--blue)">crate:: = đi thẳng từ gốc</text>
+  <text x="430" y="210" font-size="12" fill="var(--mute)">super ≈ ..   ·   crate ≈ /</text>
+ </svg></div><figcaption><b>Hình 5-4.</b> Cây module của file test. Từ <code>time_format</code>, <code>super</code> chỉ lên tới <code>tests</code>; phải <code>super::super</code> mới về gốc crate. Hoặc dùng đường dẫn tuyệt đối <code>crate::</code>.</figcaption></figure>
+ <div class="scroll"><table>
+  <tr><th>Cách viết</th><th>Kết quả</th></tr>
+  <tr><td><code>convert_seconds_to_24hr_format(0)</code></td><td>⛔ không tìm thấy</td></tr>
+  <tr><td><code>super::convert_seconds_to_24hr_format(0)</code></td><td>⛔ <code>error[E0425]: cannot find function `convert_seconds_to_24hr_format` in module `super`</code> (lên 1 cấp mới tới <code>tests</code>)</td></tr>
+  <tr><td><code>super::super::convert_seconds_to_24hr_format(0)</code></td><td>✅ <b>đường dẫn tương đối</b>: lên 2 cấp</td></tr>
+  <tr><td><code>crate::convert_seconds_to_24hr_format(0)</code></td><td>✅ <b>đường dẫn tuyệt đối</b> từ gốc crate (bổ sung)</td></tr>
+  <tr><td><code>use super::super::convert_seconds_to_24hr_format;</code></td><td>✅ import một lần ở đầu module, sau đó gọi thẳng tên</td></tr>
+ </table></div>
+ <p><code>super</code> là <b>module cha</b> của module hiện tại, <code>::</code> là toán tử phân giải phạm vi như C++. Nghĩ như đường dẫn thư mục: <code>super</code> giống <code>..</code>, <code>crate</code> giống <code>/</code>. Ở mục 5.2, test nằm thẳng trong <code>tests</code> nên chỉ cần <code>use super::*;</code>.</p>
+
+ <h3>Test số âm? Không cần viết</h3>
+ <p>Kế hoạch ở mục 5.5 có dòng "số âm → panic?". Thử viết test xem:</p>
+<pre class="err"><code>super::super::convert_seconds_to_24hr_format(-30000);
+// <span class="e">error[E0600]</span>: cannot apply unary operator `-` to type `u32`</code></pre>
+ <p>Tham số là <code>u32</code> nên compiler <b>chặn ngay</b>, không compile nổi, tức là không có gì để test. Lỗi về kiểu bị loại từ bước compile.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Trong C thì bắt buộc phải test</div>
+  <p><code>void f(uint32_t x); f(-30000);</code> compile êm ru: <code>-30000</code> âm thầm thành <code>4294937296</code>. Ở C bạn phải có test cho trường hợp này. Ở Rust, compiler đã làm hộ một kim đo.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Bẫy: <code>function is never used</code> (bổ sung)</div>
+  <p>Nếu một hàm <b>chỉ</b> được test gọi, còn <code>main</code> không dùng, thì <code>cargo build</code> cảnh báo <code>dead_code</code>, vì lúc build thường module test không tồn tại. Đó là lý do Listing 5-4 cố ý gọi <code>convert_seconds_to_24hr_format(45_296)</code> trong <code>main</code>. Cách xử lý: hàm phải thật sự được chương trình dùng, hoặc chuyển nó sang crate thư viện (<code>lib.rs</code>, học ở Phần V). Thử sức 5-5 cho bạn xem cảnh báo thật.</p>
+ </div>
+
+ <h2 id="ch05-9"><small>5.9 <i>· bài 26</i></small>Tách bàn phím khỏi bộ não: separation of concerns</h2>
+ <p>Hàm <code>get_user_input()</code> ở mục 5.4 vẫn làm <b>hai việc</b> một lúc: I/O (đọc bàn phím, cần người ngồi gõ, khó test) và xử lý (chuỗi thành <code>u32</code>, là logic đáng test). Hai việc dính chặt (<b>coupling</b>) khiến hàm khó test, khó bảo trì. Cách chữa là <b>separation of concerns</b> (tách biệt trách nhiệm): mỗi hàm một việc.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 170" role="img" aria-label="Bàn phím đưa vào read_from_stdin, trả String cho parse_string_as_u32, trả u32. Test đưa chuỗi giả thẳng vào parse">
+  <text x="20" y="72" font-size="14" fill="var(--ink)">bàn phím</text>
+  <path d="M86 67 L120 67" stroke="var(--ink)" stroke-width="2"/><path d="M110 60 122 67 110 74Z" fill="var(--ink)"/>
+  <rect x="124" y="40" width="170" height="54" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/>
+  <text x="209" y="64" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--ink)">read_from_stdin</text>
+  <text x="209" y="84" text-anchor="middle" font-size="12" fill="var(--mute)">chỉ I/O · khó test</text>
+  <path d="M294 67 L346 67" stroke="var(--ink)" stroke-width="2"/><path d="M336 60 348 67 336 74Z" fill="var(--ink)"/>
+  <text x="300" y="58" font-size="12" fill="var(--mute)">String</text>
+  <rect x="350" y="40" width="200" height="54" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+  <text x="450" y="64" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" fill="var(--blue)">parse_string_as_u32</text>
+  <text x="450" y="84" text-anchor="middle" font-size="12" fill="var(--mute)">chỉ xử lý · test được</text>
+  <path d="M550 67 L600 67" stroke="var(--ink)" stroke-width="2"/><path d="M590 60 602 67 590 74Z" fill="var(--ink)"/>
+  <text x="606" y="72" font-size="13" fill="var(--ink)">u32</text>
+  <rect x="300" y="128" width="200" height="30" fill="var(--ok)"/>
+  <text x="400" y="148" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">test: "0\r\n", "abc\r\n"…</text>
+  <path d="M450 128 L450 100" stroke="var(--ok)" stroke-width="3"/><path d="M443 108 450 96 457 108Z" fill="var(--ok)"/>
+ </svg></div><figcaption><b>Hình 5-5.</b> Sau khi tách, test bỏ qua bàn phím hoàn toàn: nó đưa chuỗi giả thẳng vào <code>parse_string_as_u32</code>.</figcaption></figure>
+
+ <div class="lcap">Listing 5-5 <span>trích projects/s05_26_writing_test_cases_contd/src/main.rs</span></div>
+<pre><code>use std::io; // ① đưa module io vào scope → viết io::stdin() thay vì std::io::stdin()
+
+/// Việc 1: I/O — đọc 1 dòng từ bàn phím (khó test tự động)
+#[allow(clippy::needless_return)] // giữ `return` như bài giảng
+fn read_from_stdin() -&gt; String {
+    let mut input = String::new(); // ② String rỗng, `mut` vì read_line sẽ ghi vào
+    println!("Enter the time of the day in seconds(0 to 86,399):");
+    io::stdin() // ③ handle tới standard input
+        .read_line(&amp;mut input) // ④ đọc tới Enter, NỐI vào input (kèm "\r\n" / "\n")
+        .expect("Failed to read line"); // ⑤ lỗi I/O → panic với thông báo này
+    return input;
+}
+
+/// Việc 2: xử lý — chuỗi → u32 (logic thuần, dễ test)
+#[allow(clippy::needless_pass_by_value)] // giữ `String` như bài giảng (Rust "chuẩn" sẽ nhận &amp;str)
+fn parse_string_as_u32(input: String) -&gt; u32 {
+    input
+        .trim() // ⑥ bỏ khoảng trắng, \t, \n, \r ở 2 đầu
+        .parse() // ⑦ chuỗi → u32 (kiểu đích lấy từ kiểu trả về của hàm)
+        .expect("Input number only without any sign!") // ⑧ parse lỗi → panic
+}
+
+/// Ghép 2 việc lại
+#[allow(clippy::needless_return)]
+fn get_user_input() -&gt; u32 {
+    return parse_string_as_u32(read_from_stdin());
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>#</th><th>Code</th><th>Ý nghĩa</th><th>C tương đương</th></tr>
+  <tr><td>①</td><td><code>use std::io;</code></td><td>Đưa module <code>io</code> của thư viện chuẩn vào scope. Đặt đầu file</td><td><code>#include &lt;stdio.h&gt;</code></td></tr>
+  <tr><td>②</td><td><code>String::new()</code></td><td>Tạo chuỗi rỗng. <code>new</code> là <b>associated function</b> của kiểu <code>String</code> (học ở struct)</td><td><code>char buf[64] = "";</code></td></tr>
+  <tr><td>③</td><td><code>io::stdin()</code></td><td>Trả về <b>handle</b> tới standard input</td><td><code>stdin</code></td></tr>
+  <tr><td>④</td><td><code>.read_line(&amp;mut input)</code></td><td>Đọc tới khi nhấn Enter, <b>nối</b> vào <code>input</code>, <b>kèm</b> ký tự xuống dòng (<code>"\r\n"</code> Windows, <code>"\n"</code> Linux)</td><td><code>fgets(buf, sizeof buf, stdin)</code></td></tr>
+  <tr><td>⑤</td><td><code>.expect("…")</code></td><td>I/O có thể lỗi; lỗi thì panic với thông báo này</td><td><code>if (!fgets(...)) abort();</code></td></tr>
+  <tr><td>⑥</td><td><code>.trim()</code></td><td>Bỏ khoảng trắng, <code>\t</code>, <code>\n</code>, <code>\r</code> ở <b>hai đầu</b></td><td><code>strcspn</code> + tự viết</td></tr>
+  <tr><td>⑦</td><td><code>.parse()</code></td><td>Thử đổi chuỗi thành số. Kiểu đích <code>u32</code> được <b>suy ra</b> từ kiểu trả về của hàm</td><td><code>strtoul()</code></td></tr>
+  <tr><td>⑧</td><td><code>.expect("…")</code></td><td>Parse lỗi (chữ, dấu <code>-</code>, quá lớn…) thì panic</td><td>tự kiểm tra <code>errno</code>, <code>endptr</code></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Lệnh AT và frame UART cũng vậy</div>
+  <p>Hàm nhận byte từ UART (trong ISR hay DMA) là một chuyện. Hàm <code>parse_command(&amp;[u8]) -&gt; Command</code> là chuyện khác, và test được trên PC bằng chuỗi giả <code>b"AT+RST\r\n"</code>. Thứ khó test (bàn phím, UART, cảm biến) giữ thật mỏng; thứ cần test tách thành hàm thuần.</p>
+ </div>
+
+ <h2 id="ch05-10"><small>5.10 <i>· bài 26</i></small>Bảy kim đo cho bộ parse, và <code>#[ignore]</code></h2>
+ <p>Với <code>parse_string_as_u32</code>, người dùng có thể gõ đủ thứ. Kế hoạch 7 test case, với kết quả <code>"…".trim().parse::&lt;u32&gt;()</code> đã chạy thật. Bấm từng bước để xem mỗi chuỗi đi qua <code>trim</code> và <code>parse</code> ra sao.</p>
+</section>
+
+<div class="sim" id="ch05-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const RED='#d13b1a';
+const pipe=(raw,trimmed,res,ok,expect)=>{const c=ok?'var(--ok)':RED;return txt(20,30,'CHUỖI NHẬN ĐƯỢC',{cls:'lab',fs:12})+cell(20,40,150,56,null,raw,{vfs:15,vc:'var(--ink)'})+line(170,68,206,68,'var(--mute)',{sw:2})+txt(188,58,'trim()',{a:'middle',fs:12,c:'var(--mute)'})+txt(210,30,'SAU KHI TRIM',{cls:'lab',fs:12})+cell(210,40,150,56,null,trimmed,{vfs:15,vc:'var(--blue)'})+line(360,68,396,68,'var(--mute)',{sw:2})+txt(378,58,'parse',{a:'middle',fs:12,c:'var(--mute)'})+txt(400,30,'parse::<u32>()',{cls:'lab',fs:12})+cell(400,40,190,56,null,res,{hl:1,c:c,vfs:15})+rect(20,130,570,64,{fill:'var(--tint)',stroke:'var(--rule)',sw:1})+txt(36,156,'Test mong đợi:',{fs:13,w:700})+txt(36,180,expect,{fs:14,c:c,w:600})};
+SIM.mount('ch05-sim3',{
+ title:'Mô phỏng 5-3 · Bảy đầu vào cho parse_string_as_u32',sub:'kết quả parse đã chạy thật',
+ W:610,H:220,
+ code:['fn parse_string_as_u32(input: String) -> u32 {','    input','        .trim()','        .parse()','        .expect("Input number only without any sign!")','}'],
+ steps:[
+  {l:[3,4],t:'1 · nhập 0',x:'read_line giữ cả "\\r\\n" cuối dòng. trim() bỏ đi, còn "0", parse thành Ok(0).',d:()=>pipe('"0\\r\\n"','"0"','Ok(0)',1,'trả về 0')},
+  {l:[3,4],t:'2 · số dương',x:'Chuỗi số hợp lệ trong phạm vi u32.',d:()=>pipe('"45296\\r\\n"','"45296"','Ok(45296)',1,'trả về 45296')},
+  {l:[4,5],t:'3 · số âm',x:'u32 không có dấu, ký tự "-" không phải chữ số → Err(InvalidDigit) → expect panic.',d:()=>pipe('"-5\\r\\n"','"-5"','Err(InvalidDigit)',0,'panic, có thể kiểm thông báo "Input number only"')},
+  {l:[4,5],t:'4 · số thập phân',x:'Dấu chấm cũng không phải chữ số.',d:()=>pipe('"3.5\\r\\n"','"3.5"','Err(InvalidDigit)',0,'panic')},
+  {l:[4,5],t:'5 · chữ cái',x:'Gõ nhầm chữ: InvalidDigit.',d:()=>pipe('"abc\\r\\n"','"abc"','Err(InvalidDigit)',0,'panic')},
+  {l:[3,4,5],t:'6 · chỉ nhấn Enter',x:'Sau trim chuỗi rỗng → Err(Empty), không phải Ok(0).',d:()=>pipe('"\\r\\n"','""','Err(Empty)',0,'panic')},
+  {l:[4,5],t:'7 · vượt u32::MAX',x:'u32::MAX = 4_294_967_295. Thêm 1 là tràn → Err(PosOverflow).',d:()=>pipe('"4294967296\\r\\n"','"4294967296"','Err(PosOverflow)',0,'panic (test này được gắn #[ignore])')}
+ ]});
+}</script>
+
+<section class="body">
+ <div class="scroll"><table>
+  <tr><th>#</th><th>Người dùng nhập</th><th>Chuỗi nhận được</th><th><code>parse::&lt;u32&gt;()</code></th><th>Test mong đợi</th></tr>
+  <tr><td>1</td><td><code>0</code></td><td><code>"0\r\n"</code></td><td><code>Ok(0)</code></td><td>trả <code>0</code></td></tr>
+  <tr><td>2</td><td><code>45296</code></td><td><code>"45296\r\n"</code></td><td><code>Ok(45296)</code></td><td>trả <code>45296</code></td></tr>
+  <tr><td>3</td><td><code>-5</code></td><td><code>"-5\r\n"</code></td><td><code>Err(InvalidDigit)</code></td><td><b>panic</b></td></tr>
+  <tr><td>4</td><td><code>3.5</code></td><td><code>"3.5\r\n"</code></td><td><code>Err(InvalidDigit)</code></td><td><b>panic</b></td></tr>
+  <tr><td>5</td><td><code>abc</code></td><td><code>"abc\r\n"</code></td><td><code>Err(InvalidDigit)</code></td><td><b>panic</b></td></tr>
+  <tr><td>6</td><td>(chỉ Enter)</td><td><code>"\r\n"</code></td><td><code>Err(Empty)</code></td><td><b>panic</b></td></tr>
+  <tr><td>7</td><td><code>4294967296</code></td><td><code>"4294967296\r\n"</code></td><td><code>Err(PosOverflow)</code></td><td><b>panic</b></td></tr>
+ </table></div>
+ <p><code>u32::MAX = 4_294_967_295</code>, tra trong tài liệu của <code>u32</code> mục <i>Associated Constants</i>. Test 7 dùng <code>MAX + 1</code>.</p>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính bài giảng: <code>"\r\n"</code>, không phải <code>"\n\r"</code></div>
+  <p>Giảng viên viết chuỗi test là <code>"0\n\r"</code>. Thứ tự xuống dòng đúng của Windows là <code>"\r\n"</code> (CR rồi LF). Ở đây kết quả không đổi vì <code>trim()</code> bỏ được cả hai ký tự theo thứ tự nào cũng được, nên code mẫu giữ nguyên <code>"0\n\r"</code> ở test 1 cho giống bài giảng. Khi viết parser UART thật, đừng nhầm thứ tự này.</p>
+ </div>
+
+ <h3>Bẫy <code>String</code> và <code>&amp;str</code></h3>
+ <p>Viết test đầu tiên theo kiểu tự nhiên nhất thì bị chặn ngay:</p>
+<pre class="err"><code>assert_eq!(0, parse_string_as_u32("0\n\r"));
+// <span class="e">error[E0308]</span>: mismatched types — expected `String`, found `&amp;str`
+assert_eq!(0, parse_string_as_u32("0\n\r".to_string()));   // ✅</code></pre>
+ <ul class="notes">
+  <li><code>"..."</code> viết trong code là <b><code>&amp;str</code></b> (string slice: tham chiếu tới chuỗi có sẵn). Hàm lại đòi <b><code>String</code></b> (chuỗi sở hữu, nằm trên heap).</li>
+  <li><code>.to_string()</code> tạo một <code>String</code> mới từ <code>&amp;str</code>.</li>
+  <li>Hai kiểu này học kỹ ở chương String. Ghi chú trước: hàm chỉ <b>đọc</b> chuỗi thì nên nhận <code>&amp;str</code>, như helper <code>check</code> ở Listing 5-3.</li>
+ </ul>
+
+ <h3><code>#[ignore]</code>: tạm cất một kim đo</h3>
+<pre><code>#[test]
+#[should_panic]
+#[ignore]                 // cargo test sẽ KHÔNG chạy test này
+fn test_user_enters_number_greater_than_u32_max_function_must_panic() {
+    let some_big_number_as_string = "4294967296\n\r".to_string(); // u32::MAX + 1
+    parse_string_as_u32(some_big_number_as_string);
+}</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Chạy test nào</th></tr>
+  <tr><td><code>cargo test</code></td><td>Mọi test <b>trừ</b> test <code>#[ignore]</code> (báo <code>1 ignored</code>)</td></tr>
+  <tr><td><code>cargo test -- --ignored</code></td><td><b>Chỉ</b> test <code>#[ignore]</code></td></tr>
+  <tr><td><code>cargo test -- --include-ignored</code></td><td><b>Tất cả</b></td></tr>
+ </table></div>
+ <ul class="notes">
+  <li>Dấu <code>--</code> đứng giữa: phần <b>trước</b> là tham số cho <b>cargo</b>, phần <b>sau</b> là tham số cho <b>chương trình test</b>.</li>
+  <li>Có thể ghi lý do: <code>#[ignore = "chạy lâu, cần phần cứng"]</code>. Lý do hiện ra trong báo cáo, như ở mục 5.7.</li>
+ </ul>
+
+ <div class="lcap">Listing 5-6 <span>trích phần test của projects/s05_26_writing_test_cases_contd/src/main.rs</span></div>
+<pre><code>mod parse_user_input {
+    use super::super::parse_string_as_u32; // import 1 lần, khỏi viết super::super:: mỗi chỗ
+
+    // 1) nhập 0 → trả 0
+    #[test]
+    fn test_user_enters_zero_function_must_return_zero() {
+        assert_eq!(0, parse_string_as_u32("0\n\r".to_string())); // &amp;str → String
+    }
+
+    // 2) nhập số nguyên dương → trả đúng số đó
+    #[test]
+    fn test_user_enters_whole_number_function_must_return_whole_number() {
+        assert_eq!(45_296, parse_string_as_u32("45296\r\n".to_string()));
+    }
+
+    // 3) nhập số âm → panic
+    #[test]
+    #[should_panic(expected = "Input number only")]
+    fn test_user_enters_negative_number_function_must_panic() {
+        parse_string_as_u32("-30000\r\n".to_string());
+    }
+
+    // 4) số thập phân, 5) ký tự, 6) chỉ Enter: cùng dạng #[should_panic]
+    #[test]
+    #[should_panic]
+    fn test_user_enters_nothing_function_must_panic() {
+        parse_string_as_u32("\r\n".to_string());
+    }
+
+    // 7) số &gt; u32::MAX: có #[ignore] như trên
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo test -p s05_26_writing_test_cases_contd
+running 10 tests
+test tests::parse_user_input::test_user_enters_number_greater_than_u32_max_function_must_panic ... ignored
+test tests::parse_user_input::test_user_enters_whole_number_function_must_return_whole_number ... ok
+test tests::time_format::test_when_total_seconds_is_86399_expected_23_59_59 ... ok
+test tests::parse_user_input::test_user_enters_non_digit_characters_function_must_panic - should panic ... ok
+test tests::parse_user_input::test_user_enters_nothing_function_must_panic - should panic ... ok
+test tests::parse_user_input::test_user_enters_decimal_number_function_must_panic - should panic ... ok
+test tests::time_format::test_when_total_seconds_is_86400_function_must_panic - should panic ... ok
+test tests::parse_user_input::test_user_enters_zero_function_must_return_zero ... ok
+test tests::time_format::test_when_total_seconds_is_zero_expected_00_00_00 ... ok
+test tests::parse_user_input::test_user_enters_negative_number_function_must_panic - should panic ... ok
+<span class="hl">test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s</span>
+<span class="pr">$</span> cargo test -p s05_26_writing_test_cases_contd -- --include-ignored
+…
+<span class="hl">test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</span></code></pre>
+ <p class="cap">Listing rút gọn: test 4 và 5 giống test 6, chỉ đổi chuỗi thành <code>"3.5\r\n"</code> và <code>"abc\r\n"</code>. Bản đầy đủ trong crate.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Khi nào cất kim đo?</div>
+  <p><code>#[ignore]</code> hợp với test <b>chạy lâu</b> (fuzz hàng triệu giá trị) hoặc test <b>cần phần cứng thật</b>: bình thường bỏ qua, khi cắm board thì chạy <code>cargo test -- --ignored</code>. Giống bài kiểm tra burn-in: không ai chạy nó mỗi lần nạp code.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Ghi chú code mẫu: nhận <code>String</code> là để giống bài giảng</div>
+  <p><code>parse_string_as_u32(input: String)</code> nhận <code>String</code> theo đúng bài giảng, nên Clippy nhắc <code>needless_pass_by_value</code> và code mẫu phải thêm <code>#[allow(…)]</code>. Rust "chuẩn" sẽ nhận <code>&amp;str</code>; khi đó test truyền thẳng <code>"0\r\n"</code>, khỏi <code>.to_string()</code> (xem Thử sức 5-4).</p>
+ </div>
+
+ <h2 id="ch05-11"><small>5.11 <i>· bài 23–26</i></small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 5-1: Cố tình làm đỏ một kim đo</div>
+  <p style="margin:6px 0 0">Trong Listing 5-1, đổi test <code>adc_zero_is_0_mv</code> thành <code>assert_eq!(adc_to_millivolts(0), 1);</code> rồi chạy test. Mấy test pass, mấy test fail? <code>left</code> và <code>right</code> là gì?</p>
+  <div class="sol">Lời giải</div>
+<pre><code>#[test]
+fn adc_zero_is_0_mv() { assert_eq!(adc_to_millivolts(0), 1); }</code></pre>
+<pre class="term"><code>running 4 tests
+test adc::adc_half_is_about_1650_mv ... ok
+test adc::adc_over_range_is_clamped ... ok
+test adc::adc_max_is_3300_mv ... ok
+test adc::adc_zero_is_0_mv ... FAILED
+failures:
+---- adc::adc_zero_is_0_mv stdout ----
+thread 'adc::adc_zero_is_0_mv' (12184) panicked at src\main.rs:32:29:
+assertion `left == right` failed
+  left: 0
+ right: 1
+<span class="hl">test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s</span></code></pre>
+  <p style="margin:6px 0 0"><code>3 passed; 1 failed</code>. <code>left: 0</code> là giá trị thực tế, <code>right: 1</code> là giá trị (sai) bạn ghi. Các test khác <b>vẫn chạy</b>, vì một test panic không kéo sập test khác. (Output chạy trong một crate nháp gom nhiều bài, test nằm trong <code>mod adc</code>, nên mới có dòng <code>7 filtered out</code>.) Nhớ sửa lại cho đúng.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 5-2: TDD hàm % pin Li-ion</div>
+  <p style="margin:6px 0 0">Viết <code>battery_percent(mv: u32) -&gt; u8</code>: 3000 mV (cạn) → 0 %, 4200 mV (đầy) → 100 %, ở giữa tuyến tính (3600 mV → 50 %), dưới 3000 → 0 %, trên 4200 → 100 %. Làm theo TDD, thứ tự test gợi ý: <code>4200 → 100</code>, <code>3000 → 0</code>, <code>3600 → 50</code>, <code>2500 → 0</code>, <code>5000 → 100</code>. Test <code>0 mV</code> sẽ làm lộ một bug.</p>
+  <div class="sol">Lời giải (exercises/s05_23_tdd_battery)</div>
+<pre><code>const EMPTY_MV: u32 = 3000;
+const FULL_MV: u32 = 4200;
+
+fn battery_percent(mv: u32) -&gt; u8 {
+    let mv = mv.clamp(EMPTY_MV, FULL_MV); // kẹp vào [3000, 4200] → hết lo tràn số khi trừ
+    ((mv - EMPTY_MV) * 100 / (FULL_MV - EMPTY_MV)) as u8 // kết quả luôn 0..=100 → `as u8` an toàn
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_is_0_percent() { assert_eq!(battery_percent(3000), 0); }
+    #[test]
+    fn full_is_100_percent() { assert_eq!(battery_percent(4200), 100); }
+    #[test]
+    fn middle_is_50_percent() { assert_eq!(battery_percent(3600), 50); }
+    #[test]
+    fn below_empty_is_clamped_to_0() {
+        assert_eq!(battery_percent(2500), 0);
+        assert_eq!(battery_percent(0), 0); // trước khi kẹp: 0 - 3000 → tràn u32 → panic!
+    }
+    #[test]
+    fn above_full_is_clamped_to_100() { assert_eq!(battery_percent(5000), 100); }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo test -p s05_23_tdd_battery
+running 5 tests
+test tests::above_full_is_clamped_to_100 ... ok
+test tests::empty_is_0_percent ... ok
+test tests::full_is_100_percent ... ok
+test tests::middle_is_50_percent ... ok
+test tests::below_empty_is_clamped_to_0 ... ok
+<span class="hl">test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</span></code></pre>
+  <p style="margin:6px 0 0">Mấu chốt: <b><code>clamp()</code> trước rồi mới trừ</b>. Chưa kẹp thì <code>0 - 3000</code> trên <code>u32</code> làm panic thật:</p>
+<pre class="term"><code>thread 'main' panicked at noclamp.rs:1:38:
+attempt to subtract with overflow</code></pre>
+  <p style="margin:6px 0 0">Trong C, <code>uint32_t</code> sẽ âm thầm quay vòng thành 4294964296 và % pin tính ra vô nghĩa. Kim đo ở biên <code>0</code> bắt được bug này trên PC.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 5-3: Duty cycle PWM phải có cầu chì</div>
+  <p style="margin:6px 0 0">Viết <code>fn set_duty(percent: u8) -&gt; u16</code> trả về giá trị thanh ghi <code>percent * 10</code> (thang 0..1000). <code>percent &gt; 100</code> thì panic với thông báo chứa <code>"duty out of range"</code>. Viết 3 test: <code>0 → 0</code>, <code>100 → 1000</code>, <code>101 → panic</code> (có <code>expected</code>).</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn set_duty(percent: u8) -&gt; u16 {
+    assert!(percent &lt;= 100, "duty out of range: {percent}");
+    u16::from(percent) * 10
+}
+
+#[cfg(test)]
+mod pwm {
+    use super::set_duty;
+    #[test] fn zero() { assert_eq!(0, set_duty(0)); }
+    #[test] fn full() { assert_eq!(1000, set_duty(100)); }
+    #[test]
+    #[should_panic(expected = "duty out of range")]
+    fn over_100_panics() { set_duty(101); }
+}</code></pre>
+<pre class="term"><code>running 3 tests
+test pwm::full ... ok
+test pwm::zero ... ok
+test pwm::over_100_panics - should panic ... ok
+<span class="hl">test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s</span></code></pre>
+  <p style="margin:6px 0 0">Dùng <code>assert!</code>, không phải <code>debug_assert!</code>: đây là kiểm tra <b>an toàn</b>, firmware release cũng phải có. <code>u16::from(percent)</code> để <code>100 * 10</code> không tràn <code>u8</code>.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 5-4: Parser lệnh UART</div>
+  <p style="margin:6px 0 0">Viết <code>fn parse_led_command(input: &amp;str) -&gt; bool</code>: <code>"LED ON\r\n"</code> → <code>true</code>, <code>"LED OFF\r\n"</code> → <code>false</code>, lệnh khác → panic <code>"unknown command"</code>. Viết 4 test: ON, OFF, có khoảng trắng thừa, lệnh lạ.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn parse_led_command(input: &amp;str) -&gt; bool {
+    match input.trim() {
+        "LED ON" =&gt; true,
+        "LED OFF" =&gt; false,
+        other =&gt; panic!("unknown command: {other}"),
+    }
+}
+
+#[cfg(test)]
+mod led {
+    use super::parse_led_command;
+    #[test] fn on()  { assert!(parse_led_command("LED ON\r\n")); }
+    #[test] fn off() { assert!(!parse_led_command("LED OFF\r\n")); }
+    #[test] fn spaces() { assert!(parse_led_command("  LED ON  \r\n")); }
+    #[test]
+    #[should_panic(expected = "unknown command")]
+    fn unknown() { parse_led_command("LED BLINK\r\n"); }
+}</code></pre>
+<pre class="term"><code>running 4 tests
+test led::off ... ok
+test led::spaces ... ok
+test led::on ... ok
+test led::unknown - should panic ... ok
+<span class="hl">test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s</span></code></pre>
+  <p style="margin:6px 0 0"><code>match</code> sẽ học ở Chương 7; tạm hiểu như <code>switch</code> trên chuỗi. Hàm nhận <code>&amp;str</code> nên test truyền thẳng <code>"..."</code>, không cần <code>.to_string()</code>.</p>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 5-5: Hàm chỉ test mới gọi</div>
+  <p style="margin:6px 0 0">Viết hàm <code>double</code> chỉ được test gọi, <code>main</code> không dùng. Chạy <code>cargo build</code> rồi <code>cargo test</code>. Chuyện gì xảy ra?</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn double(x: u32) -&gt; u32 {
+    x * 2
+}
+
+fn main() {
+    println!("hello");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn double_works() {
+        assert_eq!(4, super::double(2));
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo build
+<span class="hl">warning: function `double` is never used</span>
+ --&gt; src\main.rs:1:4
+  |
+1 | fn double(x: u32) -&gt; u32 {
+  |    ^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+<span class="pr">$</span> cargo test
+test tests::double_works ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+  <p style="margin:6px 0 0">Build thường không có <code>mod tests</code>, nên trong mắt compiler <code>double</code> không ai gọi. Test vẫn pass. Cách hết cảnh báo: cho chương trình dùng thật hàm đó, hoặc đưa nó vào crate thư viện.</p>
+ </div>
+
+ <h2 id="ch05-12"><small>5.12 <i>· bài 23–26</i></small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Lệnh nào chạy toàn bộ unit test của một crate? <span class="o">A. <code>cargo run --test</code> · B. <code>cargo test</code> · C. Phải cài thêm thư viện test trước</span></li>
+  <li>Code trong <code>#[cfg(test)] mod tests { … }</code> có nằm trong binary của <code>cargo build --release</code> không? <span class="o">A. Có · B. Không</span></li>
+  <li>Bước đầu tiên của TDD là gì? <span class="o">A. Viết code hoàn chỉnh · B. Viết một test sẽ fail · C. Refactor</span></li>
+  <li>Vì sao viết <code>raw * VREF_MV / ADC_MAX</code> chứ không phải <code>raw / ADC_MAX * VREF_MV</code>? <span class="o">A. Cho đẹp · B. Chia nguyên trước sẽ ra 0 (2048 / 4095 = 0) · C. Tránh lỗi compile</span></li>
+  <li>Trong <code>mod tests</code>, hàm <b>không</b> có <code>#[test]</code> thì sao? <span class="o">A. Lỗi compile · B. Vẫn chạy như test · C. Chỉ là helper, không bị chạy như test</span></li>
+  <li><code>debug_assert!(false)</code> trong bản <code>--release</code>? <span class="o">A. Panic · B. Bị bỏ qua · C. Lỗi compile</span></li>
+  <li>Thông báo panic là <code>"Your input should be between 0 to 86,399"</code>. Test nào pass? <span class="o">A. <code>#[should_panic(expected = "between 0 to")]</code> · B. <code>#[should_panic(expected = "Invalid seconds")]</code></span></li>
+  <li>Test ở <code>tests::time_format</code>, hàm ở gốc crate. Cách gọi nào <b>sai</b>? <span class="o">A. <code>super::super::f()</code> · B. <code>crate::f()</code> · C. <code>super::f()</code></span></li>
+  <li>Vì sao không cần test "truyền số âm vào hàm nhận <code>u32</code>"? <span class="o">A. Lười · B. Compiler chặn (E0600) · C. Rust tự đổi thành 0</span></li>
+  <li>Lệnh nào chạy <b>tất cả</b> test, kể cả test <code>#[ignore]</code>? <span class="o">A. <code>cargo test --ignored</code> · B. <code>cargo test -- --ignored</code> · C. <code>cargo test -- --include-ignored</code></span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Framework test có sẵn, tích hợp với Cargo</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td><code>cfg(test)</code> chỉ bật khi build để test (≈ <code>#ifdef UNIT_TEST</code>)</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>RED trước, rồi mới viết code vừa đủ để xanh</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Chia số nguyên bỏ phần thập phân; nhân trước để giữ độ chính xác</td></tr>
+  <tr><td>5</td><td><b>C</b></td><td>Chỉ hàm có <code>#[test]</code> mới là test case</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Giống <code>assert()</code> của C khi có <code>NDEBUG</code></td></tr>
+  <tr><td>7</td><td><b>A</b></td><td><code>expected</code> so chuỗi con</td></tr>
+  <tr><td>8</td><td><b>C</b></td><td><code>super</code> chỉ lên 1 cấp, tới <code>tests</code> (E0425)</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Lỗi kiểu bị chặn lúc compile: <code>cannot apply unary operator `-` to type `u32`</code></td></tr>
+  <tr><td>10</td><td><b>C</b></td><td><code>-- --ignored</code> chỉ chạy test bị ignore</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Framework test <b>có sẵn</b>: viết test cạnh code, chạy <code>cargo test</code>. Unit test trong file, integration test ở <code>tests/</code>, doc test trong <code>///</code>; mocking cần crate ngoài.</li>
+   <li>TDD: 🔴 test fail → 🟢 code vừa đủ → 🔵 refactor, lặp lại. TLD: code trước, test sau. Thực tế hay kết hợp.</li>
+   <li><code>#[cfg(test)] mod tests { use super::*; #[test] fn …() { … } }</code>: test không vào firmware. Module con theo hàm, helper không có <code>#[test]</code>.</li>
+   <li><code>assert!</code>, <code>assert_eq!</code>, <code>assert_ne!</code> luôn bật; <code>debug_assert!</code> chỉ ở bản debug.</li>
+   <li><code>#[should_panic(expected = "chuỗi con")]</code> test đường lỗi; <code>#[ignore]</code> + <code>-- --ignored</code> / <code>-- --include-ignored</code>.</li>
+   <li>Đường dẫn: <code>super::</code>, <code>super::super::</code>, <code>crate::</code>, hoặc <code>use …;</code>.</li>
+   <li><b>Tách logic khỏi I/O và phần cứng</b> để test trên PC. Lỗi kiểu thì compiler đã chặn, khỏi test.</li>
+  </ul>
+ </div>
+ <p class="cap">Bài 27 của khóa học chưa có transcript nên chưa được đưa vào sách.</p>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 5</span><span>Tiếp theo: Tham chiếu và slice · Udemy bài 28</span></div>
+</div></div>
+</section>

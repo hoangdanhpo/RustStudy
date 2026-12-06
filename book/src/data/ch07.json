@@ -1,0 +1,24 @@
+{"errors":[
+ {"code":"E0308","msg":"mismatched types","hint":"Điều kiện if/toán hạng logic không phải bool (C quen dùng số), hai nhánh if trả khác kiểu, hoặc pattern khác kiểu giá trị. Viết rõ != 0, cho hai nhánh cùng kiểu, dùng pattern đúng hình dạng như (0, 0).","where":"ch07-1"},
+ {"code":"E0317","msg":"`if` may be missing an `else` clause","hint":"Dùng if làm giá trị (let x = if …) mà thiếu else. Thêm nhánh else trả cùng kiểu.","where":"ch07-2"},
+ {"code":"E0277","msg":"`()` doesn't implement `std::fmt::Display` / no implementation for `bool & {integer}`","hint":"Lỡ thêm ; ở cuối nhánh nên giá trị thành (); hoặc trộn bool với số trong phép bit. Bỏ dấu ; thừa, giữ hai toán hạng cùng kiểu.","where":"ch07-2"},
+ {"code":"E0004","msg":"non-exhaustive patterns","hint":"match chưa phủ hết mọi giá trị (compiler liệt kê khoảng còn thiếu). Thêm arm cho phần thiếu hoặc arm _; với enum nên xử lý từng biến thể.","where":"ch07-4"},
+ {"code":"E0369","msg":"binary operation `==` cannot be applied to type","hint":"So sánh struct tự định nghĩa. Thêm #[derive(PartialEq)] (và PartialOrd nếu cần < >).","where":"ch07-7"}
+],
+"terms":[
+ {"en":"expression","vi":"biểu thức","note":"tính ra một giá trị, không có ; ở cuối; if và match đều là expression","where":"ch07-2"},
+ {"en":"statement","vi":"câu lệnh","note":"làm một việc, kết thúc bằng ;","where":"ch07-2"},
+ {"en":"unit type ()","vi":"kiểu đơn vị","note":"chỉ có một giá trị (); khối có dòng cuối kết thúc bằng ; có giá trị ()","where":"ch07-2"},
+ {"en":"pattern matching","vi":"so khớp mẫu","note":"so giá trị với các pattern trong match / if let","where":"ch07-3"},
+ {"en":"arm","vi":"nhánh của match","note":"một dòng pattern => expression","where":"ch07-3"},
+ {"en":"catch-all pattern","vi":"mẫu bắt mọi giá trị","note":"_ trong match, tương đương default của switch","where":"ch07-3"},
+ {"en":"exhaustive","vi":"xét đủ mọi trường hợp","note":"match phải phủ hết giá trị, thiếu là lỗi E0004","where":"ch07-4"},
+ {"en":"match guard","vi":"điều kiện gác của arm","note":"pattern if điều_kiện =>","where":"ch07-4"},
+ {"en":"if let","vi":"if so khớp một mẫu","note":"match rút gọn khi chỉ quan tâm một pattern, không cần exhaustive","where":"ch07-6"},
+ {"en":"@ binding","vi":"gán khi khớp","note":"y @ 1..=4: vừa kiểm tra pattern vừa gán giá trị vào y","where":"ch07-6"},
+ {"en":"short-circuit evaluation","vi":"đánh giá tắt","note":"false && X và true || X không tính X","where":"ch07-7"},
+ {"en":"logical shift","vi":"dịch logic","note":">> số không dấu, điền 0 bên trái","where":"ch07-8"},
+ {"en":"arithmetic shift","vi":"dịch số học","note":">> số có dấu, chép bit dấu, ≈ chia 2^n","where":"ch07-8"},
+ {"en":"bit mask","vi":"mặt nạ bit","note":"số dùng với & | để chọn, xóa, bật các bit; 1 << n là mask bit n","where":"ch07-8"},
+ {"en":"RGB565","vi":"định dạng màu 16 bit","note":"R 5 bit, G 6 bit, B 5 bit; phổ biến trên LCD/TFT của MCU","where":"ch07-9"}
+]}

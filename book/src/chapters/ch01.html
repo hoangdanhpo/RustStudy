@@ -1,0 +1,911 @@
+<section class="chapter" id="ch01" data-title="Rust an toàn bộ nhớ thế nào">
+<div class="band"><div class="page">
+<div class="head"><span>Phần I · Làm quen với Rust</span><span>Udemy bài 1–4</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 1</div>
+  <h1>Trạm kiểm định tên là rustc</h1>
+  <p class="orig">Introduction · What does Rust's memory safety mean? Part-1 · Course repository · Create, Build, Run a Rust program</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>"An toàn bộ nhớ" của Rust nghĩa là gì, nói bằng ngôn ngữ dân C</li>
+    <li>Ba trụ cột: ownership, borrowing, lifetimes</li>
+    <li>Chín loại lỗi bộ nhớ kinh điển và cách Rust chặn từng loại</li>
+    <li>Box&lt;T&gt; và Option&lt;T&gt;: xem trước hai món sẽ gặp suốt cuốn sách</li>
+    <li>Cargo, project đầu tiên và Hello World từng chữ một</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Code C đi thẳng ra thiết bị và gặp lỗi lúc chạy; code Rust phải qua trạm kiểm định rustc, code lỗi bị trả về với mã lỗi">
+   <text x="20" y="24" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">XƯỞNG CODE</text>
+   <text x="330" y="24" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">THIẾT BỊ</text>
+   <rect x="20" y="40" width="96" height="70" rx="4" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/>
+   <text x="68" y="70" text-anchor="middle" font-size="16" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--blue)">main.c</text>
+   <text x="68" y="94" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">có bug ẩn</text>
+   <path d="M116 75 H318" stroke="var(--blue)" stroke-width="3" stroke-dasharray="7 5" fill="none"/>
+   <path d="M306 68 320 75 306 82Z" fill="var(--blue)"/>
+   <text x="210" y="64" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">gcc: "OK, ship đi"</text>
+   <rect x="330" y="40" width="110" height="70" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="385" y="70" text-anchor="middle" font-size="14" font-weight="700" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">ESP32</text>
+   <text x="385" y="94" text-anchor="middle" font-size="13" font-weight="700" font-family="Be Vietnam Pro,sans-serif" fill="#d13b1a">HardFault 2h sáng</text>
+   <rect x="20" y="170" width="96" height="70" rx="4" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/>
+   <text x="68" y="200" text-anchor="middle" font-size="16" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--acc)">main.rs</text>
+   <text x="68" y="224" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">có bug ẩn</text>
+   <path d="M116 205 H170" stroke="var(--acc)" stroke-width="3" fill="none"/>
+   <rect x="170" y="160" width="110" height="90" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/>
+   <path d="M164 160 225 132 286 160Z" fill="var(--ink)"/>
+   <text x="225" y="154" text-anchor="middle" font-size="12" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--bg)">KIỂM ĐỊNH</text>
+   <text x="225" y="196" text-anchor="middle" font-size="18" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--ink)">rustc</text>
+   <g transform="translate(225 226) rotate(-8)"><rect x="-44" y="-14" width="88" height="26" rx="3" fill="none" stroke="#d13b1a" stroke-width="2.5"/><text x="0" y="5" text-anchor="middle" font-size="14" font-weight="800" font-family="JetBrains Mono,monospace" fill="#d13b1a">✕ E0505</text></g>
+   <path d="M225 250 C225 284 68 284 68 248" stroke="#d13b1a" stroke-width="2.5" fill="none" stroke-dasharray="6 4"/>
+   <path d="M61 258 68 244 75 258Z" fill="#d13b1a"/>
+   <text x="150" y="294" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">trả về xưởng, kèm chỉ chỗ sai</text>
+   <path d="M280 205 H318" stroke="var(--ok)" stroke-width="3" fill="none"/>
+   <path d="M306 198 320 205 306 212Z" fill="var(--ok)"/>
+   <rect x="330" y="170" width="110" height="70" rx="4" fill="var(--bg)" stroke="var(--ok)" stroke-width="2"/>
+   <text x="385" y="200" text-anchor="middle" font-size="14" font-weight="700" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">ESP32</text>
+   <text x="385" y="224" text-anchor="middle" font-size="13" font-weight="700" font-family="Be Vietnam Pro,sans-serif" fill="var(--ok)">✓ chỉ code đã sửa</text>
+  </svg>
+  <figcaption><b>Hình 1-1.</b> Với C, bug bộ nhớ đi thẳng ra sản phẩm. Với Rust, mọi code phải qua trạm kiểm định <code>rustc</code>: lỗi bộ nhớ bị trả về ngay tại bàn làm việc của bạn.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Bạn đã bao giờ ship một bản firmware chạy ngon lành trên bàn lab, rồi ba tuần sau khách hàng gọi về vì thiết bị treo cứng lúc nửa đêm? Lần theo dấu vết thì hóa ra là một con trỏ đã <code>free</code> mà vẫn có người dùng. Code đó <i>compile được</i>, test <i>qua được</i>, nhưng vẫn sai.</p>
+ <p>Rust ra đời để những lỗi kiểu đó không đi ra khỏi bàn làm việc. Suốt chương này, hãy hình dung compiler Rust (<code>rustc</code>) là một <b>trạm kiểm định</b> ở cổng nhà máy. Với C, sản phẩm đi thẳng ra xe tải, ai cẩn thận thì tự kiểm. Với Rust, mọi thùng hàng phải qua trạm. Thùng nào có lỗi bộ nhớ thì bị dán tem đỏ (một mã lỗi như <code>E0505</code>) và trả về xưởng, kèm tờ giấy ghi rõ lỗi ở dòng nào.</p>
+
+ <h2 id="ch01-1"><small>1.1 <i>· bài 1</i></small>Chào mừng lên tàu</h2>
+ <p>Bài 1 của khóa là phần giới thiệu, không có kiến thức kỹ thuật nào cần ghi. Điều đáng nhớ nhất là câu khẩu hiệu của cả khóa học:</p>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">"You cannot write code in a way that introduces memory-related errors."</div>
+  <p>Trong <b>safe Rust</b> (phần Rust thông thường, không có chữ <code>unsafe</code>), code có lỗi bộ nhớ sẽ <b>không compile được</b>. Rust chuyển trách nhiệm giữ an toàn bộ nhớ từ <b>lập trình viên</b> sang <b>compiler</b>.</p>
+ </div>
+ <p>Nghe thì to tát. Phần còn lại của chương sẽ mổ xẻ câu đó: an toàn khỏi <i>những lỗi nào</i>, chặn <i>lúc nào</i> (lúc compile hay lúc chạy), và chỗ nào Rust <i>không</i> hứa.</p>
+
+ <h2 id="ch01-2"><small>1.2 <i>· bài 2</i></small>Ôn lại từ vựng của dân C/C++</h2>
+ <p>Trước khi so sánh, ta cần chung một bộ từ vựng. Phần lớn bạn đã biết, nhưng vài từ phía C++ (RAII, <code>unique_ptr</code>) sẽ là chìa khóa để hiểu Rust.</p>
+ <div class="scroll"><table>
+  <tr><th>Thuật ngữ</th><th>Nghĩa ngắn gọn</th></tr>
+  <tr><td><b>Stack</b></td><td>Vùng nhớ của biến cục bộ. Vào hàm thì tự cấp, ra khỏi hàm thì tự thu. Nhanh, nhỏ.</td></tr>
+  <tr><td><b>Heap</b></td><td>Vùng nhớ cấp phát động lúc chạy (<code>malloc</code>/<code>new</code>). <b>Phải tự trả</b> (<code>free</code>/<code>delete</code>).</td></tr>
+  <tr><td><b>Raw pointer</b> (con trỏ thô)</td><td><code>int *p</code> của C. Chỉ là một con số địa chỉ, không biết vùng nhớ đó còn hợp lệ hay không.</td></tr>
+  <tr><td><b>Dereference</b></td><td>Đi theo con trỏ để lấy giá trị: <code>*p</code>.</td></tr>
+  <tr><td><b>Undefined Behavior (UB)</b></td><td>Hành vi không xác định: chạy đúng, chạy sai, crash, hoặc bị khai thác. Đáng sợ nhất vì <i>lúc test có thể vẫn đúng</i>.</td></tr>
+  <tr><td><b>Destructor</b></td><td>Hàm <code>~MyClass()</code> của C++, <b>tự chạy</b> khi đối tượng hết vòng đời.</td></tr>
+  <tr><td><b>RAII</b></td><td>Resource Acquisition Is Initialization: gắn tài nguyên (bộ nhớ, file, mutex) vào một đối tượng. Constructor xin, <b>destructor tự trả</b>.</td></tr>
+  <tr><td><b>Smart pointer</b></td><td>Đối tượng bọc raw pointer và áp dụng RAII: bị hủy thì tự <code>delete</code>.</td></tr>
+  <tr><td>↳ <code>std::unique_ptr</code></td><td>Sở hữu <b>độc quyền</b>: một chủ, không copy được, chỉ <b>move</b> được.</td></tr>
+  <tr><td>↳ <code>std::shared_ptr</code></td><td>Sở hữu <b>chung</b>: đếm số người dùng, về 0 thì tự giải phóng.</td></tr>
+  <tr><td>↳ <code>std::weak_ptr</code></td><td>Tham chiếu "yếu", không tăng bộ đếm. Dùng để phá vòng tham chiếu.</td></tr>
+  <tr><td><b>Move semantics</b></td><td><code>std::move</code>: chuyển quyền sở hữu thay vì copy.</td></tr>
+  <tr><td><b>Data race</b></td><td>Nhiều thread cùng truy cập một dữ liệu, ít nhất một thread <b>ghi</b>, không có đồng bộ.</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Từ điển C++ → Rust</div>
+  <p><code>unique_ptr</code> ≈ <code>Box&lt;T&gt;</code> · <code>shared_ptr</code> ≈ <code>Rc&lt;T&gt;</code> / <code>Arc&lt;T&gt;</code> · <code>weak_ptr</code> ≈ <code>Weak&lt;T&gt;</code> · destructor ≈ trait <code>Drop</code>. Nếu bạn đã quen C++ hiện đại, bạn đã biết một nửa Rust, chỉ là chưa ai <i>bắt buộc</i> bạn dùng.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">UB trên MCU trông như thế nào?</div>
+  <p>Trên PC, UB thường kết thúc bằng "Segmentation fault". Trên Cortex-M hay ESP32 thì đa dạng hơn: HardFault, <code>Guru Meditation Error</code>, watchdog reset, hoặc tệ nhất là <b>không có gì xảy ra</b>, chỉ một biến khác bị ghi đè âm thầm. MCU nhỏ thường không có MMU để bắt truy cập sai, nên phát hiện lỗi sớm lúc compile càng đáng giá.</p>
+ </div>
+
+ <h2 id="ch01-3"><small>1.3 <i>· bài 2</i></small>Từ "hãy cẩn thận" đến "không compile được"</h2>
+ <p>Rust không phát minh lại từ đầu. Nó lấy các <i>best practice</i> mà C++ đã tìm ra (RAII, <code>unique_ptr</code>, move, mutex…) và biến chúng thành <b>quy tắc mặc định, được compiler kiểm tra</b>. Trong safe Rust, bạn không "lách" được.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 760 220" role="img" aria-label="C: lập trình viên tự nhớ; C++: có công cụ nhưng tùy chọn; Rust: compiler bắt buộc">
+  <rect x="20" y="30" width="210" height="120" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/>
+  <text x="125" y="58" text-anchor="middle" font-size="20" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--blue)">C</text>
+  <text x="38" y="88" font-size="13" fill="var(--ink)">Lập trình viên tự nhớ:</text>
+  <text x="38" y="110" font-size="13" fill="var(--ink)">free, check NULL,</text>
+  <text x="38" y="132" font-size="13" fill="var(--ink)">kiểm tra độ dài</text>
+  <rect x="275" y="30" width="210" height="120" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="380" y="58" text-anchor="middle" font-size="20" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">C++</text>
+  <text x="293" y="88" font-size="13" fill="var(--ink)">Thư viện hỗ trợ:</text>
+  <text x="293" y="110" font-size="13" fill="var(--ink)">RAII, smart pointer,</text>
+  <text x="293" y="132" font-size="13" fill="var(--ink)">std::optional…</text>
+  <rect x="530" y="30" width="210" height="120" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="635" y="58" text-anchor="middle" font-size="20" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--acc)">Rust</text>
+  <text x="548" y="88" font-size="13" fill="var(--ink)">Compiler BẮT BUỘC:</text>
+  <text x="548" y="110" font-size="13" fill="var(--ink)">ownership + borrowing</text>
+  <text x="548" y="132" font-size="13" fill="var(--ink)">+ lifetimes</text>
+  <path d="M232 90 H262" stroke="var(--mute)" stroke-width="3"/><path d="M260 83 273 90 260 97Z" fill="var(--mute)"/>
+  <path d="M487 90 H517" stroke="var(--mute)" stroke-width="3"/><path d="M515 83 528 90 515 97Z" fill="var(--mute)"/>
+  <text x="125" y="182" text-anchor="middle" font-size="14" font-style="italic" fill="var(--mute)">"Hãy cẩn thận"</text>
+  <text x="380" y="182" text-anchor="middle" font-size="14" font-style="italic" fill="var(--mute)">"Có công cụ tốt,</text>
+  <text x="380" y="202" text-anchor="middle" font-size="14" font-style="italic" fill="var(--mute)">dùng hay không tùy bạn"</text>
+  <text x="635" y="182" text-anchor="middle" font-size="14" font-style="italic" fill="var(--acc)">"Sai quy tắc thì</text>
+  <text x="635" y="202" text-anchor="middle" font-size="14" font-style="italic" fill="var(--acc)">không compile được"</text>
+ </svg></div><figcaption><b>Hình 1-2.</b> Ba thế hệ, ba thái độ. Rust giữ ý tưởng của C++ nhưng đổi "khuyến khích" thành "bắt buộc".</figcaption></figure>
+
+ <h3>Ba trụ cột</h3>
+ <p>Toàn bộ "trạm kiểm định" dựa trên ba quy tắc. Chương này chỉ giới thiệu; Phần II của sách sẽ học kỹ từng cái.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 720 300" role="img" aria-label="Ba trụ cột: ownership, borrowing rules, lifetimes, và lỗi mỗi trụ cột chặn">
+  <rect x="20" y="20" width="400" height="76" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="36" y="46" font-size="16" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--acc)">OWNERSHIP (quyền sở hữu)</text>
+  <text x="36" y="68" font-size="13" fill="var(--ink)">Mỗi giá trị có ĐÚNG 1 owner.</text>
+  <text x="36" y="86" font-size="13" fill="var(--ink)">Owner ra khỏi scope → tự drop (free).</text>
+  <path d="M220 96 V114" stroke="var(--mute)" stroke-width="3"/><path d="M213 112 220 124 227 112Z" fill="var(--mute)"/>
+  <text x="232" y="116" font-size="12" fill="var(--mute)">cho người khác "mượn"</text>
+  <rect x="20" y="126" width="400" height="76" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+  <text x="36" y="152" font-size="16" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--blue)">BORROWING RULES (quy tắc mượn)</text>
+  <text x="36" y="174" font-size="13" fill="var(--ink)">Cùng lúc chỉ được MỘT trong hai: nhiều &amp;T (đọc)</text>
+  <text x="36" y="192" font-size="13" fill="var(--ink)">hoặc một &amp;mut T (ghi).</text>
+  <path d="M220 202 V220" stroke="var(--mute)" stroke-width="3"/><path d="M213 218 220 230 227 218Z" fill="var(--mute)"/>
+  <text x="232" y="222" font-size="12" fill="var(--mute)">mượn bao lâu?</text>
+  <rect x="20" y="232" width="400" height="60" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/>
+  <text x="36" y="258" font-size="16" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--ok)">LIFETIMES (vòng đời)</text>
+  <text x="36" y="280" font-size="13" fill="var(--ink)">Reference không được sống lâu hơn dữ liệu nó trỏ tới.</text>
+  <text x="450" y="50" font-size="13" fill="var(--mute)">chặn:</text>
+  <text x="450" y="72" font-size="14" font-weight="700" fill="var(--ink)">double free, memory leak,</text>
+  <text x="450" y="90" font-size="14" font-weight="700" fill="var(--ink)">use after free</text>
+  <text x="450" y="156" font-size="13" fill="var(--mute)">chặn:</text>
+  <text x="450" y="178" font-size="14" font-weight="700" fill="var(--ink)">data race, dangling pointer</text>
+  <text x="450" y="262" font-size="13" fill="var(--mute)">chặn:</text>
+  <text x="450" y="284" font-size="14" font-weight="700" fill="var(--ink)">dangling reference</text>
+ </svg></div><figcaption><b>Hình 1-3.</b> Ba trụ cột xếp chồng: có chủ → cho mượn → mượn bao lâu.</figcaption></figure>
+ <div class="scroll"><table>
+  <tr><th>Trụ cột</th><th>Giải quyết</th><th>Giống gì trong C++</th></tr>
+  <tr><td><b>Ownership</b></td><td>Double free, memory leak, use after free</td><td><code>unique_ptr</code> + RAII, nhưng <b>bắt buộc</b> cho mọi giá trị</td></tr>
+  <tr><td><b>Borrowing rules</b></td><td>Data race, dangling pointer</td><td>Ý tưởng "nhiều reader <i>hoặc</i> một writer" của read-write lock, nhưng kiểm tra <b>lúc compile</b></td></tr>
+  <tr><td><b>Lifetimes</b></td><td>Dangling reference</td><td>C++ <b>không có</b> cơ chế tương đương</td></tr>
+ </table></div>
+
+ <h2 id="ch01-4"><small>1.4 <i>· bài 2</i></small>Chín lỗi kinh điển, phần 1: con trỏ</h2>
+ <p>Giờ đến phần chính của bài 2: đem từng lỗi bộ nhớ kinh điển của C ra trạm kiểm định. Với mỗi lỗi, ta xem ba thứ: C bị gì, C/C++ vá ra sao, và Rust xử lý thế nào. Repo có sẵn một crate chứa cả chín ví dụ, chạy từng cái bằng số thứ tự:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 4     <span class="hl"># 4 = double free; bỏ số để chạy cả 9</span></code></pre>
+ <p>Mỗi file trong crate có ba phần: code C lỗi (trong comment), code Rust tương tự bị compiler chặn (trong comment, kèm mã lỗi thật; bỏ comment để tự xem), và cách viết Rust đúng.</p>
+
+ <h3>Lỗi 1 · Null pointer dereference</h3>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Con trỏ nào cũng có thể là NULL</div>
+<pre><code>int *find(int *arr, int len, int target) {
+    for (int i = 0; i &lt; len; i++)
+        if (arr[i] == target) return &amp;arr[i];
+    return NULL;                    // không tìm thấy
+}
+int *p = find(arr, 5, 99);
+printf("%d", *p);                   // p == NULL → crash / HardFault</code></pre>
+  <p>Cách vá: luôn nhớ <code>if (p != NULL)</code>. C++ có reference và <code>std::optional</code>. Hạn chế: quên check thì compiler vẫn cho qua, và <code>*opt</code> khi optional rỗng vẫn là UB.</p>
+ </div>
+ <p>Rust <b>không có NULL</b>. Reference luôn hợp lệ. Giá trị "có thể không có" phải khai báo rõ bằng kiểu <code>Option&lt;T&gt;</code>: hoặc <code>Some(v)</code>, hoặc <code>None</code>. Và compiler <b>bắt</b> bạn xử lý cả hai trường hợp.</p>
+ <div class="lcap">Listing 1-1 <span>trích từ projects/s01_02_memory_safety/src/e1_null_pointer.rs</span></div>
+<pre><code>fn find(arr: &amp;[i32], target: i32) -&gt; Option&lt;usize&gt; {
+    for (i, &amp;value) in arr.iter().enumerate() {
+        if value == target {
+            return Some(i);
+        }
+    }
+    None
+}
+
+pub fn run() {
+    let arr = [10, 20, 30, 40, 50];
+
+    // Cách 1: match — xử lý đầy đủ cả 2 trường hợp
+    for target in [30, 99] {
+        match find(&amp;arr, target) {
+            Some(i) =&gt; println!("[match]     tìm thấy {target} ở vị trí {i}"),
+            None =&gt; println!("[match]     không có {target} trong mảng"),
+        }
+    }
+    // Cách 2: if let — chỉ quan tâm khi có giá trị
+    if let Some(i) = find(&amp;arr, 50) {
+        println!("[if let]    50 ở vị trí {i}");
+    }
+    // Cách 3: dùng giá trị mặc định khi không có
+    let pos = find(&amp;arr, 99).unwrap_or(999);
+    println!("[unwrap_or] vị trí của 99 = {pos} (999 là giá trị mặc định khi không tìm thấy)");
+}</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 1
+
+========== 1. Null pointer dereference ==========
+[match]     tìm thấy 30 ở vị trí 2
+[match]     không có 99 trong mảng
+[if let]    50 ở vị trí 4
+[unwrap_or] vị trí của 99 = 999 (999 là giá trị mặc định khi không tìm thấy)</code></pre>
+ <ul class="notes">
+  <li><b>Chữ ký hàm nói thật:</b> nhìn <code>-&gt; Option&lt;usize&gt;</code> là biết ngay hàm có thể không có kết quả. Không cần đọc comment.</li>
+  <li><b>Không dùng Option như một con số được:</b> viết <code>find(&amp;arr, 30) + 1</code> sẽ bị chặn với <code>error[E0369]: cannot add `{integer}` to `Option&lt;usize&gt;`</code>. Phải "mở hộp" trước.</li>
+  <li><b>Không có reference rỗng:</b> <code>let r: &amp;i32; println!("{}", *r);</code> bị chặn với <code>E0381</code> (biến chưa được gán).</li>
+ </ul>
+
+ <h3>Lỗi 2 và 3 · Use after free, dangling pointer</h3>
+ <p>Hai lỗi này là anh em ruột: con trỏ vẫn còn trong tay, nhưng vùng nhớ nó trỏ tới đã bị trả lại. Đây là ví dụ C trong bài giảng. Bấm từng bước để xem điều gì xảy ra trong bộ nhớ.</p>
+</section>
+
+<div class="sim" id="ch01-sim1"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const heapBox=(v,o={})=>cell(400,110,150,62,'0x2000 · 4 byte',v,{hl:o.hl,c:o.c||'var(--acc)',dash:o.dash,vc:o.vc});
+const orig=(v,o={})=>cell(40,70,200,58,'original_ptr',v,o);
+const copy=(v,o={})=>cell(40,170,200,58,'copied_ptr',v,o);
+SIM.mount('ch01-sim1',{
+ title:'Mô phỏng 1-1 · Con trỏ treo trong C', sub:'địa chỉ 0x2000 chỉ là minh họa',
+ W:600, H:300,
+ code:['int *original_ptr = malloc(sizeof(int));','*original_ptr = 42;','int *copied_ptr = original_ptr;','free(original_ptr);','original_ptr = NULL;','printf("%d", *copied_ptr);  // ???'],
+ bg:()=>region(20,40,240,240,'STACK')+region(330,40,250,240,'HEAP'),
+ steps:[
+  {l:1,t:'Xin 4 byte trên heap',x:'malloc trả về địa chỉ 0x2000. original_ptr trên stack chỉ giữ con số địa chỉ đó. Ô nhớ trên heap chưa có giá trị.',d:()=>orig('0x2000',{hl:1})+heapBox('(rác)')+arrow(240,99,400,141)},
+  {l:2,t:'Ghi 42 vào heap',x:'*original_ptr = 42 đi theo địa chỉ và ghi vào heap.',d:()=>orig('0x2000')+heapBox('42',{hl:1})+arrow(240,99,400,141)},
+  {l:3,t:'Copy con trỏ',x:'copied_ptr nhận cùng địa chỉ 0x2000. Giờ có HAI con trỏ cùng trỏ một chỗ, và không ai biết ai là chủ.',d:()=>orig('0x2000')+copy('0x2000',{hl:1})+heapBox('42')+arrow(240,99,400,141)+arrow(240,199,400,141,'var(--blue)')},
+  {l:4,t:'free vùng nhớ',x:'free trả 4 byte về cho allocator. Allocator có thể cho người khác mượn ngay. Nhưng hai con trỏ vẫn giữ nguyên 0x2000.',d:()=>orig('0x2000')+copy('0x2000')+heapBox('đã free',{dash:1,c:'var(--mute)',vc:'var(--mute)'})+arrow(240,99,400,141)+arrow(240,199,400,141,'var(--blue)')},
+  {l:5,t:'Gán NULL: chỉ cứu được một bản',x:'Cách vá kinh điển: gán NULL sau free. Nhưng chỉ original_ptr được NULL. copied_ptr vẫn treo: đây là dangling pointer.',d:()=>orig('NULL',{hl:1,c:'var(--ok)'})+copy('0x2000',{hl:1,c:'#d13b1a'})+heapBox('đã free',{dash:1,c:'var(--mute)',vc:'var(--mute)'})+arrow(240,199,400,141,'#d13b1a')+txt(140,262,'⚠ DANGLING',{a:'middle',fs:15,w:700,c:'#d13b1a'})},
+  {l:6,t:'Dùng sau khi free: UB',x:'Đọc *copied_ptr là undefined behavior. Có thể vẫn in 42 (lúc test thấy đúng!), có thể in rác, có thể HardFault. gcc không cảnh báo gì.',d:()=>orig('NULL',{c:'var(--ok)'})+copy('0x2000',{hl:1,c:'#d13b1a'})+heapBox('???',{hl:1,c:'#d13b1a',dash:1})+arrow(240,199,400,141,'#d13b1a')+txt(465,206,'UB',{a:'middle',fs:22,w:800,c:'#d13b1a'})},
+  {l:[3,4],t:'Rust: bị chặn ở trạm',x:'Viết y hệt bằng Rust (Box::new, mượn &, rồi drop) thì không ra được tới bước chạy: compiler báo error[E0505] cannot move out of original_ptr because it is borrowed.',d:()=>orig('Box → 0x2000')+copy('&original_ptr',{c:'var(--blue)'})+heapBox('42')+arrow(240,99,400,141)+line(140,170,140,132,'var(--blue)')+rect(300,210,280,56,{stroke:'#d13b1a',fill:hlfill('#d13b1a'),rx:4})+txt(440,236,'✕ error[E0505]',{a:'middle',fs:16,w:700,c:'#d13b1a'})+txt(440,256,'không drop khi còn người mượn',{a:'middle',fs:13})}
+ ]
+}); }</script>
+
+<section class="body">
+ <p>Bản Rust của đúng ví dụ đó:</p>
+ <div class="lcap">Listing 1-2 <span>dựa trên projects/s01_02_memory_safety/src/e3_dangling_pointer.rs (bỏ comment để xem lỗi)</span></div>
+<pre><code>fn main() {
+    let original_ptr = Box::new(42);
+    let copied_ptr = &amp;original_ptr;
+    drop(original_ptr);
+    println!("{copied_ptr}");
+}</code></pre>
+<pre class="err"><code><span class="e">error[E0505]</span>: cannot move out of `original_ptr` because it is borrowed
+ --&gt; a.rs:4:10
+  |
+2 |     let original_ptr = Box::new(42);
+  |         ------------ binding `original_ptr` declared here
+3 |     let copied_ptr = &amp;original_ptr;
+  |                      ------------- borrow of `original_ptr` occurs here
+4 |     drop(original_ptr);
+  |          ^^^^^^^^^^^^ move out of `original_ptr` occurs here
+5 |     println!("{copied_ptr}");
+  |                ---------- borrow later used here</code></pre>
+ <p>Đọc thông báo lỗi như đọc biên bản kiểm định: dòng 3 bắt đầu mượn, dòng 4 định trả đồ, dòng 5 vẫn còn dùng đồ mượn. Ba vạch kẻ chỉ đúng ba chỗ. Rust còn gợi ý luôn cách sửa (<code>.clone()</code>), phần đó tôi lược đi.</p>
+ <p>Trụ cột thứ ba, <b>lifetimes</b>, chặn trường hợp reference sống lâu hơn dữ liệu:</p>
+<pre><code>let r;
+{
+    let x = 5;
+    r = &amp;x;
+}                        // x bị giải phóng ở đây
+println!("{r}");         // r trỏ vào x đã chết</code></pre>
+<pre class="err"><code><span class="e">error[E0597]</span>: `x` does not live long enough
+ --&gt; b.rs:5:13
+  |
+4 |         let x = 5;
+  |             - binding `x` declared here
+5 |         r = &amp;x;
+  |             ^^ borrowed value does not live long enough
+6 |     }
+  |     - `x` dropped here while still borrowed
+7 |     println!("{r}");
+  |                - borrow later used here</code></pre>
+ <ul class="notes">
+  <li><b>Vec cấp phát lại:</b> giữ <code>let first = &amp;v[0];</code> rồi <code>v.push(4)</code> (có thể dời mảng sang chỗ mới, làm <code>first</code> treo) bị chặn với <code>E0502</code>: cannot borrow `v` as mutable because it is also borrowed as immutable.</li>
+  <li><b>Hàm chuyển quyền sở hữu:</b> gọi <code>consume(name)</code> (hàm nhận <code>String</code>) rồi dùng lại <code>name</code> bị chặn với <code>E0382</code>: borrow of moved value. Chỉ cho mượn <code>borrow(&amp;name)</code> thì dùng tiếp thoải mái.</li>
+  <li><b>Muốn trả dữ liệu tạo trong hàm ra ngoài:</b> trả về chính giá trị (<code>-&gt; String</code>), đừng trả reference tới biến cục bộ.</li>
+ </ul>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 3
+
+========== 3. Dangling pointer ==========
+[box]      copied_ptr = 42
+[lifetime] r = 5
+[vec]      first = 1, v = [1, 2, 3, 4]
+[return]   Xin chào</code></pre>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">"Gán NULL trong hàm free_memory" không như bạn nghĩ</div>
+  <p>Ví dụ C của bài giảng ghi chú "<code>free_memory</code> có thể gán <code>original_ptr = NULL</code>". Cẩn thận: viết <code>void free_memory(int *p) { free(p); p = NULL; }</code> chỉ NULL <b>bản copy cục bộ</b> của <code>p</code>. Biến của người gọi vẫn giữ địa chỉ cũ. Muốn NULL biến của caller phải truyền <code>int **p</code>. Và dù làm đúng, <code>copied_ptr</code> vẫn treo.</p>
+ </div>
+
+ <h3>Lỗi 4 · Double free</h3>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Hai người cùng nghĩ mình là chủ</div>
+<pre><code>int *a = malloc(sizeof(int));
+int *b = a;      // copy con trỏ: giờ cả a và b đều "nghĩ" mình là chủ
+free(a);
+free(b);         // free cùng vùng nhớ 2 lần → hỏng heap allocator</code></pre>
+  <p>Cách vá: gán NULL sau free (<code>free(NULL)</code> không làm gì). C++ dùng <code>unique_ptr</code> cấm copy. Hạn chế: sau <code>std::move(a)</code>, <code>a</code> vẫn dùng được (lúc này là <code>nullptr</code>), thế là lại quay về lỗi null.</p>
+ </div>
+ <p>Rust trả lời bằng <b>ownership</b>: mỗi giá trị có <b>đúng một</b> owner. <code>let b = a;</code> không copy dữ liệu mà <b>chuyển</b> (move) quyền sở hữu sang <code>b</code>. Từ đó <code>a</code> coi như đã chết, dùng lại là lỗi compile. Chỉ owner cuối cùng giải phóng, <b>đúng một lần</b>, tự động. Struct <code>Buffer</code> trong ví dụ có hàm <code>drop</code> in ra thông báo, để ta nhìn thấy lúc nó được giải phóng.</p>
+</section>
+
+<div class="sim" id="ch01-sim2"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const buf=(o={})=>cell(390,100,170,62,'Buffer (heap)','"A"',o);
+SIM.mount('ch01-sim2',{
+ title:'Mô phỏng 1-2 · Move: một chủ, drop đúng một lần', sub:'output lấy từ lần chạy thật (bài 4)',
+ W:600, H:280,
+ code:['{','    let a = Buffer::new("A");','    let b = a;          // move','    // drop(a);  ⛔ E0382','    println!("  đang dùng {}", b.name);','}                       // b hết scope'],
+ bg:()=>region(20,40,240,220,'STACK')+region(330,40,250,220,'HEAP'),
+ steps:[
+  {l:2,t:'Tạo Buffer, a là chủ',x:'Buffer::new cấp phát và in thông báo. a là owner duy nhất.',out:'  📦 cấp phát A',d:()=>cell(40,70,200,58,'a: Buffer','chủ',{hl:1})+buf()+arrow(240,99,390,131)},
+  {l:3,t:'Move sang b',x:'let b = a chuyển quyền sở hữu. Dữ liệu không bị copy. a bị gạch: từ giờ compiler coi a là đã chết.',out:'  📦 cấp phát A',d:()=>cell(40,70,200,58,'a: Buffer','',{dead:1,deadText:'(đã move)'})+cell(40,160,200,58,'b: Buffer','chủ mới',{hl:1})+buf()+arrow(240,189,390,131)},
+  {l:4,t:'Thử dùng a: bị chặn',x:'Bỏ comment drop(a) thì compiler báo error[E0382]: use of moved value: a. Gọi drop(b) hai lần cũng bị chặn với E0382. Double free không có cửa.',out:'  📦 cấp phát A',d:()=>cell(40,70,200,58,'a: Buffer','',{dead:1,deadText:'(đã move)'})+txt(140,148,'✕ E0382',{a:'middle',fs:16,w:700,c:'#d13b1a'})+cell(40,160,200,58,'b: Buffer','chủ mới')+buf()+arrow(240,189,390,131)},
+  {l:5,t:'Dùng qua b',x:'b là chủ hợp lệ, dùng bình thường.',out:'  📦 cấp phát A\n  đang dùng A',d:()=>cell(40,70,200,58,'a: Buffer','',{dead:1,deadText:'(đã move)'})+cell(40,160,200,58,'b: Buffer','chủ mới')+buf({hl:1})+arrow(240,189,390,131)},
+  {l:6,t:'Hết scope: drop một lần',x:'Chỉ b là owner nên chỉ b gọi drop. Compiler tự chèn lời gọi này, bạn không viết dòng free nào.',out:'  📦 cấp phát A\n  đang dùng A\n  🗑️  giải phóng A',d:()=>txt(140,150,'(scope đã kết thúc)',{a:'middle',fs:13,c:'var(--mute)'})+cell(390,100,170,62,'Buffer (heap)','đã giải phóng',{dash:1,vc:'var(--mute)',vfs:14})}
+ ]
+}); }</script>
+
+<section class="body">
+ <p>Chạy cả ví dụ 4, bạn còn thấy hai cách "có hai bản" hợp lệ: <code>clone()</code> (copy sâu, hai vùng nhớ riêng, hai lần giải phóng) và <code>Rc</code> (≈ <code>shared_ptr</code>: nhiều chủ dùng chung, đếm số người dùng, về 0 mới giải phóng).</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 4
+
+========== 4. Double free ==========
+[move] let b = a;
+  📦 cấp phát A
+  đang dùng A
+  🗑️  giải phóng A
+
+[clone] let b = a.clone();
+  📦 cấp phát B
+  📦 cấp phát B (bản copy)
+  có B và B (bản copy)
+<span class="hl">  🗑️  giải phóng B (bản copy)
+  🗑️  giải phóng B</span>
+
+[rc] nhiều owner dùng chung
+  📦 cấp phát C
+  số owner = 1
+  số owner = 2 (thêm b)
+  số owner = 1 (b đã hết scope)
+  🗑️  giải phóng C</code></pre>
+ <p class="cap">Để ý thứ tự ở phần clone: bản tạo sau được giải phóng trước, ngược với lúc tạo, giống destructor C++.</p>
+
+ <h2 id="ch01-5"><small>1.5 <i>· bài 2</i></small>Chín lỗi kinh điển, phần 2: mảng, rò rỉ, luồng, kiểu</h2>
+
+ <h3>Lỗi 5 · Buffer overflow</h3>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C không đếm giùm bạn</div>
+<pre><code>int arr[5] = {1, 2, 3, 4, 5};
+arr[10] = 99;            // ghi đè lên vùng nhớ khác trên stack, C không kiểm tra
+
+char buf[8];
+strcpy(buf, "chuoi dai hon 8 ky tu");   // tràn buffer → lỗ hổng bảo mật kinh điển</code></pre>
+  <p>Cách vá: tự kiểm tra độ dài, dùng <code>strncpy</code>/<code>snprintf</code>; C++ có <code>std::array</code>, <code>vector::at()</code>. Hạn chế: <code>operator[]</code> vẫn không kiểm tra.</p>
+ </div>
+ <p>Trong Rust, mảng và slice <b>luôn mang theo độ dài</b>. Slice <code>&amp;[i32]</code> là "con trỏ + độ dài" (gọi là <b>fat pointer</b>), nên hàm nhận slice không cần thêm tham số <code>len</code> như C. Truy cập ngoài phạm vi thì <b>panic</b>: chương trình dừng có kiểm soát thay vì âm thầm ghi đè bộ nhớ.</p>
+ <div class="lcap">Listing 1-3 <span>trích từ projects/s01_02_memory_safety/src/e5_buffer_overflow.rs</span></div>
+<pre><code>fn sum(arr: &amp;[i32]) -&gt; i32 {
+    let mut total = 0;
+    for x in arr {
+        // Dùng iterator: không cần index → không thể vượt ra ngoài
+        total += x;
+    }
+    total
+}
+
+pub fn run() {
+    let arr = [1, 2, 3, 4, 5];
+    println!("[len]      arr có {} phần tử, tổng = {}", arr.len(), sum(&amp;arr));
+
+    // Cách an toàn: .get() trả về Option, không bao giờ panic
+    let i = black_box(10); // black_box: giả lập giá trị chỉ biết lúc chạy
+    match arr.get(i) {
+        Some(v) =&gt; println!("[get]      arr[{i}] = {v}"),
+        None =&gt; println!("[get]      arr[{i}] không tồn tại → None"),
+    }
+
+    // Index sai lúc chạy → PANIC. Ta "bắt" panic lại ở đây chỉ để quan sát.
+    let result = std::panic::catch_unwind(|| arr[i]);
+    if result.is_err() {
+        println!("[panic]    arr[{i}] → chương trình dừng có kiểm soát, bộ nhớ không bị ghi đè");
+    }
+
+    // Chuỗi trong Rust tự quản lý độ dài, không có strcpy tràn buffer
+    let mut s = String::with_capacity(8);
+    s.push_str("chuoi dai hon 8 ky tu"); // tự cấp phát thêm khi cần
+    println!("[string]   \"{s}\" (dài {} byte)", s.len());
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 5
+
+========== 5. Buffer overflow ==========
+[len]      arr có 5 phần tử, tổng = 15
+[get]      arr[10] không tồn tại → None
+
+thread 'main' (12676) panicked at projects\s01_02_memory_safety\src\e5_buffer_overflow.rs:53:46:
+<span class="hl">index out of bounds: the len is 5 but the index is 10</span>
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+[panic]    arr[10] → chương trình dừng có kiểm soát, bộ nhớ không bị ghi đè
+[string]   "chuoi dai hon 8 ky tu" (dài 21 byte)</code></pre>
+ <p class="cap">Dòng "panicked at…" là cố ý: ví dụ bắt panic lại để chương trình chạy tiếp và in nốt. Chương 4 sẽ mổ xẻ panic kỹ hơn.</p>
+ <ul class="notes">
+  <li><b>Index là hằng số biết trước</b> (<code>arr[10]</code> với mảng 5 phần tử): compiler chặn luôn bằng <code>error: this operation will panic at runtime</code>.</li>
+  <li><b>Index chỉ biết lúc chạy:</b> compiler không đoán được, nên chèn một phép kiểm tra biên. Sai thì panic.</li>
+  <li><b>Cách tốt nhất:</b> dùng iterator (<code>for x in arr</code>) để khỏi dùng index, hoặc <code>.get(i)</code> để nhận về <code>Option</code>.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Buffer overflow bị chặn lúc CHẠY, không phải lúc compile</div>
+  <p>Câu khẩu hiệu "code lỗi không compile được" đúng với hầu hết các lỗi trong chương, nhưng buffer overflow là ngoại lệ lớn: ngoài trường hợp index là hằng số, việc kiểm tra biên diễn ra <b>lúc chạy</b> và kết quả là panic. An toàn vẫn được giữ (không có byte nào bị ghi đè), chỉ là thời điểm phát hiện muộn hơn.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Kiểm tra biên tốn gì trên MCU?</div>
+  <p>Mỗi lần <code>arr[i]</code> với <code>i</code> không biết trước là thêm một phép so sánh và một nhánh nhảy tới panic. Rất rẻ, và compiler thường bỏ được nó khi bạn dùng iterator. Trên firmware <code>no_std</code>, "panic" nghĩa là nhảy vào <i>panic handler</i> do bạn chọn (dừng CPU, reset, ghi log…), không có in ra màn hình như trên PC.</p>
+ </div>
+
+ <h3>Lỗi 6 · Memory leak (Rust chỉ hứa "mostly")</h3>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Return sớm, quên free</div>
+<pre><code>void handle(void) {
+    char *buf = malloc(1024);
+    if (error) return;       // quên free → mỗi lần lỗi mất 1KB
+    free(buf);
+}</code></pre>
+  <p>Cách vá: free ở mọi nhánh return, dò bằng valgrind/sanitizer; C++ dùng RAII/smart pointer.</p>
+ </div>
+ <p>Rust coi RAII là <b>mặc định</b>: owner ra khỏi scope là tự giải phóng, kể cả khi <code>return</code> sớm. Nhưng Rust <b>không cam kết 100%</b>: vòng tham chiếu <code>Rc</code> (A trỏ B, B trỏ A) vẫn leak, và bạn có thể cố ý leak bằng <code>Box::leak</code> hay <code>mem::forget</code>. Leak không làm hỏng bộ nhớ (không gây UB), nên Rust xếp nó vào loại "safe".</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 6
+
+========== 6. Memory leak ==========
+[raii] return sớm:
+  lỗi → return sớm
+<span class="hl">  🗑️  giải phóng buf</span>
+[raii] chạy bình thường:
+  xử lý xong
+  🗑️  giải phóng buf
+
+[rc cycle] A ⇄ B bằng Rc (con trỏ mạnh):
+  số owner: A = 2, B = 2
+<span class="hl">  → KHÔNG có dòng 'giải phóng' nào: A và B bị LEAK!</span>
+
+[weak] B → A bằng Weak thay vì Rc:
+  số owner: A = 1, B = 1
+  🗑️  giải phóng WeakNode B
+  🗑️  giải phóng WeakNode A
+  → cả hai đều được giải phóng ✅</code></pre>
+ <p>Cách sửa vòng tham chiếu: cho một chiều dùng <code>Weak</code> (≈ <code>std::weak_ptr</code>), không tăng bộ đếm. <code>Rc</code>, <code>Weak</code> và <code>RefCell</code> sẽ học ở Chương 21; giờ chỉ cần biết "leak vẫn có thể xảy ra, nhưng phải cố mới bị".</p>
+
+ <h3>Lỗi 7 · Data race</h3>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Hai task FreeRTOS cùng tăng một biến</div>
+<pre><code>volatile uint32_t counter = 0;
+void task_a(void *p) { for (int i = 0; i &lt; 1000; i++) counter++; }
+void task_b(void *p) { for (int i = 0; i &lt; 1000; i++) counter++; }
+// counter++ = đọc → cộng → ghi (3 bước). Hai task chen nhau
+// → kết quả &lt; 2000, sai ngẫu nhiên, rất khó debug.</code></pre>
+  <p>Cách vá: mutex, atomic, tắt interrupt. Hạn chế: <b>không có gì bắt</b> bạn phải lock trước khi truy cập. <code>volatile</code> cũng không cứu được: nó chỉ cấm compiler tối ưu, không làm phép <code>++</code> thành nguyên tử.</p>
+ </div>
+ <p>Rust áp dụng quy tắc "nhiều người đọc <b>hoặc</b> một người ghi" cả giữa các thread. Hai thread cùng mượn <code>&amp;mut counter</code> bị chặn với <code>E0499</code>: cannot borrow `counter` as mutable more than once at a time. Biến global sửa được (<code>static mut</code>) chỉ dùng được trong <code>unsafe</code> (<code>E0133</code>). Cách hợp lệ là <code>Mutex&lt;T&gt;</code>: mutex <b>bọc luôn dữ liệu</b>, phải lock mới lấy được dữ liệu ra, và hết scope thì tự unlock.</p>
+ <div class="lcap">Listing 1-4 <span>trích từ projects/s01_02_memory_safety/src/e7_data_race.rs</span></div>
+<pre><code>let counter = Mutex::new(0u32);
+thread::scope(|s| {
+    for _ in 0..4 {
+        s.spawn(|| {
+            for _ in 0..1000 {
+                let mut value = counter.lock().unwrap(); // lock → mới lấy được dữ liệu
+                *value += 1;
+            } // ← hết scope → tự unlock (RAII), không thể quên unlock
+        });
+    }
+});
+println!("[mutex]  4 thread × 1000 = {}", counter.lock().unwrap());</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 7
+
+========== 7. Data race ==========
+[mutex]  4 thread × 1000 = 4000
+[atomic] 4 thread × 1000 = 4000</code></pre>
+ <p>Ví dụ còn có cách 2: <code>AtomicU32::fetch_add</code>, thao tác "đọc-cộng-ghi" không thể bị chen ngang. Cả hai lần đều ra đúng 4000.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Main loop và ISR cũng là "hai thread"</div>
+  <p>Trên MCU không có OS, data race kinh điển là biến dùng chung giữa <code>while(1)</code> và một ISR. Hệ sinh thái embedded Rust dùng cùng ý tưởng: dữ liệu dùng chung phải được bọc trong một kiểu chỉ cho truy cập trong <i>critical section</i> (vùng tắt ngắt), thay vì để trần một biến global như C.</p>
+ </div>
+
+ <h3>Lỗi 8 · Đọc bộ nhớ chưa khởi tạo</h3>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Rác trên stack</div>
+<pre><code>int x;
+if (sensor_ok) x = read_sensor();
+printf("%d", x);         // nếu sensor_ok == 0 → in ra giá trị rác trên stack
+
+uint8_t buf[16];
+send_uart(buf, 16);      // gửi đi dữ liệu rác (có thể lộ dữ liệu cũ trên stack)</code></pre>
+  <p>Cách vá: bật <code>-Wall</code>, luôn khởi tạo. Hạn chế: đó chỉ là <b>warning</b>.</p>
+ </div>
+ <p>Trong Rust, dùng biến chưa chắc chắn được gán là <b>lỗi compile</b>:</p>
+<pre class="err"><code><span class="e">error[E0381]</span>: used binding `x` isn't initialized
+ --&gt; d.rs:3:16
+  |
+2 |     let x: i32;
+  |         - binding declared here but left uninitialized
+3 |     println!("{x}");
+  |                ^ `x` used here but it isn't initialized</code></pre>
+ <p>Nếu chỉ gán trong một nhánh <code>if</code>, thông báo đổi thành <code>E0381: used binding `x` is possibly-uninitialized</code>. Cách viết đúng: dùng <code>if</code> như một biểu thức có đủ hai nhánh (<code>let x = if sensor_ok { read_sensor() } else { -1 };</code>), và mảng luôn có giá trị đầu (<code>[0u8; 16]</code>).</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 8
+
+========== 8. Uninitialized memory access ==========
+[if expr] x = 25
+[assign]  y = 25
+[array]   buf = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]</code></pre>
+
+ <h3>Lỗi 9 · Type confusion</h3>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Union đọc nhầm nhãn</div>
+<pre><code>typedef enum { INT, FLOAT } Kind;
+typedef struct { Kind kind; union { int i; float f; }; } Value;
+
+Value v = { .kind = INT, .i = 42 };
+printf("%f", v.f);       // đọc int như float → giá trị vô nghĩa
+
+void *p = &amp;v;
+char *s = (char *)p;     // cast tùy ý, compiler không cản</code></pre>
+ </div>
+ <p>Rust không có ép kiểu ngầm. <code>let x: i32 = 3.5;</code> bị chặn với <code>E0308: mismatched types</code>. <code>enum</code> của Rust là "union có gắn nhãn": dữ liệu và nhãn đi liền nhau, và <code>match</code> chỉ cho lấy đúng dữ liệu của nhãn đó. Quên một nhánh thì <code>E0004: non-exhaustive patterns</code>. Muốn đổi kiểu phải viết rõ bằng <code>as</code>, còn các cách ép nguy hiểm (<code>transmute</code>, deref raw pointer) chỉ có trong <code>unsafe</code>.</p>
+<pre><code>enum Value {
+    Int(i32),
+    Float(f32),
+    Text(String),
+}
+
+fn describe(v: &amp;Value) -&gt; String {
+    match v {
+        Value::Int(i) =&gt; format!("Int   = {i}"),
+        Value::Float(f) =&gt; format!("Float = {f}"),
+        Value::Text(s) =&gt; format!("Text  = \"{s}\""),
+    }
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_02_memory_safety -- 9
+
+========== 9. Type confusion ==========
+[enum]  Int   = 42
+[enum]  Float = 3.5
+[enum]  Text  = "hello"
+<span class="hl">[as]    300 as u8 = 44, 3.99 as i32 = 3</span>
+[try]   300 không vừa u8 → trả về lỗi</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t"><code>as</code> vẫn cắt bớt dữ liệu</div>
+  <p><code>300 as u8</code> ra <b>44</b> (300 − 256), <code>3.99 as i32</code> ra <b>3</b>. <code>as</code> là bạn <i>tự nhận trách nhiệm</i>, compiler không kêu. Muốn được báo lỗi khi không vừa, dùng <code>u8::try_from(big)</code>: nó trả về lỗi thay vì âm thầm cắt. Chương 3 sẽ nói kỹ về <code>as</code>.</p>
+ </div>
+
+ <h2 id="ch01-6"><small>1.6 <i>· bài 2</i></small>Bảng điểm của trạm kiểm định</h2>
+ <p>Gom cả chín lỗi lại. Cột cuối là điều quan trọng nhất: lỗi bị bắt <b>lúc nào</b>.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 720 250" role="img" aria-label="Chín lỗi bộ nhớ: bảy bị chặn lúc compile, buffer overflow lúc chạy, memory leak chỉ phần lớn">
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="14" font-weight="700">
+   <rect x="20" y="20" width="220" height="56" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="130" y="54" text-anchor="middle" fill="var(--ink)">1 · Null pointer</text>
+   <rect x="250" y="20" width="220" height="56" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="360" y="54" text-anchor="middle" fill="var(--ink)">2 · Use after free</text>
+   <rect x="480" y="20" width="220" height="56" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="590" y="54" text-anchor="middle" fill="var(--ink)">3 · Dangling pointer</text>
+   <rect x="20" y="86" width="220" height="56" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="130" y="120" text-anchor="middle" fill="var(--ink)">4 · Double free</text>
+   <rect x="250" y="86" width="220" height="56" fill="var(--bg)" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 4"/><text x="360" y="120" text-anchor="middle" fill="var(--acc)">5 · Buffer overflow</text>
+   <rect x="480" y="86" width="220" height="56" fill="var(--bg)" stroke="var(--mute)" stroke-width="3" stroke-dasharray="2 4"/><text x="590" y="120" text-anchor="middle" fill="var(--mute)">6 · Memory leak</text>
+   <rect x="20" y="152" width="220" height="56" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="130" y="186" text-anchor="middle" fill="var(--ink)">7 · Data race</text>
+   <rect x="250" y="152" width="220" height="56" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="360" y="186" text-anchor="middle" fill="var(--ink)">8 · Uninitialized</text>
+   <rect x="480" y="152" width="220" height="56" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="590" y="186" text-anchor="middle" fill="var(--ink)">9 · Type confusion</text>
+  </g>
+  <rect x="20" y="226" width="22" height="14" fill="none" stroke="var(--ok)" stroke-width="3"/><text x="50" y="238" font-size="13" fill="var(--ink)">chặn lúc compile</text>
+  <rect x="210" y="226" width="22" height="14" fill="none" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 4"/><text x="240" y="238" font-size="13" fill="var(--ink)">chặn lúc chạy (panic)</text>
+  <rect x="420" y="226" width="22" height="14" fill="none" stroke="var(--mute)" stroke-width="3" stroke-dasharray="2 4"/><text x="450" y="238" font-size="13" fill="var(--ink)">"mostly avoided", không cam kết</text>
+ </svg></div><figcaption><b>Hình 1-4.</b> Bảy trên chín lỗi bị trả về ngay tại trạm kiểm định. Buffer overflow bị chặn lúc chạy; memory leak chỉ được tránh phần lớn.</figcaption></figure>
+ <div class="scroll"><table>
+  <tr><th>Lỗi</th><th>C/C++ vá bằng</th><th>Hạn chế của C/C++</th><th>Rust giải quyết bằng</th><th>Kiểm tra lúc</th></tr>
+  <tr><td>Null deref</td><td>check <code>NULL</code>, <code>optional</code></td><td>quên check</td><td><code>Option&lt;T&gt;</code></td><td>compile</td></tr>
+  <tr><td>Use after free / dangling</td><td>gán <code>NULL</code>, smart pointer</td><td>bản copy con trỏ vẫn treo</td><td>borrow checker + lifetimes</td><td>compile</td></tr>
+  <tr><td>Double free</td><td><code>unique_ptr</code></td><td>dùng lại sau <code>move</code></td><td>ownership + move</td><td>compile</td></tr>
+  <tr><td>Buffer overflow</td><td>check độ dài, <code>.at()</code></td><td><code>[]</code> không check</td><td>slice mang độ dài</td><td><b>runtime</b> (panic)</td></tr>
+  <tr><td>Memory leak</td><td>RAII</td><td>quên dùng RAII</td><td>RAII mặc định (<code>Drop</code>)</td><td><i>mostly</i></td></tr>
+  <tr><td>Data race</td><td>mutex, atomic</td><td>không bắt buộc lock</td><td>borrowing + <code>Mutex&lt;T&gt;</code> + <code>Send</code>/<code>Sync</code></td><td>compile</td></tr>
+  <tr><td>Uninitialized</td><td><code>-Wall</code>, khởi tạo</td><td>chỉ là warning</td><td>lỗi compile</td><td>compile</td></tr>
+  <tr><td>Type confusion</td><td>cast an toàn hơn</td><td>cast kiểu C vẫn được phép</td><td>không cast ngầm, <code>enum</code> + <code>match</code></td><td>compile</td></tr>
+ </table></div>
+
+ <h3>Xem trước: Box&lt;T&gt;</h3>
+ <p>Bài giảng dùng <code>Box&lt;T&gt;</code> làm ví dụ: đây là cách đơn giản nhất để đặt một giá trị lên heap.</p>
+<pre><code>fn f(data: u32) {
+    let heap_value = Box::new(data); // heap_value (stack) ───► data (heap)
+} // compiler tự chèn drop(heap_value) → giải phóng heap, giống destructor C++</code></pre>
+ <ul class="notes">
+  <li>Muốn tận mắt thấy lời gọi <code>drop</code> do compiler tự thêm: mở <b>Rust Playground</b>, bấm nút <code>…</code> → <b>MIR</b> (một dạng trung gian của code sau khi compiler xử lý).</li>
+  <li>Raw pointer (<code>*const T</code>, <code>*mut T</code>) vẫn tồn tại trong Rust, nhưng chỉ <b>dereference</b> được trong khối <code>unsafe</code>.</li>
+ </ul>
+
+ <h3>Xem trước: Option&lt;T&gt;</h3>
+<pre><code>enum Option&lt;T&gt; { None, Some(T) }   // có (Some) hoặc không có (None)
+
+match x {
+    Some(v) =&gt; println!("có: {v}"),
+    None    =&gt; println!("không có"),
+} // bỏ quên nhánh None → lỗi compile</code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Option&lt;&amp;T&gt; không tốn thêm byte nào</div>
+  <p><code>Option&lt;&amp;T&gt;</code> có cùng kích thước với một con trỏ. Vì reference không bao giờ là 0, compiler dùng giá trị 0 để biểu diễn <code>None</code>. Kết quả: bạn có sự an toàn của <code>Option</code> với đúng chi phí bộ nhớ của <code>int *p</code> có thể NULL trong C. Trên MCU 32-bit, đó là 4 byte.</p>
+ </div>
+ <p>Những từ sẽ học kỹ ở các chương sau: <code>Option</code>, <code>Result</code>, reference (<code>&amp;</code>, <code>&amp;mut</code>), ownership, move, borrow, lifetime, smart pointer (<code>Box</code>, <code>Rc</code>, <code>Arc</code>), trait <code>Drop</code>, <code>Send</code>/<code>Sync</code>, <code>unsafe</code>. Giờ chưa hiểu hết cũng không sao.</p>
+
+ <h2 id="ch01-7"><small>1.7 <i>· bài 3</i></small>Repo của khóa học</h2>
+ <p>Khóa học có repo chính thức trên GitHub: <code>https://github.com/niekiran/Rust</code>. Clone về một lần, sau đó <code>git pull</code> để cập nhật.</p>
+ <ul class="plain">
+  <li><code>examples/</code>: code mẫu theo bài (<code>hello_world_001</code>, <code>print_002</code>…).</li>
+  <li><code>solutions/</code>: lời giải các bài tập <code>exercise-diy-*</code>. Tự làm trước rồi mới xem!</li>
+  <li>Ba file PDF slide của khóa.</li>
+ </ul>
+ <p>Code trong cuốn sách này lại nằm ở repo riêng <code>TheRustProgrammingLanguage</code>: một <b>Cargo workspace</b> mà mỗi bài là một crate <code>projects/sNN_bài_tên</code>. Vì là workspace, bạn luôn chạy bằng <code>cargo run -q -p &lt;tên crate&gt;</code> từ thư mục gốc repo.</p>
+
+ <h2 id="ch01-8"><small>1.8 <i>· bài 4</i></small>Cargo và project đầu tiên</h2>
+ <p>Cài Rust chỉ mất vài phút với <code>rustup</code>: nó cài <code>rustc</code> (compiler), <code>cargo</code> (trình quản lý project), standard library và tài liệu. Các bước chi tiết, kể cả chuyện chọn toolchain GNU trên Windows, nằm ở <a href="#app-a">Phụ lục A</a>. Cài xong, kiểm tra bằng <code>cargo --version</code> và <code>rustc --version</code>.</p>
+ <p><b>Cargo</b> là package manager chính thức của Rust, giống <code>npm</code> (JavaScript), <code>pip</code> (Python), <code>gem</code> (Ruby). Nó lo bốn việc:</p>
+ <ul class="plain">
+  <li><b>Tạo project:</b> <code>cargo new</code></li>
+  <li><b>Build và chạy:</b> <code>cargo build</code>, <code>cargo run</code></li>
+  <li><b>Quản lý dependency</b> (thư viện ngoài, gọi là <i>crate</i>), khai báo trong <code>Cargo.toml</code></li>
+  <li><b>Publish</b> library crate lên registry <code>crates.io</code></li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cargo ≈ Make/CMake + trình quản lý thư viện</div>
+  <p>Không cần tự viết Makefile, không cần copy thư viện vào thư mục <code>lib/</code> bằng tay. Với dân ESP-IDF: Cargo giống <code>idf.py</code> cộng với Component Manager, gộp làm một.</p>
+ </div>
+ <p>Bấm từng bước để xem Cargo tạo ra những gì.</p>
+</section>
+
+<div class="sim" id="ch01-sim3"></div>
+<script>{ const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const row=(y,s,o={})=>txt(40+(o.ind||0)*22,y,s,{fs:14,c:o.c,w:o.w,op:o.op});
+const tree=(k)=>{let s=row(70,'hello_world_001/',{w:700})+row(96,'Cargo.toml',{ind:1,c:k===0?'var(--acc)':undefined})+row(122,'.gitignore',{ind:1})+row(148,'src/',{ind:1})+row(174,'main.rs',{ind:2,c:k===0||k===1?'var(--acc)':undefined});
+ if(k>=2)s+=row(200,'Cargo.lock',{ind:1,c:k===2?'var(--acc)':undefined})+row(226,'target/debug/hello_world_001.exe',{ind:1,c:k===2||k===3?'var(--acc)':undefined});
+ if(k>=4)s+=row(252,'target/release/hello_world_001.exe',{ind:1,c:k===4?'var(--acc)':undefined});
+ return s};
+SIM.mount('ch01-sim3',{
+ title:'Mô phỏng 1-3 · Từ cargo new đến file chạy được', sub:'cây thư mục sau mỗi lệnh',
+ W:600, H:290,
+ code:['$ cargo new hello_world_001','# sửa src/main.rs: println!("Hello, World!");','$ cargo build','$ cargo run','$ cargo build --release','$ cargo check'],
+ bg:()=>region(20,40,370,236,'THƯ MỤC PROJECT'),
+ steps:[
+  {l:1,t:'cargo new',x:'Tạo package mới: Cargo.toml (manifest: tên, version, edition, dependencies), .gitignore và src/main.rs có sẵn hàm main.',d:()=>tree(0)+cell(420,70,160,62,'Cargo.toml','manifest',{hl:1,vfs:14})},
+  {l:2,t:'Viết code',x:'src/main.rs là file gốc của một binary crate: phải có hàm main. Ta sửa câu chào cho giống bài giảng.',d:()=>tree(1)+cell(420,70,160,62,'src/main.rs','fn main()',{hl:1,vfs:14})},
+  {l:3,t:'cargo build',x:'Build bản debug: compile nhanh, có debug info, chưa tối ưu. Sinh thêm Cargo.lock (ghi chính xác version các dependency) và file .exe trong target/debug.',d:()=>tree(2)+cell(420,70,160,62,'rustc','compile',{vfs:14})+line(500,132,500,180)+cell(420,180,160,62,'target/debug','.exe',{hl:1,vfs:14})},
+  {l:4,t:'cargo run',x:'Build lại nếu code đổi, rồi chạy luôn file trong target/debug. Đây là lệnh bạn gõ nhiều nhất.',out:'Hello, World!',d:()=>tree(3)+cell(420,180,160,62,'target/debug','chạy ▶',{hl:1,c:'var(--ok)',vfs:14})},
+  {l:5,t:'cargo build --release',x:'Bản release: tối ưu hiệu năng, build lâu hơn, dùng khi phát hành. Nằm riêng trong target/release.',out:'Hello, World!',d:()=>tree(4)+cell(420,180,160,62,'target/release','tối ưu',{hl:1,vfs:14})},
+  {l:6,t:'cargo check',x:'Chỉ kiểm tra lỗi, KHÔNG tạo file chạy. Nhanh nhất: dùng khi bạn chỉ muốn hỏi trạm kiểm định "code này qua được không?".',out:'Hello, World!',d:()=>tree(4)+cell(420,110,160,62,'cargo check','chỉ kiểm tra',{hl:1,c:'var(--blue)',vfs:14})}
+ ]
+}); }</script>
+
+<section class="body">
+ <h3>Crate, package: phân biệt cho rõ</h3>
+ <div class="scroll"><table>
+  <tr><th>Thuật ngữ</th><th>Nghĩa</th></tr>
+  <tr><td><b>Crate</b></td><td>Đơn vị biên dịch nhỏ nhất của Rust (≈ một chương trình hoặc một thư viện).</td></tr>
+  <tr><td><b>Binary crate</b></td><td>Build ra <b>file chạy được</b>, bắt buộc có <code>main</code>. File gốc: <code>src/main.rs</code>.</td></tr>
+  <tr><td><b>Library crate</b></td><td>Build ra <b>thư viện</b> cho crate khác dùng, không có <code>main</code>. File gốc: <code>src/lib.rs</code>. Tạo bằng <code>cargo new --lib</code>.</td></tr>
+  <tr><td><b>Package</b></td><td>Thư mục có <code>Cargo.toml</code>, chứa một hoặc nhiều crate.</td></tr>
+ </table></div>
+ <div class="scroll"><table>
+  <tr><th>Lệnh</th><th>Tác dụng</th><th>Kết quả ở</th></tr>
+  <tr><td><code>cargo build</code></td><td>Build bản <b>debug</b>: compile nhanh, có debug info, chưa tối ưu</td><td><code>target/debug/</code></td></tr>
+  <tr><td><code>cargo run</code></td><td>Build (nếu code đổi) <b>rồi chạy luôn</b></td><td></td></tr>
+  <tr><td><code>cargo build --release</code></td><td>Build bản <b>release</b>: tối ưu, dùng khi phát hành</td><td><code>target/release/</code></td></tr>
+  <tr><td><code>cargo check</code></td><td>Chỉ kiểm tra lỗi, không tạo file chạy, <b>nhanh nhất</b></td><td></td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Debug/release ≈ -O0 -g / -O2</div>
+  <p>Giống build C bằng gcc: bản debug như <code>-O0 -g</code>, bản release như <code>-O2</code>/<code>-O3</code>. Khác biệt về tốc độ giữa hai bản trong Rust thường rất lớn, nên đừng đo hiệu năng trên bản debug.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Trên MCU, release còn là chuyện dung lượng flash</div>
+  <p>Firmware Rust bản debug thường to và chậm hơn hẳn. Với chip flash nhỏ, nhiều người build release ngay cả khi debug, hoặc chỉnh mức tối ưu cho profile debug trong <code>Cargo.toml</code>. Chuyện này để dành khi bạn bắt đầu nạp code xuống board.</p>
+ </div>
+
+ <h2 id="ch01-9"><small>1.9 <i>· bài 4</i></small>Hello World, từng chữ một</h2>
+ <div class="lcap">Listing 1-5 <span>projects/s01_04_hello_world/src/main.rs</span></div>
+<pre><code>// `fn` khai báo hàm; `main` là entry point: chương trình bắt đầu chạy từ đây
+fn main() {
+    // `println!` là MACRO (có dấu !), in ra stdout và xuống dòng
+    // Mỗi statement kết thúc bằng dấu chấm phẩy `;`
+    println!("Hello, World!");
+}</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s01_04_hello_world
+Hello, World!</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 720 230" role="img" aria-label="Giải phẫu hàm main: fn, tên main, ngoặc tham số, thân hàm, macro println, dấu chấm phẩy">
+  <text x="40" y="110" font-size="26" font-family="JetBrains Mono,monospace" fill="var(--acc)" font-weight="700">fn</text>
+  <text x="90" y="110" font-size="26" font-family="JetBrains Mono,monospace" fill="var(--ink)">main</text>
+  <text x="160" y="110" font-size="26" font-family="JetBrains Mono,monospace" fill="var(--blue)">()</text>
+  <text x="200" y="110" font-size="26" font-family="JetBrains Mono,monospace" fill="var(--ink)">{</text>
+  <text x="230" y="150" font-size="22" font-family="JetBrains Mono,monospace" fill="var(--acc)">println!</text>
+  <text x="352" y="150" font-size="22" font-family="JetBrains Mono,monospace" fill="var(--ink)">("Hello, World!")</text>
+  <text x="586" y="150" font-size="22" font-family="JetBrains Mono,monospace" fill="var(--acc)" font-weight="700">;</text>
+  <text x="40" y="190" font-size="26" font-family="JetBrains Mono,monospace" fill="var(--ink)">}</text>
+  <g font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">
+   <path d="M56 84 V50" stroke="var(--mute)" stroke-width="1.5"/><text x="20" y="40">từ khóa khai báo hàm</text>
+   <path d="M118 84 V66" stroke="var(--mute)" stroke-width="1.5"/><text x="118" y="60" text-anchor="middle">tên = entry point</text>
+   <path d="M176 84 V30" stroke="var(--mute)" stroke-width="1.5"/><text x="186" y="26">danh sách tham số (rỗng)</text>
+   <path d="M208 84 V66" stroke="var(--mute)" stroke-width="1.5"/><text x="216" y="70">mở thân hàm</text>
+   <path d="M280 160 V206" stroke="var(--mute)" stroke-width="1.5"/><text x="290" y="212">dấu ! = macro, không phải hàm</text>
+   <path d="M591 160 V190" stroke="var(--mute)" stroke-width="1.5"/><text x="560" y="206">kết thúc statement:</text><text x="560" y="222">bắt buộc</text>
+   <path d="M60 182 H90" stroke="var(--mute)" stroke-width="1.5"/><text x="96" y="186">đóng thân hàm</text>
+  </g>
+ </svg></div><figcaption><b>Hình 1-5.</b> Sáu mảnh ghép của Hello World. Thứ lạ nhất với dân C là dấu <code>!</code> sau <code>println</code>.</figcaption></figure>
+ <ul class="notes">
+  <li><b><code>main</code> là entry point:</b> chương trình bắt đầu từ đây, giống <code>int main()</code> trong C. Khác C: không có <code>return 0</code> ở cuối.</li>
+  <li><b><code>println!</code> là macro:</b> in ra <b>stdout</b> và tự xuống dòng, giống <code>printf("...\n")</code>.</li>
+  <li><b>Dấu <code>;</code> bắt buộc</b> sau mỗi statement.</li>
+  <li><b>Thụt lề không bắt buộc</b> (Rust dùng <code>{ }</code>, không như Python), nhưng quy ước là <b>4 dấu cách, không dùng Tab</b>. <code>cargo fmt</code> sẽ tự format theo chuẩn này.</li>
+ </ul>
+
+ <h3>Ba cách chạy code trong VS Code</h3>
+ <ol class="plain">
+  <li><b>Terminal</b> (<code>Ctrl+`</code>): gõ <code>cargo run</code>. Repo của sách là workspace, nên gõ <code>cargo run -p &lt;tên_crate&gt;</code>.</li>
+  <li><b>Code Runner</b> (extension của Jun Han): bấm nút <b>▶ Run Code</b> góc phải trên, hoặc <code>Ctrl+Alt+N</code>.</li>
+  <li><b>rust-analyzer</b>: bấm chữ <b>▶ Run | Debug</b> hiện ngay trên dòng <code>fn main()</code>. Chọn <i>Debug</i> để đặt breakpoint (cần extension CodeLLDB).</li>
+ </ol>
+ <p>Muốn thử nhanh một đoạn code ngắn mà không cần tạo project: dùng <b>Rust Playground</b> tại <code>https://play.rust-lang.org</code>.</p>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Cho Code Runner chạy bằng cargo</div>
+  <p>Mặc định Code Runner gọi thẳng <code>rustc main.rs</code>, sinh ra file <code>main.exe</code> nằm lẫn trong <code>src/</code>. Repo của sách đã cấu hình để Code Runner chạy bằng <code>cargo run</code>, nên thư mục <code>src/</code> luôn sạch.</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th>Extension</th><th>Dùng để</th></tr>
+  <tr><td><b>rust-analyzer</b></td><td><b>Bắt buộc</b>: gợi ý code, báo lỗi ngay khi gõ, go-to-definition, nút Run/Debug</td></tr>
+  <tr><td><b>Code Runner</b></td><td>Nút ▶ chạy nhanh</td></tr>
+  <tr><td><b>Rust Syntax</b></td><td>Tô màu cú pháp đẹp hơn</td></tr>
+  <tr><td><b>CodeLLDB</b></td><td>Debug: breakpoint, xem biến</td></tr>
+  <tr><td><b>Even Better TOML</b></td><td>Tô màu cho <code>Cargo.toml</code></td></tr>
+  <tr><td><b>Dependi</b></td><td>Hiện version mới nhất của dependency trong <code>Cargo.toml</code></td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Không cần extension pack "rust" của 1YiB</div>
+  <p>Bài giảng có nhắc extension pack <b>"rust"</b> của 1YiB. Pack này chỉ gom rust-analyzer + crates + Rust Syntax, mà các extension đó cài riêng ở trên là đủ. Riêng extension "crates" đã ngừng phát triển, nên sách dùng <b>Dependi</b> thay thế.</p>
+ </div>
+
+ <h2 id="ch01-10"><small>1.10 <i>· bài 4</i></small>Họ hàng nhà println!</h2>
+ <p><code>println!</code> có cả một gia đình. Chương 2 sẽ học kỹ; đây là bản đồ để bạn khỏi lạc:</p>
+ <div class="scroll"><table>
+  <tr><th>Macro</th><th>In ra đâu</th><th>Xuống dòng?</th><th>Ghi chú</th></tr>
+  <tr><td><code>print!</code></td><td>stdout</td><td>không</td><td>In nhiều thứ trên cùng một dòng</td></tr>
+  <tr><td><code>println!</code></td><td>stdout</td><td>có</td><td>Hay dùng nhất</td></tr>
+  <tr><td><code>eprint!</code> / <code>eprintln!</code></td><td><b>stderr</b></td><td>không / có</td><td>Dùng cho thông báo lỗi</td></tr>
+  <tr><td><code>format!</code></td><td><b>không in</b>, trả về <code>String</code></td><td></td><td>Giống <code>sprintf</code></td></tr>
+  <tr><td><code>write!</code> / <code>writeln!</code></td><td>ghi vào <b>buffer</b></td><td>không / có</td><td>Giống <code>snprintf</code> vào buffer</td></tr>
+ </table></div>
+<pre><code>use std::fmt::Write; // cần cho write! vào String
+
+fn main() {
+    print!("Hello, ");                // không xuống dòng
+    println!("World!");               // Hello, World!
+    eprintln!("Lỗi: file not found"); // in ra stderr
+    let s = format!("{} + {} = {}", 1, 2, 1 + 2); // s = "1 + 2 = 3"
+    let mut buf = String::new();
+    write!(buf, "temp={}C", 25).unwrap();          // buf = "temp=25C"
+}</code></pre>
+ <p><code>{}</code> là <b>placeholder</b>: chỗ để chèn giá trị, giống <code>%d</code>/<code>%s</code> của <code>printf</code>, nhưng <b>tự nhận kiểu</b>. Không bao giờ có chuyện in <code>%d</code> cho một <code>float</code> rồi ra số vô nghĩa.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">write! là bạn thân của UART</div>
+  <p>Trên MCU không có "màn hình" cho <code>println!</code>. Thứ bạn sẽ dùng nhiều nhất là <code>write!</code>/<code>writeln!</code>: ghi chuỗi đã format vào bất cứ thứ gì nhận được text, chẳng hạn một cổng UART hay một buffer cố định, giống <code>snprintf</code> rồi <code>HAL_UART_Transmit</code>.</p>
+ </div>
+
+ <h2 id="ch01-11"><small>1.11</small>Thử sức</h2>
+ <p class="cap">Các lời giải dưới đây là file <code>.rs</code> đơn lẻ, đã chạy thật bằng <code>rustc --edition 2024</code>. Bạn có thể dán vào <code>main.rs</code> của một crate mới rồi <code>cargo run</code>.</p>
+ <div class="try"><div class="t">✎ Thử sức 1-1: Chào ESP32</div>
+  <p style="margin:6px 0 0">Tạo project bằng <code>cargo new</code>, in "Xin chào, ESP32!" bằng <b>hai</b> lệnh in (một <code>print!</code> và một <code>println!</code>), rồi in thêm một dòng nữa.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    print!("Xin chào, ");
+    println!("ESP32!");
+    println!("Rust đang chạy trên PC trước đã.");
+}</code></pre>
+<pre class="term"><code>Xin chào, ESP32!
+Rust đang chạy trên PC trước đã.</code></pre>
+  <p style="margin:6px 0 0"><code>print!</code> không xuống dòng nên "ESP32!" nối tiếp trên cùng dòng.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 1-2: Cảm biến quá nhiệt, không cần NULL</div>
+  <p style="margin:6px 0 0">Viết <code>fn find_hot(temps: &amp;[i32], limit: i32) -&gt; Option&lt;usize&gt;</code> trả về vị trí cảm biến đầu tiên vượt ngưỡng. Thử với ngưỡng 40 và 50 trên mảng <code>[24, 26, 31, 45, 28]</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn find_hot(temps: &amp;[i32], limit: i32) -&gt; Option&lt;usize&gt; {
+    for (i, &amp;t) in temps.iter().enumerate() {
+        if t &gt; limit {
+            return Some(i);
+        }
+    }
+    None
+}
+
+fn main() {
+    let temps = [24, 26, 31, 45, 28];
+    for limit in [40, 50] {
+        match find_hot(&amp;temps, limit) {
+            Some(i) =&gt; println!("&gt; {limit}°C: cảm biến {i} quá nóng ({} °C)", temps[i]),
+            None =&gt; println!("&gt; {limit}°C: không cảm biến nào quá nóng"),
+        }
+    }
+}</code></pre>
+<pre class="term"><code>&gt; 40°C: cảm biến 3 quá nóng (45 °C)
+&gt; 50°C: không cảm biến nào quá nóng</code></pre>
+  <p style="margin:6px 0 0">Bản C sẽ trả về <code>-1</code> hoặc <code>NULL</code> và cầu trời người gọi nhớ kiểm tra. Ở đây, bỏ nhánh <code>None</code> là không compile được.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 1-3: Sửa lỗi E0382</div>
+  <p style="margin:6px 0 0">Đoạn sau bị trạm kiểm định trả về. Đọc lỗi, rồi sửa sao cho in được cả <code>a</code> lẫn <code>b</code>.</p>
+<pre><code>fn main() {
+    let a = String::from("A");
+    let b = a;
+    println!("{a} {b}");
+}</code></pre>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `a`
+ --&gt; c.rs:4:16
+  |
+2 |     let a = String::from("A");
+  |         - move occurs because `a` has type `String`, which does not implement the `Copy` trait
+3 |     let b = a;
+  |             - value moved here
+4 |     println!("{a} {b}");
+  |                ^ value borrowed here after move</code></pre>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let a = String::from("A");
+    let b = a.clone();
+    println!("{a} {b}");
+}</code></pre>
+<pre class="term"><code>A A</code></pre>
+  <p style="margin:6px 0 0"><code>let b = a;</code> chuyển quyền sở hữu nên <code>a</code> chết. <code>clone()</code> tạo một bản sao độc lập trên heap: hai chủ, hai lần giải phóng, không ai giẫm chân ai. Chính compiler cũng gợi ý cách này trong phần <code>help</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 1-4: Đọc ngoài mảng mà không panic</div>
+  <p style="margin:6px 0 0">Cho <code>let buf = [10u8, 20, 30, 40];</code>. Đọc phần tử ở vị trí 2 và 7 sao cho chương trình <b>không</b> panic.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn main() {
+    let buf = [10u8, 20, 30, 40];
+    for i in [2usize, 7] {
+        match buf.get(i) {
+            Some(v) =&gt; println!("buf[{i}] = {v}"),
+            None =&gt; println!("buf[{i}] ngoài mảng (len = {})", buf.len()),
+        }
+    }
+}</code></pre>
+<pre class="term"><code>buf[2] = 30
+buf[7] ngoài mảng (len = 4)</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 1-5: Họ hàng println!</div>
+  <p style="margin:6px 0 0">Đổi giá trị ADC 12-bit 2048 sang mV (Vref 3300 mV) bằng <code>format!</code>, ghi "temp=25C" vào một <code>String</code> bằng <code>write!</code>, và in một cảnh báo ra stderr.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>use std::fmt::Write;
+
+fn main() {
+    let adc = 2048;
+    let mv = adc * 3300 / 4095;
+    let s = format!("adc={adc} -&gt; {mv} mV");
+    println!("{s}");
+    let mut uart = String::new();
+    write!(uart, "temp={}C", 25).unwrap();
+    println!("buffer UART: {uart}");
+    eprintln!("cảnh báo: đây là stderr");
+}</code></pre>
+<pre class="term"><code>adc=2048 -&gt; 1650 mV
+buffer UART: temp=25C
+cảnh báo: đây là stderr</code></pre>
+  <p style="margin:6px 0 0">Trên terminal, stdout và stderr trông giống nhau. Chương 2 sẽ tách chúng ra.</p>
+ </div>
+
+ <h2 id="ch01-12"><small>1.12</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Trong safe Rust, lỗi nào trong số sau được phát hiện lúc <b>chạy</b> chứ không phải lúc compile? <span class="o">A. Double free · B. Buffer overflow với index chỉ biết lúc chạy · C. Đọc biến chưa khởi tạo</span></li>
+  <li>Rust biểu diễn "có thể không có giá trị" bằng gì? <span class="o">A. NULL · B. Option&lt;T&gt; · C. -1</span></li>
+  <li><code>let b = a;</code> với <code>a: String</code> làm gì? <span class="o">A. Copy sâu chuỗi · B. Chuyển quyền sở hữu, a không dùng được nữa · C. Tạo reference</span></li>
+  <li>Vòng tham chiếu <code>Rc</code> A ⇄ B gây ra điều gì? <span class="o">A. Lỗi compile · B. Panic · C. Memory leak, nhưng vẫn là "safe"</span></li>
+  <li>Trong C, <code>void free_memory(int *p) { free(p); p = NULL; }</code> có làm con trỏ của người gọi thành NULL không? <span class="o">A. Có · B. Không, chỉ bản copy cục bộ</span></li>
+  <li>Lệnh nào kiểm tra lỗi nhanh nhất mà không tạo file chạy? <span class="o">A. cargo build · B. cargo run · C. cargo check</span></li>
+  <li>File gốc của một binary crate là gì, và nó bắt buộc có gì? <span class="o">A. src/lib.rs, không có main · B. src/main.rs, có hàm main</span></li>
+  <li>Dấu <code>!</code> trong <code>println!</code> nghĩa là gì? <span class="o">A. Hàm nguy hiểm · B. Macro · C. Hàm không trả về</span></li>
+  <li>Trên MCU 32-bit, <code>Option&lt;&amp;u32&gt;</code> chiếm bao nhiêu byte? <span class="o">A. 4 · B. 5 · C. 8</span></li>
+  <li>Macro nào trả về <code>String</code> thay vì in ra? <span class="o">A. print! · B. eprintln! · C. format!</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Kiểm tra biên diễn ra lúc chạy, sai thì panic (trừ khi index là hằng số)</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Rust không có NULL; <code>Option</code> bắt xử lý cả <code>Some</code> và <code>None</code></td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Move; dùng lại <code>a</code> là <code>E0382</code></td></tr>
+  <tr><td>4</td><td><b>C</b></td><td>Bộ đếm không về 0; leak không gây UB nên Rust coi là safe</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Tham số là bản copy; phải truyền <code>int **</code></td></tr>
+  <tr><td>6</td><td><b>C</b></td><td><code>cargo check</code> không sinh binary</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Library crate mới dùng <code>src/lib.rs</code> và không có <code>main</code></td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Tên kết thúc bằng <code>!</code> là macro</td></tr>
+  <tr><td>9</td><td><b>A</b></td><td>Reference không bao giờ là 0, nên 0 được dùng làm <code>None</code></td></tr>
+  <tr><td>10</td><td><b>C</b></td><td><code>format!</code> giống <code>sprintf</code></td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Safe Rust: code có lỗi bộ nhớ <b>không compile được</b>. Compiler là trạm kiểm định, không phải lập trình viên.</li>
+   <li>Ba trụ cột: <b>ownership</b> (một chủ, tự drop), <b>borrowing</b> (nhiều <code>&amp;T</code> hoặc một <code>&amp;mut T</code>), <b>lifetimes</b> (reference không sống lâu hơn dữ liệu).</li>
+   <li>7/9 lỗi bị chặn lúc compile. Buffer overflow bị chặn lúc chạy (panic). Memory leak chỉ "mostly avoided".</li>
+   <li>Không có NULL: dùng <code>Option&lt;T&gt;</code>. <code>Box&lt;T&gt;</code> đặt giá trị lên heap và tự giải phóng.</li>
+   <li><code>cargo new</code> / <code>build</code> / <code>run</code> / <code>check</code> / <code>build --release</code>; trong repo này luôn <code>cargo run -q -p &lt;crate&gt;</code>.</li>
+   <li><code>println!</code> là macro. Họ hàng: <code>print!</code>, <code>eprintln!</code>, <code>format!</code>, <code>write!</code>.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 1</span><span>Tiếp theo: In ra màn hình · Udemy bài 5</span></div>
+</div></div>
+</section>

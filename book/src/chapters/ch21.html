@@ -1,0 +1,1386 @@
+<section class="chapter" id="ch21" data-title="Smart pointer và raw pointer">
+<div class="band"><div class="page">
+<div class="head"><span>Phần V · Tổ chức và nâng cao</span><span>Udemy bài 168–181</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 21</div>
+  <h1>Gửi đồ lên heap: vé riêng, vé chung và tủ có đèn báo</h1>
+  <p class="orig">Smart Pointers and Raw Pointers</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Raw pointer <code>*const T</code> / <code>*mut T</code>: con trỏ C sống trong Rust, và <code>unsafe</code> thật sự mở khóa gì</li>
+    <li><code>Box&lt;T&gt;</code>: một chủ, dữ liệu trên heap, tự <code>free</code> đúng một lần</li>
+    <li>Kiểu không rõ kích thước (DST), fat pointer, <code>Box&lt;[T]&gt;</code> và <code>Box&lt;dyn Trait&gt;</code></li>
+    <li>Trao Box cho C bằng <code>into_raw</code>/<code>from_raw</code>, và kiểu đệ quy như danh sách liên kết</li>
+    <li><code>Rc&lt;T&gt;</code> với bộ đếm strong/weak, <code>Deref</code>/<code>DerefMut</code></li>
+    <li><code>RefCell&lt;T&gt;</code>: kiểm tra mượn lúc chạy, và mẫu chia sẻ ngoại vi với ISR</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Ba kiểu gửi đồ: Box một vé, Rc ba vé chung một tủ có bộ đếm, RefCell tủ có đèn báo đang mượn">
+   <text x="20" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">QUẦY (STACK)</text>
+   <text x="262" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">KHO TỦ (HEAP)</text>
+   <rect x="20" y="36" width="200" height="256" fill="var(--tint)"/>
+   <rect x="250" y="36" width="200" height="256" fill="var(--tint)"/>
+   <g transform="translate(36 62) rotate(-3)"><rect width="150" height="46" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="12" y="19" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">vé Box · p</text><text x="12" y="38" font-size="17" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--acc)">0x500</text></g>
+   <text x="262" y="56" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">Box&lt;T&gt;: đúng một vé</text>
+   <rect x="262" y="62" width="120" height="52" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="322" y="96" text-anchor="middle" font-size="22" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--ink)">100</text>
+   <path d="M186 86 C220 86 230 88 254 88" fill="none" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 5"/><path d="M250 81 262 88 250 95Z" fill="var(--acc)"/>
+   <g font-family="JetBrains Mono,monospace" font-size="15" font-weight="700"><rect x="34" y="146" width="44" height="32" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="56" y="167" text-anchor="middle" fill="var(--acc)">a</text><rect x="86" y="146" width="44" height="32" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="108" y="167" text-anchor="middle" fill="var(--acc)">b</text><rect x="138" y="146" width="44" height="32" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="160" y="167" text-anchor="middle" fill="var(--acc)">c</text></g>
+   <text x="262" y="136" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">Rc&lt;T&gt;: nhiều vé, một tủ</text>
+   <rect x="262" y="142" width="120" height="52" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+   <text x="322" y="174" text-anchor="middle" font-size="16" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--ink)">Config</text>
+   <circle cx="400" cy="152" r="16" fill="var(--blue)"/><text x="400" y="158" text-anchor="middle" font-size="16" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="#fff">3</text>
+   <path d="M182 162 C220 162 230 168 254 168" fill="none" stroke="var(--blue)" stroke-width="3" stroke-dasharray="7 5"/><path d="M250 161 262 168 250 175Z" fill="var(--blue)"/>
+   <g transform="translate(36 226) rotate(2)"><rect width="150" height="46" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="12" y="19" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">vé RefCell · owner1</text><text x="12" y="38" font-size="15" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--acc)">borrow_mut()</text></g>
+   <text x="262" y="216" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">RefCell&lt;T&gt;: tủ có đèn báo</text>
+   <rect x="262" y="222" width="120" height="52" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>
+   <text x="322" y="256" text-anchor="middle" font-size="20" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--ink)">130</text>
+   <circle cx="406" cy="236" r="11" fill="#d13b1a"/><text x="406" y="266" text-anchor="middle" font-size="12" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">đang mở</text>
+   <path d="M186 250 C220 250 230 248 254 248" fill="none" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 5"/><path d="M250 241 262 248 250 255Z" fill="var(--acc)"/>
+  </svg>
+  <figcaption><b>Hình 21-1.</b> Cả chương chỉ là chuyện gửi đồ. Box: một vé, một chủ. Rc: nhiều vé chung một tủ, kho đếm số vé. RefCell: tủ có đèn báo "đang có người mở", ai mở lúc đèn đỏ là bị đuổi ra (panic).</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Hồi viết C, mỗi lần gọi <code>malloc</code> là một lần tự hứa: "lát nhớ <code>free</code> nhé". Ai từng ngồi debug HardFault lúc 2 giờ sáng đều biết lời hứa đó hay bị quên. Chương này giới thiệu các <b>smart pointer</b> của Rust: chúng giữ lời hứa thay bạn. Nhưng trước khi được chiều chuộng, ta gặp lại người quen cũ: con trỏ thô kiểu C.</p>
+ <p>Hình ảnh xuyên suốt chương: <b>quầy gửi đồ</b>. Stack là quầy, heap là kho tủ. <code>Box::new(x)</code> là đem <code>x</code> đi gửi và cầm về một tấm vé. Ai cầm vé thì là chủ. Raw pointer thì giống một mẩu giấy ghi số tủ: chẳng ai kiểm tra tủ còn đó không, và ai cũng viết được một mẩu như vậy.</p>
+
+ <h2 id="ch21-1"><small>21.1 <i>· bài 168</i></small>Raw pointer: con trỏ C trong Rust</h2>
+ <p>Trong C, <b>mọi</b> con trỏ đều "thô": compiler không kiểm tra nó còn hợp lệ hay không. Rust cũng có loại con trỏ này, gọi là <b>raw pointer</b> (con trỏ thô), với hai kiểu <code>*const T</code> và <code>*mut T</code>.</p>
+ <div class="lcap">Listing 21-1 <span>trích từ projects/s21_168_raw_pointers/src/main.rs</span></div>
+<pre><code>let mut x = 5;
+let raw_ptr = &amp;mut x as *mut i32; // tạo raw pointer: AN TOÀN, không cần unsafe
+// SAFETY: raw_ptr trỏ tới x còn sống trong scope, đúng kiểu, không ai khác truy cập.
+unsafe {
+    println!("[1] raw_ptr points to: {}", *raw_ptr);
+    *raw_ptr = 10;
+    println!("[1] raw_ptr points to: {}", *raw_ptr);
+}
+println!("[1] x = {x}");</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_168_raw_pointers
+[1] raw_ptr points to: 5
+[1] raw_ptr points to: 10
+[1] x = 10</code></pre>
+ <p><b>Chương trình chạy thế nào?</b> Đọc từng bước:</p>
+ <div class="scroll"><table>
+  <tr><th>Bước</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>&amp;mut x</code></td><td>Tạo <b>reference</b> có quyền ghi. Borrow checker theo dõi nó.</td></tr>
+  <tr><td><code>as *mut i32</code></td><td>Ép thành <b>raw pointer</b>. Từ đây compiler <b>không theo dõi</b> nữa.</td></tr>
+  <tr><td><code>unsafe { *raw_ptr }</code></td><td>Dereference raw pointer. Bạn tự chịu trách nhiệm.</td></tr>
+ </table></div>
+ <p>Để ý: <code>&amp;x</code> <b>không phải</b> raw pointer, nó là reference với đủ quy tắc ownership, borrowing, lifetime. Muốn raw pointer phải ép kiểu tường minh. Và muốn <code>*mut</code> thì phải đi từ <code>&amp;mut</code>:</p>
+<pre class="err"><code><span class="e">error[E0606]</span>: casting `&amp;i32` as `*mut i32` is invalid
+ --&gt; e2.rs:3:19
+  |
+3 |     let raw_ptr = &amp;x as *mut i32;
+  |                   ^^^^^^^^^^^^^^</code></pre>
+ <p>Quên bọc <code>unsafe</code> khi dereference, compiler nói rõ lý do luôn:</p>
+<pre class="err"><code><span class="e">error[E0133]</span>: dereference of raw pointer is unsafe and requires unsafe block
+ --&gt; e1.rs:4:20
+  |
+4 |     println!("{}", *raw_ptr);
+  |                    ^^^^^^^^ dereference of raw pointer
+  |
+  = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior</code></pre>
+ <p>Giảng viên có gặp cảnh báo "variable does not need to be mutable" vì viết <code>let mut raw_ptr = …</code>. Biến <b>con trỏ</b> không cần <code>mut</code>: ta không gán lại con trỏ, ta chỉ ghi vào dữ liệu nó trỏ tới.</p>
+
+ <h3>Vì sao dereference raw pointer là unsafe?</h3>
+ <p>Slide nêu 5 lý do, đều quen thuộc với dân C:</p>
+ <div class="scroll"><table>
+  <tr><th>#</th><th>Rủi ro</th><th>Trong C gọi là</th></tr>
+  <tr><td>1</td><td>Dữ liệu đã bị giải phóng hoặc move (raw pointer <b>không có lifetime</b>)</td><td>Use-after-free, dangling pointer</td></tr>
+  <tr><td>2</td><td>Trỏ tới địa chỉ không hợp lệ: null, lệch căn chỉnh, vùng hệ thống</td><td>Segfault, HardFault</td></tr>
+  <tr><td>3</td><td>Borrow checker không theo dõi: nhiều <code>*mut</code> cùng trỏ một chỗ vẫn được</td><td>Aliasing bug</td></tr>
+  <tr><td>4</td><td>Kiểu dữ liệu tại địa chỉ có thể không khớp</td><td>Type confusion</td></tr>
+  <tr><td>5</td><td>Đọc/ghi không đồng bộ giữa các thread</td><td>Data race</td></tr>
+ </table></div>
+ <p>Tất cả dẫn tới <b>undefined behavior</b> (UB, hành vi không xác định): chương trình có thể chạy đúng, sai, hoặc crash. Nhưng chú ý <b>(bổ sung)</b>: <b>tạo</b> raw pointer thì hoàn toàn an toàn, không cần <code>unsafe</code>. Con trỏ chưa dùng thì chưa hại ai. Chỉ <b>dereference</b> (và vài thao tác khác, xem 21.8) mới cần <code>unsafe</code>.</p>
+
+ <div class="scroll"><table>
+  <tr><th>Reference <code>&amp;T</code> / <code>&amp;mut T</code></th><th>Raw pointer <code>*const T</code> / <code>*mut T</code></th></tr>
+  <tr><td>không bao giờ null</td><td>có thể null</td></tr>
+  <tr><td>luôn trỏ tới dữ liệu còn sống</td><td>có thể dangling</td></tr>
+  <tr><td><code>&amp;mut</code> là độc quyền</td><td>nhiều <code>*mut</code> cùng lúc vẫn được</td></tr>
+  <tr><td>có lifetime, kiểm tra lúc <b>compile</b></td><td>không lifetime, bạn tự đảm bảo (<code>unsafe</code> + <code>// SAFETY:</code>)</td></tr>
+ </table></div>
+
+ <h3><code>*const</code> và <code>*mut</code>: <code>const</code> nằm ở đâu?</h3>
+ <p><code>*mut T</code> cho đọc và ghi. <code>*const T</code> chỉ thể hiện ý định "không ghi <b>qua con trỏ này</b>". Dữ liệu bên dưới không nhất thiết bất biến. Thử ghi qua <code>*const</code>:</p>
+<pre class="err"><code><span class="e">error[E0594]</span>: cannot assign to `*ptr`, which is behind a `*const` pointer
+ --&gt; e3.rs:5:9
+  |
+5 |         *ptr = 30;
+  |         ^^^^^^^^^ `ptr` is a `*const` pointer, so it cannot be written to</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Bốn kiểu const của C, dịch sang Rust</div>
+  <p>C có <b>hai chỗ</b> đặt <code>const</code>: bên trái <code>*</code> (phía dữ liệu) và bên phải <code>*</code> (phía con trỏ). Rust tách hai ý ra: phía dữ liệu là kiểu <code>*const</code>/<code>*mut</code>, phía con trỏ là <code>let</code>/<code>let mut</code>.</p>
+  <div class="scroll"><table>
+   <tr><th>C</th><th>Rust</th><th>Ghi qua <code>*p</code>?</th><th>Gán <code>p = &amp;y</code>?</th></tr>
+   <tr><td><code>int *p</code></td><td><code>let mut p: *mut i32</code></td><td>được</td><td>được</td></tr>
+   <tr><td><code>const int *p</code></td><td><code>let mut p: *const i32</code></td><td>không</td><td>được</td></tr>
+   <tr><td><code>int *const p</code></td><td><code>let p: *mut i32</code></td><td>được</td><td>không</td></tr>
+   <tr><td><code>const int *const p</code></td><td><code>let p: *const i32</code></td><td>không</td><td>không</td></tr>
+  </table></div>
+  <p>Gán lại một con trỏ khai báo bằng <code>let</code> thường thì gặp lỗi quen thuộc:</p>
+<pre class="err"><code><span class="e">error[E0384]</span>: cannot assign twice to immutable variable `ptr`
+ --&gt; e4.rs:5:5
+  |
+4 |     let ptr = &amp;x as *const i32;
+  |         --- first assignment to `ptr`
+5 |     ptr = &amp;y;
+  |     ^^^^^^^^ cannot assign twice to immutable variable</code></pre>
+ </div>
+
+ <h3>Hộp đồ nghề raw pointer (bổ sung)</h3>
+ <div class="scroll"><table>
+  <tr><th>Công cụ</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>&amp;raw const x</code> / <code>&amp;raw mut x</code></td><td>Tạo raw pointer trực tiếp, không qua reference trung gian (ổn định từ Rust 1.82). Nên dùng thay <code>&amp;x as *const _</code></td></tr>
+  <tr><td><code>std::ptr::addr_of!(x)</code></td><td>Cách cũ, tương đương <code>&amp;raw const x</code></td></tr>
+  <tr><td><code>ptr::null()</code>, <code>ptr::null_mut()</code>, <code>p.is_null()</code></td><td>Con trỏ null, như <code>NULL</code> của C</td></tr>
+  <tr><td><code>p.add(n)</code></td><td>Nhảy <code>n</code> <b>phần tử</b> (không phải n byte), như <code>p + n</code> trong C</td></tr>
+  <tr><td><code>unsafe { &amp;*p }</code></td><td>Raw pointer thành reference (bạn tự đảm bảo còn hợp lệ)</td></tr>
+  <tr><td><code>ptr::read_volatile</code> / <code>write_volatile</code></td><td>Đọc/ghi mà compiler không được tối ưu bỏ: dành cho thanh ghi</td></tr>
+ </table></div>
+ <p>Phần còn lại của crate dùng hết các món này. Output thật (địa chỉ đổi mỗi lần chạy):</p>
+<pre class="term"><code>[2] *ptr = 10
+[2] movable -&gt; 10, sau khi gán lại -&gt; 20
+[3] &amp;raw const == addr_of!: true
+[3] reg = 0b1010
+[4] null_p.is_null() = true, null_m.is_null() = true
+[4] raw_ptr = 0x3c745ff54c, trỏ đúng x? true
+[5] sum = 1000
+<span class="hl">[5] base = 0x3c745ff708, base.add(1) = 0x3c745ff70a (cách 2 byte)</span>
+[6] r = 42
+[7] GPIO_OUT = 0b00101000
+[8] read_raw = 7</code></pre>
+ <p class="cap">Dòng [5]: mảng <code>[u16; 4]</code>, nên <code>add(1)</code> nhảy đúng 2 byte, y như số học con trỏ của C.</p>
+
+ <p><b>Edition 2024: thân <code>unsafe fn</code> không còn tự là khối unsafe.</b> Thao tác unsafe bên trong vẫn phải bọc <code>unsafe { }</code>, thiếu thì có cảnh báo:</p>
+<pre class="err"><code><span class="e">warning[E0133]</span>: dereference of raw pointer is unsafe and requires unsafe block
+ --&gt; e6.rs:2:5
+  |
+2 |     *p
+  |     ^^ dereference of raw pointer
+  |
+note: an unsafe function restricts its caller, but its body is safe by default
+  = note: `#[warn(unsafe_op_in_unsafe_fn)]` (part of `#[warn(rust_2024_compatibility)]`) on by default</code></pre>
+ <p>Quy ước nên tập ngay: trước mỗi khối <code>unsafe</code>, viết comment <code>// SAFETY:</code> giải thích <b>vì sao</b> đoạn đó an toàn. Clippy có lint <code>undocumented_unsafe_blocks</code> để bắt buộc việc này.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Thanh ghi MMIO là raw pointer + volatile</div>
+<pre><code>// Trên MCU thật (KHÔNG chạy trên PC: địa chỉ này không hợp lệ → UB)
+const GPIO_OUT: *mut u32 = 0x5000_0504 as *mut u32;   // nRF52
+
+fn led_on(pin: u32) {
+    // SAFETY: GPIO_OUT là thanh ghi hợp lệ của chip, chỉ main loop truy cập.
+    unsafe {
+        let v = core::ptr::read_volatile(GPIO_OUT);
+        core::ptr::write_volatile(GPIO_OUT, v | (1 &lt;&lt; pin));
+    }
+}</code></pre>
+  <p>Compiler không biết phần cứng có thể đổi giá trị thanh ghi bất cứ lúc nào. Ghi thường thì nó có quyền gộp nhiều lần ghi, hoặc bỏ lần đọc thứ hai vì "chưa đổi". Volatile bắt nó phát ra <b>đúng từng</b> lệnh, như <code>volatile uint32_t *</code> trong C. Crate demo dùng một biến cục bộ làm "thanh ghi giả" để chạy được trên PC (dòng [7] ở trên).</p>
+  <p>Thực tế bạn hiếm khi tự viết đoạn này: crate <b>PAC</b> (sinh từ file SVD) và <b>HAL</b> đã bọc raw pointer + volatile thành API an toàn. Gọi hàm C từ Rust (FFI) thì edition 2024 bắt viết <code>unsafe extern "C" { fn strlen(s: *const core::ffi::c_char) -&gt; usize; }</code>.</p>
+ </div>
+ <p>Vậy raw pointer thiếu gì so với smart pointer? Thiếu hết: không tự cấp phát/giải phóng (Box có), không ownership (Box, Rc có), không lifetime, không đếm tham chiếu (Rc có), không kiểm tra mượn lúc chạy (RefCell có), không an toàn giữa thread (<code>Arc</code> + <code>Mutex</code> có). Rust giữ raw pointer chỉ để làm việc với C và phần cứng. Phần còn lại của chương là các smart pointer.</p>
+
+ <h2 id="ch21-2"><small>21.2 <i>· bài 169</i></small>Box&lt;T&gt;: con số đầu tiên trên heap</h2>
+ <p><b>Smart pointer</b> (con trỏ thông minh) là một struct hoạt động như con trỏ (nhờ trait <code>Deref</code>), kèm thêm "trí khôn": tự giải phóng (trait <code>Drop</code>), đếm người dùng chung, hoặc kiểm tra mượn lúc chạy. Slide liệt kê 8 loại: <code>Box&lt;T&gt;</code>, <code>Rc&lt;T&gt;</code>, <code>Arc&lt;T&gt;</code>, <code>Cell&lt;T&gt;</code>, <code>RefCell&lt;T&gt;</code>, <code>Mutex&lt;T&gt;</code>, <code>RwLock&lt;T&gt;</code>, <code>Cow&lt;B&gt;</code>. Chương này học Box, Rc, RefCell (và Cell). Thật ra bạn đã dùng smart pointer từ lâu: <code>String</code> và <code>Vec&lt;T&gt;</code> cũng tự giữ và tự trả vùng heap.</p>
+ <p>Bắt đầu nhỏ thôi: gửi số 100 lên heap.</p>
+ <div class="lcap">Listing 21-2 <span>trích từ projects/s21_169_box_basics/src/main.rs</span></div>
+<pre><code>let mut p: Box&lt;i32&gt; = Box::new(100);
+println!("[1] p = {p}, *p = {}", *p);
+println!("[1] heap address (giá trị của p) = {:p}", p);
+println!("[1] stack address (của biến p)   = {:p}", &amp;p);
+*p = 200;
+println!("[1] sau *p = 200 → p = {p}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_169_box_basics
+[1] p = 100, *p = 100
+[1] heap address (giá trị của p) = <span class="hl">0x254a93d62b0</span>
+[1] stack address (của biến p)   = <span class="hl">0x8ca5dff418</span>
+[1] sau *p = 200 → p = 200</code></pre>
+ <p class="cap">Địa chỉ trên máy bạn sẽ khác. Để ý địa chỉ heap và stack nằm ở hai khu khác hẳn nhau.</p>
+ <p><code>Box::new(100)</code> làm 3 việc: xin 4 byte trên heap, chép 100 vào đó, trả về địa chỉ gói trong <code>Box</code>. Và đây là <b>ownership</b>, không phải mượn: slide nói "<i>p is not just pointing to the data; it also owns it</i>". In thẳng <code>{p}</code> được vì <code>Box&lt;T&gt;</code> cài <code>Display</code> khi <code>T: Display</code>; <code>{:p}</code> với <code>p</code> cho địa chỉ heap, với <code>&amp;p</code> cho địa chỉ biến trên stack.</p>
+ <p>Bấm <b>Bước tiếp</b> để xem Box sống và chết:</p>
+
+ <div class="sim" id="ch21-sim1"></div>
+<script>{
+const {rect,txt,arrow,region,cell,hlfill}=SIM;
+const heap=(v,owner,hl)=>rect(400,84,140,58,{stroke:'var(--acc)',sw:hl?4:3,fill:hl?hlfill('var(--acc)'):'var(--bg)'})+txt(470,122,String(v),{a:'middle',fs:24,w:600})+txt(400,76,'0x500 · 4 byte',{fs:12,c:'var(--mute)'})+txt(400,166,owner,{fs:13,c:'var(--mute)'});
+const v=(y,name,dead,hl)=>cell(40,y,200,58,name,'0x500',{dead:dead,hl:hl,deadText:'(đã move, không dùng được)'});
+SIM.mount('ch21-sim1',{
+ title:'Mô phỏng 21-1 · Vòng đời một Box',sub:'4 byte trên heap · địa chỉ 0x500 là minh họa',W:600,H:300,
+ code:['fn main() {','    let mut p = Box::new(100);','    *p = 200;','    let q = p;          // move','    println!("{q}");      // in 200','}                       // q hết phạm vi'],
+ bg:()=>region(20,40,230,250,'STACK')+region(380,40,200,250,'HEAP'),
+ steps:[
+  {l:2,t:'Gửi đồ',x:'Box::new xin 4 byte trên heap tại 0x500, chép 100 vào. p trên stack chỉ giữ địa chỉ: 8 byte trên PC, 4 byte trên MCU 32-bit.',d:()=>v(70,'p: Box<i32>',0,1)+heap(100,'chủ: p')+arrow(240,99,400,112)},
+  {l:3,t:'Sửa đồ trong tủ',x:'*p = 200 đi theo địa chỉ và sửa thẳng trên heap. Stack không đổi gì. Thiếu chữ mut ở dòng 2 thì compiler chặn (E0594).',d:()=>v(70,'p: Box<i32>',0,0)+heap(200,'chủ: p',1)+arrow(240,99,400,112)},
+  {l:4,t:'Đổi chủ (move)',x:'let q = p chỉ chép tấm vé 0x500 sang q. Món đồ trên heap không nhúc nhích. Từ giờ p không dùng được nữa.',d:()=>v(70,'p: Box<i32>',1,0)+v(160,'q: Box<i32>',0,1)+heap(200,'chủ: q')+arrow(240,189,400,120)},
+  {l:5,t:'Dùng qua chủ mới',x:'println! đi theo q tới heap và in ra 200.',out:'200',d:()=>v(70,'p: Box<i32>',1,0)+v(160,'q: Box<i32>',0,0)+heap(200,'chủ: q',1)+arrow(240,189,400,120)},
+  {l:6,t:'Tự dọn tủ',x:'q hết phạm vi, Rust tự gọi drop và trả 4 byte heap. Không có dòng free nào trong code, nên không thể quên free hay free hai lần.',out:'200',d:()=>txt(135,160,'(frame của main đã xong)',{a:'middle',fs:13,c:'var(--mute)'})+rect(400,84,140,58,{stroke:'var(--mute)',dash:1})+txt(470,119,'đã free',{a:'middle',fs:15,c:'var(--mute)'})+txt(400,76,'0x500',{fs:12,c:'var(--mute)'})}
+ ]});
+}</script>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Quên chữ mut</div>
+<pre class="err"><code><span class="e">error[E0594]</span>: cannot assign to `*p`, as `p` is not declared as mutable
+ --&gt; b1.rs:3:5
+  |
+3 |     *p = 200;
+  |     ^^^^^^^^ cannot assign
+  |
+help: consider changing this to be mutable
+  |
+2 |     let mut p = Box::new(100);
+  |         +++</code></pre>
+  <p>Còn <code>let val = 100; let q = Box::new(val);</code> thì sao? <code>i32</code> là <code>Copy</code> nên <code>val</code> được <b>chép</b> lên heap. <code>val</code> vẫn dùng được và không đổi khi sửa <code>*q</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cùng việc đó trong C và FreeRTOS</div>
+<pre><code>int *p = malloc(sizeof(int));   /* nhớ kiểm tra NULL */
+*p = 100;
+*p = 200;
+free(p);                         /* quên = rò rỉ, gọi 2 lần = hỏng heap */</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C <code>malloc</code></th><th>FreeRTOS</th><th>Rust <code>Box</code></th></tr>
+   <tr><td>Cấp phát</td><td><code>malloc</code></td><td><code>pvPortMalloc</code></td><td><code>Box::new</code></td></tr>
+   <tr><td>Hết bộ nhớ</td><td>tự kiểm tra NULL</td><td>tự kiểm tra NULL</td><td><code>handle_alloc_error</code> (mặc định abort)</td></tr>
+   <tr><td>Giải phóng</td><td>tự gọi <code>free</code></td><td>tự gọi <code>vPortFree</code></td><td><b>tự động</b> khi hết phạm vi (RAII)</td></tr>
+   <tr><td>Quên free / free 2 lần</td><td>dễ xảy ra</td><td>dễ xảy ra</td><td>compiler chặn</td></tr>
+   <tr><td>Dùng sau khi free</td><td>UB</td><td>UB</td><td>compiler chặn (E0382)</td></tr>
+  </table></div>
+ </div>
+
+ <h3>Box chỉ nặng đúng một con trỏ</h3>
+ <p>Dù món đồ trong tủ nặng bao nhiêu, tấm vé vẫn chỉ là một tấm vé:</p>
+ <div class="bars" role="img" aria-label="Big 1024 byte, Box Big 8 byte, i32 4 byte, Box i32 8 byte">
+  <div class="bar"><code>Big</code><div class="tr"><div class="fill b" style="width:100%"></div></div><span class="v">1024 B</span></div>
+  <div class="bar"><code>Box&lt;Big&gt;</code><div class="tr"><div class="fill" style="width:.8%;min-width:3px"></div></div><span class="v">8 B</span></div>
+  <div class="bar"><code>i32</code><div class="tr"><div class="fill b" style="width:.4%;min-width:3px"></div></div><span class="v">4 B</span></div>
+  <div class="bar"><code>Box&lt;i32&gt;</code><div class="tr"><div class="fill" style="width:.8%;min-width:3px"></div></div><span class="v">8 B</span></div>
+ </div>
+ <p class="cap"><b>Hình 21-2.</b> <code>struct Big { samples: [u16; 512] }</code>. Output thật: <code>Big = 1024 B, Box&lt;Big&gt; = 8 B</code>.</p>
+ <ul class="notes">
+  <li>Trên MCU 32-bit (Cortex-M, ESP32) con trỏ chỉ <b>4 byte</b>, nên <code>Box&lt;T&gt;</code> cũng 4 byte.</li>
+  <li><b>(bổ sung)</b> <code>Option&lt;Box&lt;T&gt;&gt;</code> cũng chỉ 8 byte. Box không bao giờ null, nên Rust dùng giá trị null để biểu diễn <code>None</code> (<b>niche optimization</b>).</li>
+  <li><b>(bổ sung)</b> Move một <code>Box&lt;[u8; 1024]&gt;</code> chỉ chép 8 byte con trỏ. Output thật: <code>địa chỉ heap trước/sau move giống nhau: true</code>.</li>
+ </ul>
+
+ <h3>Ai dọn tủ, và dọn lúc nào?</h3>
+ <div class="lcap">Listing 21-3 <span>trích từ projects/s21_169_box_basics/src/main.rs</span></div>
+<pre><code>impl Drop for Frame {
+    fn drop(&amp;mut self) { println!("[5]   drop Frame {} (heap được giải phóng)", self.id); }
+}
+{
+    let _f = Box::new(Frame { id: 1 });
+    println!("[5] trong scope, Frame 1 đang sống trên heap");
+}                                  // ← _f bị drop ở đây
+println!("[5] đã ra khỏi scope");
+let f2 = Box::new(Frame { id: 2 });
+drop(f2);                          // ← trả sớm, không chờ hết hàm
+println!("[5] sau drop(f2)");</code></pre>
+<pre class="term"><code>[5] trong scope, Frame 1 đang sống trên heap
+<span class="hl">[5]   drop Frame 1 (heap được giải phóng)</span>
+[5] đã ra khỏi scope
+<span class="hl">[5]   drop Frame 2 (heap được giải phóng)</span>
+[5] sau drop(f2)</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Box cần một bộ cấp phát heap</div>
+  <p>Trên PC có sẵn. Trên <code>no_std</code> bạn phải <code>extern crate alloc;</code> và khai báo global allocator, ví dụ <code>embedded-alloc</code> (Cortex-M) hay <code>esp-alloc</code> (ESP32), kèm một vùng RAM làm heap. Giống như phải chọn <code>heap_4.c</code> trước khi gọi <code>pvPortMalloc</code>. Nhiều firmware không dùng heap luôn, mà dùng <code>static</code>, mảng cố định hoặc crate <code>heapless</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Mảng lớn có thể đi ngang qua stack</div>
+  <p><code>Box::new([0u8; 8192])</code> có thể dựng mảng 8 KB <b>trên stack trước</b> rồi mới chép lên heap. Task FreeRTOS chỉ có 2–4 KB stack là tràn ngay. Cách an toàn: <code>vec![0u8; 8192].into_boxed_slice()</code> (mục 21.5).</p>
+ </div>
+
+ <h2 id="ch21-3"><small>21.3 <i>· bài 170</i></small>Box&lt;String&gt;: thứ gì bị dời đi?</h2>
+ <p>Một <code>String</code> vốn đã có hai phần: <b>phần đầu</b> 24 byte (<code>ptr</code>, <code>len</code>, <code>cap</code>) và <b>chuỗi ký tự</b> trên heap. <code>String</code> không phải <code>Copy</code>, nên <code>Box::new(s)</code> <b>move</b> <code>s</code> vào Box. Vậy cái gì đi đâu? Bấm từng bước:</p>
+
+ <div class="sim" id="ch21-sim2"></div>
+<script>{
+const {rect,txt,arrow,region,cell,hlfill}=SIM;
+const sbox=(x,y,name,dead,hl)=>rect(x,y,220,74,{stroke:dead?'var(--rule)':hl?'var(--acc)':'var(--ink)',sw:hl?3:2})+txt(x+12,y+22,name,{op:dead?.4:1})+(dead?txt(x+12,y+52,'(đã move vào Box)',{fs:12,c:'var(--mute)'})+`<path d="M${x+8} ${y+8} ${x+212} ${y+66}" stroke="var(--mute)" stroke-width="2" opacity=".5"/>`:txt(x+12,y+46,'ptr …4e70',{fs:13,c:'var(--acc)',w:600})+txt(x+12,y+64,'len 8 · cap 8',{fs:13}));
+const data=(hl)=>rect(330,200,270,58,{stroke:'var(--blue)',sw:hl?4:3,fill:hl?hlfill('var(--blue)'):'var(--bg)'})+txt(465,236,'"Good day"',{a:'middle',fs:18,w:600})+txt(330,192,'…4e70 · 8 byte ký tự',{fs:12,c:'var(--mute)'});
+const meta=(hl)=>rect(330,64,270,74,{stroke:'var(--acc)',sw:hl?4:3,fill:hl?hlfill('var(--acc)'):'var(--bg)'})+txt(342,86,'String (24 byte)',{fs:13,c:'var(--mute)'})+txt(342,110,'ptr …4e70',{fs:13,c:'var(--acc)',w:600})+txt(342,128,'len 8 · cap 8',{fs:13})+txt(330,56,'…c9f0 · vùng heap MỚI',{fs:12,c:'var(--mute)'});
+const link='<path d="M600 104 C640 104 640 229 606 229" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M612 222 600 229 612 236Z" fill="var(--blue)"/>';
+SIM.mount('ch21-sim2',{
+ title:'Mô phỏng 21-2 · Bỏ một String vào Box',sub:'địa chỉ …4e70, …c9f0 lấy từ lần chạy thật',W:660,H:300,
+ code:['let s = String::from("Good day");','let b: Box<String> = Box::new(s);','// println!("{s}");  ⛔ E0382'],
+ bg:()=>region(20,40,250,250,'STACK')+region(310,40,340,250,'HEAP'),
+ steps:[
+  {l:1,t:'String bình thường',x:'Phần đầu 24 byte (ptr, len, cap) của s nằm trên stack. Chuỗi "Good day" nằm trên heap ở …4e70.',d:()=>sbox(36,70,'s: String',0,1)+data(0)+arrow(256,116,330,229,'var(--blue)')},
+  {l:2,t:'Gửi String vào Box',x:'Box::new(s) xin một vùng heap MỚI (…c9f0) và dời 24 byte phần đầu vào đó. b trên stack chỉ còn 8 byte. Chuỗi ký tự vẫn ở …4e70: không bị chép.',d:()=>sbox(36,70,'s: String',1,0)+cell(36,180,200,58,'b: Box<String>','…c9f0',{hl:1})+meta(1)+data(1)+arrow(236,209,330,100)+link},
+  {l:3,t:'s không còn dùng được',x:'Bỏ comment dòng 3 thì compiler báo error[E0382]: borrow of moved value: `s`. s đã move vào Box: đây là cách Rust chặn lỗi dùng-sau-khi-free.',d:()=>sbox(36,70,'s: String',1,0)+txt(146,162,'✕ E0382',{a:'middle',fs:16,w:600,c:'var(--red)'})+cell(36,180,200,58,'b: Box<String>','…c9f0')+meta(0)+data(0)+arrow(236,209,330,100)+link}
+ ]});
+}</script>
+
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `s`
+ --&gt; b2.rs:5:16
+  |
+2 |     let s = String::from("Good day");
+  |         - move occurs because `s` has type `String`, which does not implement the `Copy` trait
+3 |     let boxed_string = Box::new(s);
+  |                                 - value moved here
+4 |     println!("{boxed_string}");
+5 |     println!("{s}");
+  |                ^ value borrowed here after move</code></pre>
+ <p>Đây không phải đoán: chương trình đo địa chỉ thật trước và sau khi gửi, và hai dòng "dữ liệu ký tự" trùng nhau.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_170_box_string
+[1] metadata của s ở (stack) : 0xe808fff140
+[1] dữ liệu ký tự ở (heap)  : <span class="hl">0x251b3274e70</span>
+[3] metadata giờ ở (heap)   : 0x251b327c9f0
+[3] dữ liệu ký tự ở (heap)  : <span class="hl">0x251b3274e70</span>
+[3] dữ liệu ký tự có bị chép? KHÔNG (cùng địa chỉ)
+[4] size_of: String = 24, Box&lt;String&gt; = 8, Box&lt;str&gt; = 16, &amp;str = 16</code></pre>
+ <p class="cap">Trích output thật, bỏ bớt vài dòng.</p>
+
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Box&lt;String&gt; hiếm khi có ích, dùng Box&lt;str&gt; (bổ sung)</div>
+  <p><code>Box&lt;String&gt;</code> phải trỏ hai lần (Box → String → ký tự) và cấp phát heap hai lần cho cùng một chuỗi. Muốn một chuỗi sở hữu mà không sửa nữa, dùng <code>Box&lt;str&gt;</code>: một lần cấp phát, vừa khít độ dài. <code>String::into_boxed_str()</code> cắt capacity thừa; <code>Box&lt;str&gt;::into_string()</code> đổi ngược lại.</p>
+  <div class="scroll"><table>
+   <tr><th>Kiểu</th><th>Trên stack</th><th>Lần cấp phát</th><th>Sửa được?</th></tr>
+   <tr><td><code>String</code></td><td>24 B</td><td>1</td><td>có</td></tr>
+   <tr><td><code>Box&lt;String&gt;</code></td><td>8 B</td><td>2</td><td>có</td></tr>
+   <tr><td><code>Box&lt;str&gt;</code></td><td>16 B (fat pointer)</td><td>1</td><td>không</td></tr>
+   <tr><td><code>&amp;str</code></td><td>16 B</td><td>0 (mượn)</td><td>không</td></tr>
+  </table></div>
+  <p>Trên MCU 64 KB RAM, mỗi lần cấp phát còn tốn header của allocator (4–8 byte) và làm phân mảnh heap. Tên thiết bị đọc một lần lúc khởi động nên để trong <code>Box&lt;str&gt;</code>, hoặc <code>heapless::String&lt;N&gt;</code> nếu không có heap.</p>
+ </div>
+
+ <h2 id="ch21-4"><small>21.4 <i>· bài 171</i></small>DST: món đồ không biết trước kích thước</h2>
+ <p>Compiler cần biết kích thước <b>mọi biến cục bộ</b> để chừa chỗ trong stack frame. Phần lớn kiểu đều <b>Sized</b> (biết cỡ lúc compile): <code>i32</code>, <code>bool</code>, <code>char</code>, struct, enum, <code>[i32; 4]</code>. Nhưng có ba kiểu chỉ biết cỡ <b>lúc chạy</b>, gọi là <b>DST</b> (Dynamically Sized Type): slice <code>[T]</code>, chuỗi <code>str</code>, và trait object <code>dyn Trait</code>.</p>
+<pre><code>let array1 = [1, 2, 3, 4];          // [i32; 4]: 16 byte, Sized
+let slice: [i32] = array1[0..=2];   // ⛔</code></pre>
+<pre class="err"><code><span class="e">error[E0277]</span>: the size for values of type `[i32]` cannot be known at compilation time
+ --&gt; d1.rs:3:9
+  |
+3 |     let slice: [i32] = array1[0..=2];
+  |         ^^^^^ doesn't have a size known at compile-time
+  |
+  = help: the trait `Sized` is not implemented for `[i32]`
+  = note: all local variables must have a statically known size
+help: consider borrowing here
+  |
+3 |     let slice: &amp;[i32] = array1[0..=2];
+  |                +</code></pre>
+ <p>Compiler gợi ý đúng bài: đặt DST <b>sau một con trỏ</b>. Món đồ không biết cỡ thì không để ở quầy được, nhưng tấm vé thì luôn cùng một cỡ. Gọi cho chuẩn: <code>[i32]</code> là slice, <code>&amp;[i32]</code> là slice reference, dù hằng ngày ta gọi chung là "slice".</p>
+ <div class="scroll"><table>
+  <tr><th>Cách dùng</th><th>Slice</th><th>Trait object</th></tr>
+  <tr><td>Sau reference (mượn)</td><td><code>&amp;[T]</code>, <code>&amp;mut [T]</code></td><td><code>&amp;dyn Trait</code>, <code>&amp;mut dyn Trait</code></td></tr>
+  <tr><td>Sau smart pointer (sở hữu)</td><td><code>Box&lt;[T]&gt;</code>, <code>Rc&lt;[T]&gt;</code>, <code>Arc&lt;[T]&gt;</code></td><td><code>Box&lt;dyn Trait&gt;</code></td></tr>
+ </table></div>
+ <p>Con trỏ tới DST là <b>fat pointer</b> (con trỏ béo, 2 word): kích thước của DST nằm <b>trong</b> con trỏ (<code>len</code>) hoặc trong vtable.</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 640 300" role="img" aria-label="Fat pointer của slice gồm ptr và len, fat pointer của trait object gồm data ptr và vtable ptr">
+  <text x="20" y="24" class="lab" font-size="13">&amp;[i32] = ptr + len (16 B)</text>
+  <rect x="20" y="36" width="100" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="34" y="66" font-size="14">ptr</text>
+  <rect x="120" y="36" width="100" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="134" y="66" font-size="14">len = 3</text>
+  <g font-size="16" text-anchor="middle"><rect x="330" y="36" width="56" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="358" y="67">1</text><rect x="386" y="36" width="56" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="414" y="67">2</text><rect x="442" y="36" width="56" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="470" y="67">3</text><rect x="498" y="36" width="56" height="50" fill="var(--bg)" stroke="var(--rule)" stroke-width="2"/><text x="526" y="67" opacity=".5">4</text></g>
+  <text x="330" y="108" font-size="12" style="fill:var(--mute)">array1: slice chỉ "nhìn" 3 phần tử đầu</text>
+  <path d="M100 61 C200 61 250 61 320 61" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M318 54 330 61 318 68Z" fill="var(--acc)"/>
+  <text x="20" y="160" class="lab" font-size="13">Box&lt;dyn InterestCalculator&gt; = data + vtable (16 B)</text>
+  <rect x="20" y="172" width="100" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="34" y="202" font-size="14">data</text>
+  <rect x="120" y="172" width="100" height="50" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="134" y="202" font-size="14">vtable</text>
+  <text x="280" y="164" font-size="12" style="fill:var(--mute)">HEAP</text>
+  <rect x="280" y="172" width="170" height="56" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="292" y="194" font-size="13">SavingsAccount</text><text x="292" y="216" font-size="13">balance, rate</text>
+  <text x="470" y="216" font-size="12" style="fill:var(--mute)">.rodata (không phải heap)</text>
+  <rect x="470" y="224" width="160" height="64" fill="var(--tint)" stroke="var(--blue)" stroke-width="3"/><text x="480" y="244" font-size="12">drop_in_place</text><text x="480" y="262" font-size="12">size, align</text><text x="480" y="280" font-size="12">calculate_interest</text>
+  <path d="M100 190 C190 190 220 196 270 196" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M268 189 280 196 268 203Z" fill="var(--acc)"/>
+  <path d="M200 216 C300 280 380 262 460 258" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M458 251 470 258 458 265Z" fill="var(--blue)"/>
+ </svg></div><figcaption><b>Hình 21-3.</b> Hai loại fat pointer. Slice mang theo <code>len</code>. Trait object mang theo con trỏ tới vtable nằm trong vùng dữ liệu tĩnh; vtable ghi cả size của đối tượng.</figcaption></figure>
+
+ <div class="lcap">Listing 21-4 <span>trích output projects/s21_171_dst</span></div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_171_dst
+[1] i32 = 4 B, [i32; 4] = 16 B, bool = 1 B, char = 4 B
+[2] slice = [1, 2, 3]
+[2] size_of_val(slice) = 12 B (dữ liệu, biết lúc chạy), size_of::&lt;&amp;[i32]&gt;() = 16 B
+[3] &amp;i32          = 8 B (thin)
+[3] &amp;[i32]        = 16 B (ptr + len)
+[3] &amp;str          = 16 B (ptr + len)
+[3] Box&lt;[i32]&gt;    = 16 B (ptr + len)
+[3] &amp;dyn Display  = 16 B (ptr + vtable)
+[4] size_of_val("UART") = 4, size_of::&lt;String&gt;() = 24</code></pre>
+ <ul class="notes">
+  <li><code>size_of::&lt;T&gt;()</code> cần <code>T: Sized</code>. <code>size_of_val(&amp;x)</code> đo <b>lúc chạy</b> nên dùng được cho DST: 3 phần tử × 4 byte = 12.</li>
+  <li><code>str</code> cũng là DST: <code>"UART"</code> có kiểu <code>&amp;'static str</code>, trỏ vào chuỗi trong <code>.rodata</code>. Còn <code>String</code> thì Sized (24 B), vì nó chỉ giữ ptr, len, cap.</li>
+ </ul>
+
+ <h3>Trait <code>Sized</code> và <code>?Sized</code> (bổ sung)</h3>
+ <p>Mọi tham số generic <b>ngầm</b> có bound <code>T: Sized</code>. Vì vậy hàm này không nhận được slice:</p>
+<pre><code>fn print&lt;T: Debug&gt;(x: &amp;T) { println!("{x:?}"); }
+print(&amp;a[..]);  // ⛔</code></pre>
+<pre class="err"><code><span class="e">error[E0277]</span>: the size for values of type `[{integer}]` cannot be known at compilation time
+ --&gt; d2.rs:5:11
+  |
+5 |     print(&amp;a[..]);
+  |     ----- ^^^^^^ doesn't have a size known at compile-time
+  |     |
+  |     required by a bound introduced by this call
+  |
+  = help: the trait `Sized` is not implemented for `[{integer}]`
+note: required by an implicit `Sized` bound in `print`
+help: consider relaxing the implicit `Sized` restriction
+  |
+2 | fn print&lt;T: Debug + ?Sized&gt;(x: &amp;T) { println!("{x:?}"); }
+  |                   ++++++++</code></pre>
+ <p><code>?Sized</code> nghĩa là "<b>có thể</b> không Sized". Khi đó <code>T</code> chỉ dùng được sau con trỏ, và hàm nhận được cả <code>[i32]</code>, <code>str</code>, <code>dyn Trait</code>:</p>
+<pre class="term"><code>[5] [1, 2, 3, 4] (size_of_val = 16 B)
+[5] "hello" (size_of_val = 5 B)
+[5] "SPI" (size_of_val = 24 B)
+[5] 42 (size_of_val = 4 B)
+[6] checksum 4 B = 0x14, 64 B = 0xe0</code></pre>
+ <p><b>(bổ sung, nâng cao)</b> Struct có field <b>cuối</b> là DST thì cả struct thành DST, ví dụ <code>struct Packet { len: u16, data: [u8] }</code>. Chỉ dùng được qua con trỏ, tạo ra khá phức tạp. Ít gặp, biết là có là đủ.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">HAL nhận slice, không nhận mảng</div>
+  <p><code>spi.write(&amp;[u8])</code>, <code>uart.read(&amp;mut [u8])</code>: một hàm dùng cho buffer mọi độ dài (dòng [6] ở trên là hàm <code>checksum(&amp;[u8])</code> chạy cho cả mảng 4 và 64 byte). Trên MCU 32-bit, fat pointer = 2 × 4 = <b>8 byte</b>, truyền trong 2 thanh ghi (r0 = ptr, r1 = len).</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">(uint8_t *buf, size_t len) không bao giờ lệch nhau</div>
+  <p>Trong C bạn truyền con trỏ và độ dài thành hai tham số riêng, và không ai cấm bạn truyền nhầm <code>len</code> của buffer khác. <code>&amp;[u8]</code> gói hai thứ đó làm một, sinh ra cùng nhau, nên không lệch được.</p>
+ </div>
+
+ <h2 id="ch21-5"><small>21.5 <i>· bài 172</i></small>Box&lt;[T]&gt;: mảng sở hữu, chốt cỡ lúc chạy</h2>
+ <p>"Box của bất cứ thứ gì cũng có kích thước cố định": <code>Box&lt;[T]&gt;</code> là fat pointer 16 byte (ptr + len), sở hữu một mảng trên heap.</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Borrowed <code>&amp;[T]</code></th><th>Owned <code>Box&lt;[T]&gt;</code></th></tr>
+  <tr><td>Sở hữu dữ liệu?</td><td>không, mượn</td><td>có, trên heap</td></tr>
+  <tr><td>Ràng buộc lifetime</td><td>dữ liệu gốc phải sống lâu hơn</td><td>không</td></tr>
+  <tr><td>Giải phóng</td><td>chủ gốc lo</td><td>tự động khi drop</td></tr>
+  <tr><td>Dùng khi</td><td>đọc/xử lý một phần mảng, Vec</td><td>cần dữ liệu độc lập, trả ra khỏi hàm</td></tr>
+ </table></div>
+ <div class="lcap">Listing 21-5 <span>trích từ projects/s21_172_boxed_slice/src/main.rs</span></div>
+<pre><code>let array1 = [1, 2, 3, 4, 5, 6];
+let borrowed: &amp;[i32] = &amp;array1[0..=2];                         // mượn
+let s1: Box&lt;[i32]&gt; = Box::from(&amp;array1[0..=5]);               // COPY lên heap
+let s1b: Box&lt;[i32]&gt; = array1[0..=2].to_vec().into_boxed_slice(); // slice → Vec → Box&lt;[T]&gt;
+let owned_sub: Box&lt;[i32]&gt; = s1[0..=1].to_vec().into_boxed_slice(); // cấp phát mới
+let s2: &amp;[i32] = &amp;s1[3..=4];                                   // mượn một đoạn heap của s1</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_172_boxed_slice
+[1] borrowed = [1, 2, 3], trỏ vào array1? true
+[2] s1 = [1, 2, 3, 4, 5, 6], trỏ vào array1? <span class="hl">false (đã copy lên heap)</span>
+[2] s1b = [1, 2, 3]
+[3] owned_sub = [1, 2], s2 = [4, 5]
+[3] s2 nằm trong khối heap của s1? true
+[4] size_of: Vec&lt;i32&gt; = 24, Box&lt;[i32]&gt; = 16, &amp;[i32] = 16
+[4] v: len = 3, cap = 16
+[4] frozen = [10, 20, 30], len = 3
+[4] again = [10, 20, 30, 40]
+[5] from_vec = [1, 2, 3], collected = [1, 4, 9, 16]
+[6] top_n = [9, 8, 7]
+[7] rx_buf: len = 256, rx_buf[0] = 0x7e, sum = 126</code></pre>
+ <ul class="notes">
+  <li><code>Box::from(&amp;[T])</code> <b>chép</b> phần tử lên heap: <code>s1</code> không còn dính gì tới <code>array1</code>.</li>
+  <li><code>s2</code> chỉ mượn một đoạn bên trong khối heap của <code>s1</code>; <code>owned_sub</code> là một khối heap riêng.</li>
+  <li>Các cách tạo khác: <code>vec.into()</code>, <code>Box::&lt;[T]&gt;::from(vec)</code>, <code>iter.collect::&lt;Box&lt;[T]&gt;&gt;()</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Range trong video không nhất quán</div>
+  <p>Giảng viên đổi range giữa chừng (<code>s1</code> lúc chỉ có 3 phần tử nhưng lại lấy <code>[3..=4]</code>). Code ở đây cho <code>s1</code> đủ 6 phần tử để các range hợp lệ.</p>
+ </div>
+
+ <h3><code>Box&lt;[T]&gt;</code> hay <code>Vec&lt;T&gt;</code>? (bổ sung)</h3>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>Vec&lt;T&gt;</code></th><th><code>Box&lt;[T]&gt;</code></th></tr>
+  <tr><td>Trên stack</td><td>24 B (ptr, len, cap)</td><td>16 B (ptr, len)</td></tr>
+  <tr><td>Thêm/bớt phần tử</td><td><code>push</code>, <code>pop</code></td><td>không, cố định</td></tr>
+  <tr><td>Heap</td><td>có thể dư capacity</td><td>vừa khít <code>len</code></td></tr>
+  <tr><td>Chuyển đổi</td><td><code>v.into_boxed_slice()</code> (co capacity, có thể cấp phát lại)</td><td><code>b.into_vec()</code></td></tr>
+ </table></div>
+<pre class="err"><code><span class="e">error[E0599]</span>: no method named `push` found for struct `Box&lt;[i32]&gt;` in the current scope
+ --&gt; f2.rs:3:7
+  |
+3 |     b.push(3);
+  |       ^^^^ method not found in `Box&lt;[i32]&gt;`</code></pre>
+ <p><b>Lý do thật sự cần bản sở hữu:</b> hàm không thể trả về slice mượn từ dữ liệu cục bộ.</p>
+<pre class="err"><code><span class="e">error[E0515]</span>: cannot return value referencing local variable `v`
+ --&gt; f1.rs:3:5
+  |
+3 |     &amp;v[0..3]
+  |     ^-^^^^^^
+  |     ||
+  |     |`v` is borrowed here
+  |     returns a value referencing data owned by the current function</code></pre>
+ <p>Sửa: trả về <code>Box&lt;[i32]&gt;</code> hoặc <code>Vec&lt;i32&gt;</code>, như hàm <code>top_n</code> (dòng [6]).</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Buffer cỡ đọc từ cấu hình, chốt sau khi init</div>
+  <p>Độ dài DMA, kích thước ring buffer RX đọc từ flash lúc khởi động: <code>vec![0u8; len].into_boxed_slice()</code> cấp phát <b>một lần</b>, nhỏ hơn Vec 8 byte, và không ai <code>push</code> nhầm làm cấp phát lại giữa chừng (dòng [7]). Cách này cũng tạo dữ liệu thẳng trên heap, không đi qua mảng tạm trên stack như <code>Box::new([0u8; N])</code>. Không có allocator thì dùng <code>static</code> buffer hoặc <code>heapless::Vec&lt;u8, N&gt;</code>.</p>
+ </div>
+
+ <h2 id="ch21-6"><small>21.6 <i>· bài 173–174</i></small>Box&lt;dyn Trait&gt; và Vec chứa nhiều kiểu</h2>
+ <p><code>dyn InterestCalculator</code> là DST thứ hai: compiler không biết đằng sau là <code>SavingsAccount</code> (16 B) hay <code>FixedDeposit</code> (24 B). Nên nó phải đứng sau con trỏ, mượn (<code>&amp;dyn</code>) hoặc sở hữu (<code>Box&lt;dyn&gt;</code>).</p>
+ <div class="lcap">Listing 21-6 <span>trích từ projects/s21_173_box_dyn_trait/src/main.rs</span></div>
+<pre><code>trait InterestCalculator { fn calculate_interest(&amp;self) -&gt; f64; }
+
+fn display_interest_ref(account: &amp;dyn InterestCalculator) {
+    println!("[1] Interest: {:.2}", account.calculate_interest());
+}
+fn display_interest(account: Box&lt;dyn InterestCalculator&gt;) {
+    println!("[2] Interest: {:.2}", account.calculate_interest());
+}
+
+let savings_box = Box::new(SavingsAccount { balance: 10_000.0, rate: 4.0 });
+display_interest_ref(&amp;*savings_box); // mượn nội dung box, không move
+display_interest(savings_box);       // Box&lt;SavingsAccount&gt; → Box&lt;dyn ...&gt;, move vào hàm</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_173_box_dyn_trait
+[1] Interest: 400.00
+[1] Interest: 10500.00
+[1] Interest: 400.00
+[2] Interest: 400.00
+[2] Interest: 10500.00
+[3] Interest (generic): 400.00
+[3] Interest (generic): 10500.00
+[4] Box&lt;SavingsAccount&gt; = 8 B, Box&lt;dyn InterestCalculator&gt; = 16 B, &amp;dyn = 16 B
+[5] open_account("savings") → interest 40.00
+[5] open_account("fd") → interest 140.00</code></pre>
+ <ul class="notes">
+  <li><b>Unsized coercion:</b> <code>Box&lt;SavingsAccount&gt;</code> tự ép thành <code>Box&lt;dyn InterestCalculator&gt;</code> vì <code>SavingsAccount: InterestCalculator</code>. Lúc ép, compiler gắn thêm con trỏ vtable: 8 B thành 16 B (dòng [4], Hình 21-3).</li>
+  <li><b>Dynamic dispatch:</b> trong hàm, compiler không biết kiểu cụ thể. Lúc chạy, Rust tra <code>calculate_interest</code> trong vtable mà fat pointer mang theo.</li>
+  <li>Vtable nằm trong vùng dữ liệu tĩnh; con trỏ tới nó nằm <b>trong fat pointer</b>, không nằm trên heap.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">display_interest không phải hàm generic</div>
+  <p>Giảng viên gọi <code>display_interest</code> là "generic function". Sai: nó chỉ có <b>một</b> bản mã máy, dispatch lúc chạy qua vtable. Hàm generic thật là <code>fn f&lt;T: Trait&gt;(a: &amp;T)</code> (dòng [3]).</p>
+  <div class="scroll"><table>
+   <tr><th></th><th><code>fn f(a: &amp;dyn Trait)</code></th><th><code>fn f&lt;T: Trait&gt;(a: &amp;T)</code> / <code>&amp;impl Trait</code></th></tr>
+   <tr><td>Dispatch</td><td>động (vtable)</td><td>tĩnh (monomorphization)</td></tr>
+   <tr><td>Số bản mã máy</td><td>1</td><td>1 bản cho mỗi kiểu</td></tr>
+   <tr><td>Tốc độ</td><td>thêm 1 lần gọi gián tiếp, khó inline</td><td>nhanh nhất, inline được</td></tr>
+   <tr><td>Kích thước binary</td><td>nhỏ</td><td>lớn hơn khi nhiều kiểu</td></tr>
+   <tr><td>Nhiều kiểu trong 1 Vec</td><td>được</td><td>không</td></tr>
+  </table></div>
+ </div>
+
+ <p><b>(bổ sung) Box truyền theo giá trị là move.</b> Gọi hai lần là gặp E0382. Hàm chỉ cần đọc thì nhận <code>&amp;dyn Trait</code>; Clippy cũng cảnh báo <code>boxed_local</code> khi hàm nhận Box mà không cần ownership.</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: use of moved value: `a`
+  --&gt; t4.rs:12:10
+   |
+10 |     let a = Box::new(A);
+   |         - move occurs because `a` has type `Box&lt;A&gt;`, which does not implement the `Copy` trait
+11 |     show(a);
+   |          - value moved here
+12 |     show(a);
+   |          ^ value used here after move</code></pre>
+ <p><b>(bổ sung) Khi nào bắt buộc <code>Box&lt;dyn Trait&gt;</code>?</b> Khi kiểu được chọn <b>lúc chạy</b>, ví dụ một factory. <code>impl Trait</code> không làm được vì nó vẫn là <b>một</b> kiểu cụ thể, và compiler gợi ý đúng thuốc:</p>
+<pre class="err"><code><span class="e">error[E0308]</span>: `if` and `else` have incompatible types
+ --&gt; t4.rs:6:33
+  |
+6 |     if kind == "a" { A } else { B }
+  |                      -          ^ expected `A`, found `B`
+  |                      |
+  |                      expected because of this
+  |
+help: you could change the return type to be a boxed trait object
+  |
+5 - fn make(kind: &amp;str) -&gt; impl Calc {
+5 + fn make(kind: &amp;str) -&gt; Box&lt;dyn Calc&gt; {</code></pre>
+ <p>Hàm <code>open_account(kind, amount) -&gt; Box&lt;dyn InterestCalculator&gt;</code> trong crate làm đúng như vậy (dòng [5]).</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Vtable chính là "driver ops" bạn vẫn viết tay</div>
+<pre><code>typedef struct {
+    float (*calculate_interest)(const void *self);
+} interest_ops_t;                         // ≈ vtable
+
+typedef struct {
+    const interest_ops_t *ops;            // ≈ con trỏ vtable
+    void *ctx;                            // ≈ con trỏ dữ liệu
+} account_t;                              // ≈ &amp;dyn InterestCalculator (fat pointer)
+
+float r = acc.ops-&gt;calculate_interest(acc.ctx);</code></pre>
+  <p>Rust tự sinh vtable, tự ép kiểu, và đảm bảo <code>ctx</code> đúng kiểu. Trong C, <code>void *</code> sai kiểu chỉ lộ ra lúc chạy.</p>
+ </div>
+
+ <h3>Vec chứa nhiều kiểu (bài 174)</h3>
+ <p>Vec lưu phần tử <b>liền nhau, cùng cỡ</b>: phần tử <code>i</code> nằm ở <code>ptr + i * size_of::&lt;T&gt;()</code>. <code>Vec&lt;dyn Shape&gt;</code> vì thế không thể có:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: the size for values of type `dyn Shape` cannot be known at compilation time
+   --&gt; t1.rs:7:17
+    |
+  7 |     let shapes: Vec&lt;dyn Shape&gt; = vec![Circle { r: 1.0 }, Square { s: 2.0 }];
+    |                 ^^^^^^^^^^^^^^ doesn't have a size known at compile-time
+    |
+    = help: the trait `Sized` is not implemented for `dyn Shape`
+note: required by an implicit `Sized` bound in `Vec`
+
+<span class="e">error[E0308]</span>: mismatched types
+ --&gt; t1.rs:7:58
+  |
+7 |     let shapes: Vec&lt;dyn Shape&gt; = vec![Circle { r: 1.0 }, Square { s: 2.0 }];
+  |                                                          ^^^^^^^^^^^^^^^^^ expected `Circle`, found `Square`</code></pre>
+ <p>Giải pháp: cất <b>vé</b> (fat pointer, cùng 16 byte) thay vì cất món đồ. Có hai kiểu vé:</p>
+ <ul class="plain">
+  <li><b>Cách 1, <code>Vec&lt;&amp;dyn Shape&gt;</code></b>: mượn. Đối tượng phải sống lâu hơn Vec.</li>
+  <li><b>Cách 2, <code>Vec&lt;Box&lt;dyn Shape&gt;&gt;</code></b>: sở hữu, sống độc lập, <code>push</code> thêm lúc chạy được, trả ra khỏi hàm được.</li>
+ </ul>
+ <div class="lcap">Listing 21-7 <span>trích từ projects/s21_174_hetero_vec/src/main.rs</span></div>
+<pre><code>let mut boxed: Vec&lt;Box&lt;dyn Shape&gt;&gt; = vec![
+    Box::new(Circle { radius: 1.0 }),
+    Box::new(Square { side: 2.0 }),
+];
+boxed.push(Box::new(Circle { radius: 2.0 })); // thêm lúc chạy
+boxed.extend(default_shapes());               // hàm trả Vec&lt;Box&lt;dyn Shape&gt;&gt;
+for shape in &amp;boxed {
+    shape.draw();
+}
+let total: f64 = boxed.iter().map(|s| s.area()).sum();</code></pre>
+<pre class="term"><code>[3] Vec&lt;Box&lt;dyn Shape&gt;&gt;:
+    Drawing a circle with radius 1
+    Drawing a square with side 2
+    Drawing a circle with radius 2
+    Drawing a circle with radius 0.5
+    Drawing a square with side 1
+[3] 5 hình, tổng diện tích = 21.49
+[4] mỗi phần tử Box&lt;dyn Shape&gt; = 16 B, Circle = 8 B, Square = 8 B
+[4] boxed[0] → dữ liệu heap ở 0x2d6da194e70
+[4] boxed[1] → dữ liệu heap ở 0x2d6da194e90
+[4] boxed[2] → dữ liệu heap ở 0x2d6da194eb0
+[5] enum: size_of::&lt;ShapeEnum&gt;() = 16 B, tổng diện tích = 7.14 (không heap)</code></pre>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 640 290" role="img" aria-label="Vec trên stack trỏ tới buffer chứa ba fat pointer, mỗi cái trỏ tới một đối tượng riêng trên heap và một vtable dùng chung theo kiểu">
+  <text x="20" y="22" class="lab" font-size="13">STACK</text>
+  <rect x="20" y="32" width="110" height="96" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="30" y="52" font-size="13">boxed: Vec</text><text x="30" y="76" font-size="13">ptr</text><text x="30" y="98" font-size="13">len = 3</text><text x="30" y="120" font-size="13">cap</text>
+  <text x="180" y="22" class="lab" font-size="13">HEAP: buffer của Vec (mỗi ô 16 B)</text>
+  <g font-size="12"><rect x="180" y="32" width="68" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="188" y="57">data</text><rect x="248" y="32" width="68" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="256" y="57">vtable</text><rect x="316" y="32" width="68" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="324" y="57">data</text><rect x="384" y="32" width="68" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="392" y="57">vtable</text><rect x="452" y="32" width="68" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="460" y="57">data</text><rect x="520" y="32" width="68" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="528" y="57">vtable</text></g>
+  <path d="M62 70 C110 70 130 52 170 52" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M168 46 180 52 168 58Z" fill="var(--ink)"/>
+  <text x="180" y="132" class="lab" font-size="13">HEAP: mỗi đối tượng một khối</text>
+  <g font-size="13"><rect x="180" y="142" width="110" height="46" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="190" y="162">Circle</text><text x="190" y="180">radius 1.0</text><rect x="316" y="142" width="110" height="46" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="326" y="162">Square</text><text x="326" y="180">side 2.0</text><rect x="452" y="142" width="110" height="46" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="462" y="162">Circle</text><text x="462" y="180">radius 2.0</text></g>
+  <g stroke="var(--acc)" stroke-width="2" fill="none"><path d="M214 72 L232 142"/><path d="M350 72 L368 142"/><path d="M486 72 L504 142"/></g>
+  <text x="180" y="226" class="lab" font-size="13">.rodata: mỗi KIỂU một vtable, dùng chung</text>
+  <g font-size="13"><rect x="180" y="236" width="170" height="40" fill="var(--tint)" stroke="var(--blue)" stroke-width="3"/><text x="192" y="261">vtable Circle</text><rect x="400" y="236" width="170" height="40" fill="var(--tint)" stroke="var(--blue)" stroke-width="3"/><text x="412" y="261">vtable Square</text></g>
+  <g stroke="var(--blue)" stroke-width="2" fill="none" stroke-dasharray="6 5"><path d="M282 72 C300 120 140 200 240 236"/><path d="M418 72 C440 110 470 200 470 236"/><path d="M554 72 C610 130 610 200 330 236"/></g>
+ </svg></div><figcaption><b>Hình 21-4.</b> <code>Vec&lt;Box&lt;dyn Shape&gt;&gt;</code> với 3 phần tử: 1 khối buffer chứa 3 fat pointer, cộng 3 khối cho 3 đối tượng, tổng 4 lần cấp phát. Vtable thì mỗi kiểu chỉ có một bản.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Bẫy lifetime của Vec&lt;&amp;dyn Shape&gt; (bổ sung)</div>
+  <p>Ví dụ <code>vec![&amp;Circle { radius: 1.0 }, &amp;Square { side: 2.0 }]</code> của giảng viên chạy được là nhờ <b>constant promotion</b>: giá trị toàn hằng số nên compiler đặt nó vào bộ nhớ tĩnh, <code>&amp;</code> thành <code>&amp;'static</code>. Thay bằng một giá trị lúc chạy là thành temporary, bị drop cuối câu lệnh:</p>
+<pre class="err"><code><span class="e">error[E0716]</span>: temporary value dropped while borrowed
+  --&gt; t2.rs:10:42
+   |
+10 |     let shapes2: Vec&lt;&amp;dyn Shape&gt; = vec![&amp;Circle { r }, &amp;Square { s: r }];
+   |                                          ^^^^^^^^^^^^                   - temporary value is freed at the end of this statement
+   |                                          |
+   |                                          creates a temporary value which is freed while still in use
+11 |     for s in shapes2.iter() { s.draw(); }
+   |              ------- borrow later used here</code></pre>
+  <p>Phải tạo biến riêng (<code>let c = Circle { radius: r };</code>) rồi mới <code>&amp;c</code>. Và không thể trả <code>Vec&lt;&amp;dyn Shape&gt;</code> trỏ vào biến cục bộ ra khỏi hàm (E0515).</p>
+ </div>
+ <p><b>(bổ sung) Hạn chế:</b> qua <code>Box&lt;dyn Shape&gt;</code> chỉ gọi được method của trait, không đọc thẳng <code>radius</code> được. Muốn "ép xuống" kiểu cụ thể phải dùng <code>std::any::Any</code> + <code>downcast_ref</code>. Phải làm vậy thường xuyên thì enum hợp hơn:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>Vec&lt;Box&lt;dyn Shape&gt;&gt;</code></th><th><code>[ShapeEnum; N]</code> / <code>Vec&lt;ShapeEnum&gt;</code></th></tr>
+  <tr><td>Tập kiểu</td><td><b>mở</b>: crate khác thêm kiểu mới được</td><td><b>đóng</b>: phải sửa enum</td></tr>
+  <tr><td>Heap</td><td>1 + N lần cấp phát</td><td>0 (mảng) hoặc 1 (Vec)</td></tr>
+  <tr><td>Gọi method</td><td>qua vtable</td><td><code>match</code>, inline được</td></tr>
+  <tr><td>Cỡ phần tử</td><td>16 B + đối tượng riêng</td><td>biến thể lớn nhất + tag</td></tr>
+  <tr><td><code>no_std</code> không alloc</td><td>không</td><td>được</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Danh sách driver, task, màn hình menu</div>
+  <p><code>Vec&lt;Box&lt;dyn Sensor&gt;&gt;</code> tiện nhưng cần heap. Không có heap: <code>static SCREENS: [&amp;dyn Screen; 3] = [&amp;HOME, &amp;SETTINGS, &amp;ABOUT];</code>, hoặc <code>heapless::Vec&lt;&amp;'static dyn Task, 8&gt;</code>, hoặc enum dispatch <code>enum AnySensor { Tmp(Tmp117), Bme(Bme280) }</code>. Firmware nhỏ hay chọn enum: không vtable, không heap, <code>match</code> exhaustive nhắc bạn xử lý màn hình mới. Chi phí dyn là 1 lần đọc vtable + gọi gián tiếp, thường không đáng kể, trừ khi nằm trong ISR gọi 100 kHz.</p>
+ </div>
+
+ <h2 id="ch21-7"><small>21.7 <i>· bài 175</i></small>Giao vé cho C: into_raw và from_raw</h2>
+ <p><b>FFI</b> (Foreign Function Interface) là gọi qua lại giữa Rust và C. C không biết <code>Box</code>, chỉ biết con trỏ. Vậy cần cách đổi Box thành raw pointer và ngược lại.</p>
+ <div class="lcap">Listing 21-8 <span>trích từ projects/s21_175_box_raw/src/main.rs</span></div>
+<pre><code>let boxed_int = Box::new(100);
+let raw_ptr: *mut i32 = Box::into_raw(boxed_int); // boxed_int bị TIÊU THỤ
+// SAFETY: raw_ptr đến từ into_raw, còn hợp lệ.
+unsafe { *raw_ptr += 1; }
+
+let const_ptr = raw_ptr as *const i32;
+// SAFETY: const_ptr thực chất là raw_ptr từ into_raw; chỉ from_raw MỘT lần.
+unsafe {
+    let b = Box::from_raw(const_ptr as *mut i32);
+    println!("[2] lấy lại Box: {b} ở {:p} → sẽ free khi ra khỏi khối", b);
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_175_box_raw
+[1] box ở 0x1aec09b7670, raw_ptr = 0x1aec09b7670
+[1] *raw_ptr = 101
+[2] lấy lại Box: 101 ở 0x1aec09b7670 → sẽ free khi ra khỏi khối
+[3] into_raw Sensor 1...
+[3] (chưa thấy drop — bộ nhớ đang 'mồ côi')
+[3] đọc qua raw: id = 1
+<span class="hl">    drop Sensor 1</span>
+[3] sau from_raw + drop
+[4] leaked Sensor id = 10 (không bao giờ drop)
+[5] boxed_i32: len = 100, sum = 1000
+[6] size_of::&lt;*mut [u8]&gt;() = 16 B (ptr + len), size_of::&lt;*mut u8&gt;() = 8 B
+[6] gửi cho C: ptr = 0x1aec09c1f60, len = 4
+[7] counter = 3</code></pre>
+ <ul class="notes">
+  <li><code>Box::into_raw(b)</code> <b>tiêu thụ</b> Box, trả <code>*mut T</code> cùng địa chỉ. Rust <b>thôi quản lý</b> vùng nhớ: raw pointer ra khỏi scope thì không có gì được giải phóng. Không trả lại là <b>leak</b>. Dòng [3]: Sensor 1 không in <code>drop</code> cho tới khi <code>from_raw</code>.</li>
+  <li><code>Box::from_raw(p)</code> (unsafe) cho Box sở hữu lại; Box drop là free. Nó nhận <code>*mut T</code>; đưa <code>*const</code> vào thì gặp <code>error[E0308]: mismatched types … types differ in mutability</code>, sửa bằng <code>as *mut i32</code>.</li>
+  <li><b>(bổ sung)</b> <code>Box::leak(b) -&gt; &amp;'static mut T</code>: cố ý không bao giờ free. Hợp với dữ liệu khởi tạo một lần, sống suốt chương trình (cấu hình, driver singleton). Leak có chủ đích không phải bug (dòng [4]).</li>
+  <li><code>into_raw</code> trên <code>Box&lt;[T]&gt;</code> cho ra <b>fat</b> raw pointer <code>*mut [T]</code> (16 B); đưa cho C thì tách thành <code>(ptr as *mut T, len)</code> (dòng [6]). Nhắc lại: dùng <code>Vec</code> khi số phần tử thay đổi, <code>Box&lt;[T]&gt;</code> khi cỡ đã chốt.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">In ra 0 sau khi free không có nghĩa là "an toàn"</div>
+  <p>Trong video, giảng viên đọc <code>*raw_ptr</code> <b>sau khi</b> Box đã drop và thấy in ra <code>0</code>. Đó là <b>use-after-free, UB</b>: lần này in 0 là may, lần khác có thể in giá trị cũ, rác, hoặc crash. Sách này <b>không chạy</b> code UB. Công cụ <b>Miri</b> (<code>cargo +nightly miri run</code>) sẽ báo ngay lỗi use-after-free.</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th>Lỗi chết người</th><th>Code</th><th>Hậu quả</th></tr>
+  <tr><td>Use-after-free</td><td><code>from_raw(p)</code> → drop → đọc <code>*p</code></td><td>UB</td></tr>
+  <tr><td>Double free</td><td><code>from_raw(p)</code> hai lần</td><td>UB: heap hỏng</td></tr>
+  <tr><td>Leak</td><td><code>into_raw</code> mà không bao giờ <code>from_raw</code></td><td>mất bộ nhớ (an toàn nhưng phí)</td></tr>
+  <tr><td>Sai allocator/kiểu</td><td><code>from_raw</code> con trỏ từ <code>malloc</code> của C</td><td>UB</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Quy tắc vàng</div>
+  <p>Mỗi <code>into_raw</code> khớp với <b>đúng một</b> <code>from_raw</code>, cùng kiểu <code>T</code>. <code>into_raw</code> = "C ơi, giữ hộ"; <code>from_raw</code> = "trả lại cho Rust".</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Opaque handle kiểu xQueueCreate / vQueueDelete (bổ sung)</div>
+<pre><code>#[unsafe(no_mangle)]
+pub extern "C" fn counter_new() -&gt; *mut Counter {
+    Box::into_raw(Box::new(Counter { value: 0 }))      // trao ownership cho C
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn counter_inc(c: *mut Counter) -&gt; u32 {
+    let c = unsafe { &amp;mut *c };                         // mượn tạm
+    c.value += 1;
+    c.value
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn counter_free(c: *mut Counter) {
+    if c.is_null() { return; }
+    drop(unsafe { Box::from_raw(c) });                  // nhận lại, free
+}</code></pre>
+  <p>C chỉ thấy một con trỏ "mờ": không biết bên trong <code>Counter</code> có gì. <code>#[unsafe(no_mangle)]</code> là cú pháp edition 2024 để giữ nguyên tên hàm cho C gọi. Crate demo gọi thẳng từ Rust (dòng [7]: <code>counter = 3</code>).</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Buffer DMA và void *user_data</div>
+  <p>Giao buffer cho driver C/DMA: <code>into_raw</code> khi giao, <code>from_raw</code> trong callback "transfer complete". Ownership đi theo buffer, nên không ai dùng nhầm khi DMA đang ghi. API C nhận <code>void *user_data</code>: truyền <code>Box::into_raw(ctx) as *mut c_void</code>, trong callback ép ngược <code>&amp;mut *(p as *mut Ctx)</code>, và <code>from_raw</code> khi hủy đăng ký.</p>
+ </div>
+
+ <h2 id="ch21-8"><small>21.8 <i>· bài 176</i></small>Mượn Box thành raw pointer, và unsafe thật sự làm gì</h2>
+ <p><code>into_raw</code> giao hẳn tấm vé. Nếu chỉ cần raw pointer <b>trong chốc lát</b> (truyền vào một hàm C), hãy <b>mượn</b> nội dung Box: Box vẫn là chủ và vẫn tự free.</p>
+ <div class="lcap">Listing 21-9 <span>trích từ projects/s21_176_borrow_box/src/main.rs</span></div>
+<pre><code>let mut boxed_int = Box::new(100);
+let immutable_raw_ptr = &amp;*boxed_int as *const i32; // Box → i32 → &amp;i32 → *const i32
+// SAFETY: boxed_int còn sống, chưa có ghi nào sau khi lấy con trỏ.
+unsafe { println!("[1] *immutable_raw_ptr = {}", *immutable_raw_ptr); }
+
+let mutable_raw_ptr = &amp;mut *boxed_int as *mut i32;  // &amp;mut i32 → *mut i32
+// SAFETY: boxed_int còn sống; chỉ truy cập qua mutable_raw_ptr ở đây.
+unsafe {
+    *mutable_raw_ptr = 200;
+    println!("[1] *mutable_raw_ptr = {}", *mutable_raw_ptr);
+}
+println!("[1] boxed_int vẫn sở hữu: {boxed_int}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_176_borrow_box
+[1] *immutable_raw_ptr = 100
+[1] *mutable_raw_ptr = 200
+[1] boxed_int vẫn sở hữu: 200
+[2] ghi qua p, đọc qua q = 300
+[2] Box::as_mut_ptr → boxed_int = 301
+[4] đọc trong scope của Box: 5
+[5] driver ghi 4 byte: [160, 161, 162, 163]</code></pre>
+ <p>Đọc <code>&amp;*boxed_int</code> từ trong ra: <code>boxed_int</code> là <code>Box&lt;i32&gt;</code> → <code>*boxed_int</code> là <code>i32</code> → <code>&amp;*boxed_int</code> là <code>&amp;i32</code> → <code>as *const i32</code>. Giảng viên viết <code>&amp;mut boxed_int as mut i32</code>: cú pháp đúng là <code>&amp;mut *boxed_int as *mut i32</code> (thiếu <code>*</code> ở cả hai chỗ).</p>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">1. unsafe KHÔNG tắt borrow checker</div>
+  <p>Giảng viên nói "trong khối unsafe, compiler bỏ qua kiểm tra bộ nhớ và borrow". Sai. <code>unsafe</code> chỉ mở khóa <b>5 thao tác</b>: (1) dereference raw pointer, (2) gọi <code>unsafe fn</code> (kể cả hàm FFI), (3) đọc/ghi <code>static mut</code>, (4) cài <code>unsafe trait</code> (<code>Send</code>, <code>Sync</code> thủ công…), (5) đọc field của <code>union</code>. Mọi kiểm tra khác vẫn chạy. Bằng chứng: hai <code>&amp;mut</code> cùng lúc <b>ngay trong</b> khối unsafe:</p>
+<pre class="err"><code>warning: unnecessary `unsafe` block
+ --&gt; g2.rs:3:5
+  |
+3 |     unsafe {
+  |     ^^^^^^ unnecessary `unsafe` block
+
+<span class="e">error[E0499]</span>: cannot borrow `x` as mutable more than once at a time
+ --&gt; g2.rs:5:17
+  |
+4 |         let a = &amp;mut x;
+  |                 ------ first mutable borrow occurs here
+5 |         let b = &amp;mut x;
+  |                 ^^^^^^ second mutable borrow occurs here
+6 |         *a += 1;
+  |         ------- first borrow later used here</code></pre>
+  <p>Lý do thật khiến code của bài compile được: <code>&amp;*boxed_int</code> và <code>&amp;mut *boxed_int</code> là các borrow <b>kết thúc ngay</b> sau khi ép sang raw pointer, và raw pointer thì không bị theo dõi. Không có borrow nào còn sống chồng lên nhau, nên compiler không có gì để báo.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">2. Compile được chưa chắc đã đúng: aliasing</div>
+  <p>Thứ tự trong video: lấy <code>immutable_raw_ptr</code> từ <code>&amp;*boxed_int</code>, rồi lấy <code>mutable_raw_ptr</code> từ <code>&amp;mut *boxed_int</code> (mới), ghi qua nó, rồi <b>đọc lại qua <code>immutable_raw_ptr</code></b>. Theo mô hình aliasing của Rust (Stacked Borrows / Tree Borrows), tạo <code>&amp;mut</code> mới đã <b>vô hiệu hóa</b> các con trỏ suy ra từ borrow cũ: lần đọc cuối là <b>UB</b>, Miri sẽ báo. Crate của sách không làm vậy. Cách đúng: mọi con trỏ suy ra từ <b>một</b> gốc <code>*mut</code>:</p>
+<pre><code>let p: *mut i32 = &amp;raw mut *boxed_int;   // hoặc Box::as_mut_ptr(&amp;mut boxed_int)
+let q: *const i32 = p;                   // cùng gốc
+unsafe { *p = 300; println!("{}", *q); } // ✅ hợp lệ: dòng [2] in 300</code></pre>
+  <p><code>Box::as_ptr</code> / <code>Box::as_mut_ptr</code> đã ổn định trên toolchain đang dùng (rustc 1.100), đã kiểm tra chạy được (dòng [2]: 301).</p>
+ </div>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Con trỏ mượn không được sống lâu hơn Box</div>
+<pre><code>let dangling;
+{
+    let b = Box::new(5);
+    dangling = &amp;*b as *const i32;
+}                       // b drop → vùng nhớ free
+unsafe { *dangling }    // ⚠️ use-after-free (UB), compiler KHÔNG báo</code></pre>
+  <p>Với reference, compiler báo lỗi lifetime. Với raw pointer thì im lặng. Cách đúng: đọc xong <b>trong</b> scope của Box (dòng [4]).</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>Box::into_raw(b)</code></th><th><code>&amp;raw mut *b</code> / <code>Box::as_mut_ptr(&amp;mut b)</code></th></tr>
+  <tr><td>Ownership</td><td>chuyển cho raw pointer</td><td><b>Box giữ</b></td></tr>
+  <tr><td>Box sau đó</td><td>đã bị tiêu thụ</td><td>vẫn dùng được</td></tr>
+  <tr><td>Giải phóng</td><td>phải <code>from_raw</code></td><td>Box tự free</td></tr>
+  <tr><td>Con trỏ hợp lệ đến khi</td><td>gọi <code>from_raw</code></td><td>Box còn sống <b>và chưa bị move</b></td></tr>
+  <tr><td>Dùng khi</td><td>giao hẳn cho C (handle)</td><td>truyền tạm cho một lần gọi C</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">DMA đồng bộ và bất đồng bộ</div>
+  <p>Gửi buffer cho driver C trong thời gian một lần gọi: <code>drv_read(buf.as_mut_ptr(), buf.len())</code> (dòng [5] mô phỏng hàm C <code>uart_read(uint8_t *buf, size_t cap)</code>). Với <b>DMA bất đồng bộ</b> (DMA còn ghi sau khi hàm trả về), phải giữ Box sống và không bị move tới ngắt "transfer complete". Box drop sớm thì DMA ghi vào vùng đã free: bug kinh điển rất khó tìm. Các HAL Rust (<code>embedded-dma</code>) giải bằng cách <b>chuyển ownership</b> buffer vào đối tượng transfer.</p>
+ </div>
+
+ <h2 id="ch21-9"><small>21.9 <i>· bài 177</i></small>Kiểu đệ quy: hộp trong hộp trong hộp…</h2>
+ <p><b>Kiểu đệ quy</b> là kiểu mà một giá trị của nó chứa giá trị cùng kiểu. Ví dụ quen thuộc: cây thư mục, danh sách liên kết. Viết thẳng một node:</p>
+<pre><code>struct Node { data: i32, next: Node }</code></pre>
+<pre class="err"><code><span class="e">error[E0072]</span>: recursive type `Node` has infinite size
+ --&gt; g3.rs:2:1
+  |
+2 | struct Node { data: i32, next: Node }
+  | ^^^^^^^^^^^                    ---- recursive without indirection
+  |
+help: insert some indirection (e.g., a `Box`, `Rc`, or `&amp;`) to break the cycle
+  |
+2 | struct Node { data: i32, next: Box&lt;Node&gt; }
+  |                                ++++    +</code></pre>
+ <p>Muốn tính <code>size_of::&lt;Node&gt;()</code> thì phải biết <code>size_of::&lt;Node&gt;()</code>: vô hạn. Đến cả việc tạo giá trị cũng không bao giờ kết thúc. Thuốc chữa là <b>indirection</b> (gián tiếp): thay "chứa một Node" bằng "chứa <b>vé</b> tới một Node".</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 270" role="img" aria-label="Node chứa Node lồng nhau vô hạn, so với danh sách Option Box Node trỏ tiếp nhau đến None">
+  <text x="20" y="22" class="lab" font-size="13">struct Node { data, next: Node }  →  E0072</text>
+  <rect x="20" y="34" width="300" height="96" fill="var(--bg)" stroke="var(--red)" stroke-width="2"/><text x="30" y="54" font-size="12">data</text>
+  <rect x="80" y="44" width="230" height="78" fill="var(--bg)" stroke="var(--red)" stroke-width="2"/><text x="90" y="64" font-size="12">data</text>
+  <rect x="140" y="54" width="160" height="60" fill="var(--bg)" stroke="var(--red)" stroke-width="2"/><text x="150" y="74" font-size="12">data</text>
+  <rect x="200" y="64" width="90" height="42" fill="var(--bg)" stroke="var(--red)" stroke-width="2"/><text x="245" y="92" text-anchor="middle" font-size="18" style="fill:var(--red)">∞ …</text>
+  <text x="340" y="80" font-size="13" style="fill:var(--mute)">size = 4 + size(Node) = …</text>
+  <text x="20" y="166" class="lab" font-size="13">next: Option&lt;Box&lt;Node&gt;&gt;  (8 B, None = null)</text>
+  <g font-size="14"><rect x="20" y="178" width="110" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="32" y="208">10 │ next</text><rect x="170" y="178" width="110" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="182" y="208">20 │ next</text><rect x="320" y="178" width="110" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="332" y="208">30 │ next</text><rect x="470" y="178" width="110" height="50" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="482" y="208">40 │ next</text></g>
+  <g fill="none" stroke="var(--acc)" stroke-width="3"><path d="M110 203 L160 203"/><path d="M260 203 L310 203"/><path d="M410 203 L460 203"/></g>
+  <g fill="var(--acc)"><path d="M158 196 170 203 158 210Z"/><path d="M308 196 320 203 308 210Z"/><path d="M458 196 470 203 458 210Z"/></g>
+  <text x="590" y="208" font-size="14" style="fill:var(--mute)">None</text>
+  <text x="20" y="254" font-size="12" style="fill:var(--mute)">Mỗi node là một khối heap riêng. Node = 16 B (4 + đệm 4 + 8), giống struct node { int data; struct node *next; }</text>
+ </svg></div><figcaption><b>Hình 21-5.</b> Trên: chứa trực tiếp thì kích thước vô hạn. Dưới: chứa vé (Box) thì mỗi node có cỡ cố định, <code>Option</code> đánh dấu node cuối như <code>NULL</code>.</figcaption></figure>
+ <div class="lcap">Listing 21-10 <span>trích từ projects/s21_177_recursive_types/src/main.rs</span></div>
+<pre><code>#[derive(Debug)]
+struct Node {
+    data: i32,
+    next: Option&lt;Box&lt;Node&gt;&gt;, // Box: con trỏ cỡ cố định · Option: có thể hết (None)
+}
+
+// Dựng list từ mảng bằng fold (thêm vào đầu)
+let head: Option&lt;Box&lt;Node&gt;&gt; = [10, 20, 30, 40]
+    .iter()
+    .rev()
+    .fold(None, |next, &amp;data| Some(Box::new(Node { data, next })));
+
+// Duyệt bằng while let
+let mut cur = &amp;head;
+while let Some(n) = cur {
+    print!(" {} -&gt;", n.data);
+    cur = &amp;n.next;
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_177_recursive_types
+[4] size_of: Node = 16 B, Box&lt;Node&gt; = 8 B, Option&lt;Box&lt;Node&gt;&gt; = 8 B, FileSystemNode = 48 B
+[6] list: 10 -&gt; 20 -&gt; 30 -&gt; 40 -&gt; None   (sum = 100)
+[6] sau push_front: đầu = 0
+[7] cây thư mục:
+  📁 firmware/
+    📄 Cargo.toml
+    📁 src/
+      📄 main.rs
+      📁 drivers/
+        📄 uart.rs
+[7] tổng số file = 3
+[8] cons list = Cons(1, Cons(2, Nil)), sum = 3
+[9] dựng list 100000 node xong, giải phóng bằng drop lặp...
+[9] xong, không tràn stack</code></pre>
+ <ul class="notes">
+  <li><b>(bổ sung) Niche optimization:</b> <code>Option&lt;Box&lt;Node&gt;&gt;</code> = 8 byte, bằng đúng <code>Box&lt;Node&gt;</code>: <code>None</code> được mã hóa bằng null, không tốn tag.</li>
+  <li><b>(bổ sung) Vì sao cây thư mục không cần Box?</b> <code>enum FileSystemNode { File(String), Directory(String, Vec&lt;FileSystemNode&gt;) }</code>: <code>Vec</code> đã là một indirection (trên stack chỉ 24 B, phần tử nằm trên heap). Kích thước hữu hạn: 48 B. <code>String</code>, <code>Rc</code>, <code>&amp;T</code> cũng "cắt vòng" được.</li>
+  <li>Thêm đầu: <code>head = Some(Box::new(Node { data, next: head }))</code>. Cây: hàm tự gọi chính nó (<code>print_tree</code>, <code>count_files</code>). Cons list cổ điển: <code>enum List { Cons(i32, Box&lt;List&gt;), Nil }</code>.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C cũng cấm struct chứa chính nó</div>
+<pre><code>struct node { int data; struct node *next; };   /* ✅ con trỏ → cỡ cố định */
+struct bad  { int data; struct bad next; };     /* ⛔ field 'next' has incomplete type */</code></pre>
+  <p>Khác biệt: con trỏ C có thể dangling hoặc rò rỉ, còn <code>Option&lt;Box&lt;Node&gt;&gt;</code> tự giải phóng cả chuỗi và không thể dangling.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Drop danh sách dài có thể tràn stack (bổ sung)</div>
+  <p>Drop mặc định của <code>Box&lt;Node&gt;</code> là <b>đệ quy</b>: drop node 1 → drop <code>next</code> → drop node 2 → … Một triệu node là một triệu khung stack lồng nhau. Trên task 2 KB stack, vài trăm node là đủ chết. Sửa: tháo từng node trong vòng lặp.</p>
+<pre><code>fn drop_iterative(mut cur: Option&lt;Box&lt;Node&gt;&gt;) {
+    while let Some(mut node) = cur {
+        cur = node.next.take(); // node không còn trỏ tiếp → drop không đệ quy
+    }
+}</code></pre>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Firmware hiếm khi dùng linked list trên heap</div>
+  <p>Phân mảnh heap và thời gian khó đoán. Thường dùng <b>mảng + chỉ số</b> (<code>next: Option&lt;u8&gt;</code> trỏ tới ô khác trong <code>[Node; 32]</code>), hoặc <code>heapless::Vec</code>, <code>heapless::spsc::Queue</code>. Danh sách intrusive như list của FreeRTOS hay Zephyr thì viết bằng raw pointer trong <code>unsafe</code>, bọc API an toàn bên ngoài.</p>
+ </div>
+
+ <h2 id="ch21-10"><small>21.10 <i>· bài 178</i></small>Rc&lt;T&gt;: nhiều vé, một tủ</h2>
+ <p>Nhắc lại luật cũ: một owner, nhiều borrower, và borrower không được sống lâu hơn owner. Nhưng đôi khi <b>không có một owner rõ ràng</b>: cấu hình UART dùng chung cho driver và logger, hay một node được nhiều node khác trỏ tới. Ai dùng sau cùng thì người đó dọn, nhưng lúc compile không biết ai là người cuối. Đó là việc của <b><code>Rc&lt;T&gt;</code></b> (Reference Counted): sở hữu chung, đếm vé.</p>
+ <div class="lcap">Listing 21-11 <span>trích từ projects/s21_178_rc_basics/src/main.rs</span></div>
+<pre><code>use std::rc::Rc;
+let s1 = Rc::new(String::from("Hello, world!"));
+let s2 = Rc::clone(&amp;s1); // chỉ copy con trỏ + tăng đếm
+{
+    let s3 = Rc::clone(&amp;s1);
+    println!("[2] sau clone s3     strong = {}, weak = {}",
+        Rc::strong_count(&amp;s3), Rc::weak_count(&amp;s3));
+} // s3 drop → strong giảm</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_178_rc_basics
+[1] Hello, world! / Hello, world!
+[2] sau Rc::new      strong = 1
+[2] sau clone s2     strong = 2
+[2] sau clone s3     strong = 3, weak = 0
+[2] s3 ra khỏi scope strong = 2
+[2] Rc::ptr_eq(&amp;s1, &amp;s2) = true
+[2] Rc::as_ptr: s1 → 0x256103124e0, s2 → 0x256103124e0
+[2] chuỗi byte ở 0x25610312a60 (cùng một chỗ cho mọi owner)
+[2] size_of::&lt;Rc&lt;String&gt;&gt;() = 8 B
+[3] đọc được: len = 13, upper = HELLO, WORLD!
+[6] 3 owner, baud = 115200
+[6] drop uart_cfg → strong = 2
+[6] drop driver_a → strong = 1
+[6] drop driver_b ...
+<span class="hl">    drop Config { baud: 115200 }</span>
+[6] (Config đã được giải phóng ở trên)
+[7] list_a = Cons(1, Cons(3, Cons(4, Nil)))
+[7] list_b = Cons(2, Cons(3, Cons(4, Nil)))
+[7] tail strong = 3, sum(a) = 8, sum(b) = 9</code></pre>
+ <ul class="notes">
+  <li><code>s2</code>, <code>s3</code> là <b>owner</b>, không phải borrower. Dữ liệu sống tới khi owner <b>cuối cùng</b> biến mất (dòng [6]: <code>Config</code> chỉ drop sau owner thứ 3).</li>
+  <li>Trên stack mỗi Rc chỉ 8 B. Trên heap là khối <b>RcInner</b> = <code>{ strong, weak, value }</code>. Với <code>Rc::new(42)</code>, số 42 nằm thẳng trong RcInner; với String thì value là 24 B phần đầu, trỏ tiếp tới chuỗi byte.</li>
+  <li><b>(bổ sung)</b> <code>s1.clone()</code> cũng được, nhưng <code>Rc::clone(&amp;s1)</code> là cách viết idiomatic: người đọc thấy ngay đây là phép chép con trỏ rẻ, không phải deep clone.</li>
+ </ul>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 210" role="img" aria-label="list_a và list_b cùng trỏ vào một đuôi chung 3, 4, Nil có strong bằng 3">
+  <g font-size="14"><rect x="20" y="30" width="110" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="57">list_a: 1</text><rect x="20" y="136" width="110" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="163">list_b: 2</text><rect x="20" y="84" width="110" height="42" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="110">tail</text></g>
+  <rect x="230" y="62" width="140" height="80" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="242" y="84" font-size="13" style="fill:var(--blue)">strong = 3</text><text x="242" y="112" font-size="16" font-weight="600">Cons(3, ·)</text>
+  <circle cx="394" cy="66" r="15" fill="var(--blue)"/><text x="394" y="71" text-anchor="middle" font-size="14" font-weight="800" style="fill:#fff">3</text>
+  <rect x="430" y="80" width="90" height="44" fill="var(--bg)" stroke="var(--blue)" stroke-width="2"/><text x="442" y="107" font-size="15">Cons(4)</text>
+  <text x="540" y="107" font-size="14" style="fill:var(--mute)">Nil</text>
+  <g fill="none" stroke="var(--blue)" stroke-width="3"><path d="M130 52 C180 52 190 80 222 84"/><path d="M130 158 C180 158 190 124 222 120"/><path d="M130 105 L222 102"/><path d="M370 102 L422 102"/></g>
+  <g fill="var(--blue)"><path d="M220 77 232 84 220 91Z"/><path d="M220 113 232 120 220 127Z"/><path d="M220 95 232 102 220 109Z"/><path d="M420 95 432 102 420 109Z"/></g>
+ </svg></div><figcaption><b>Hình 21-6.</b> Hai danh sách dùng chung đuôi (dòng [7]). Đuôi không bị chép; strong = 3 vì <code>tail</code>, <code>list_a</code>, <code>list_b</code> mỗi người giữ một vé. Drop <code>list_a</code> thì strong về 2.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Sơ đồ ghi weak = 0, nhưng bên trong lưu 1</div>
+  <p>Sơ đồ của giảng viên ghi <code>weak = 0</code>. Bên trong, std lưu <code>weak = 1</code> khi còn strong (một weak "ngầm" do các strong cùng giữ). <code>Rc::weak_count()</code> đã trừ phần ngầm đó nên trả về 0, như output [2]. Chi tiết ở mục sau.</p>
+ </div>
+ <p>Rc có hai giới hạn, compiler canh cả hai:</p>
+ <p><b>1. Chỉ cho đọc.</b> Nhiều owner cùng sửa là aliasing bug (mục 21.12 giải thích kỹ):</p>
+<pre class="err"><code><span class="e">error[E0596]</span>: cannot borrow data in an `Rc` as mutable
+ --&gt; r1.rs:4:5
+  |
+4 |     s1.push_str("!");
+  |     ^^ cannot borrow as mutable
+  |
+  = help: trait `DerefMut` is required to modify through a dereference, but it is not implemented for `Rc&lt;String&gt;`</code></pre>
+ <p><b>2. Chỉ một thread.</b> Rc tăng/giảm bộ đếm bằng <code>+= 1</code> thường, không atomic. Nhẹ, nhưng hai thread cùng clone sẽ làm hỏng bộ đếm:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: `Rc&lt;String&gt;` cannot be sent between threads safely
+   --&gt; r2.rs:4:32
+    |
+  4 |     let h = std::thread::spawn(move || println!("{s1}"));
+    |             ------------------ -------^^^^^^^^^^^^^^^^^
+    |             |                  |
+    |             |                  `Rc&lt;String&gt;` cannot be sent between threads safely
+    |             required by a bound introduced by this call
+    |
+    = help: within `{closure@r2.rs:4:32: 4:39}`, the trait `Send` is not implemented for `Rc&lt;String&gt;`</code></pre>
+ <p>Đa luồng thì dùng <b><code>Arc&lt;T&gt;</code></b> (Atomically Reference Counted): API giống hệt, đếm bằng lệnh atomic.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">pbuf_ref / pbuf_free của lwIP, nhưng tự động</div>
+<pre><code>pbuf_ref(p);      /* p-&gt;ref++ */
+...
+pbuf_free(p);     /* if (--p-&gt;ref == 0) free(p); */</code></pre>
+  <p>Quên một <code>pbuf_free</code> là leak, thừa một lần là double free. Rc làm y hệt nhưng tự động: clone = ref++, drop = ref--.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Rc tốn thêm 2 word, và RTOS là đa luồng</div>
+  <p>Rc cần <code>alloc</code>, mỗi lần cấp phát thêm 2 word cho strong + weak (8 B trên MCU 32-bit). Dữ liệu dùng chung giữa các task FreeRTOS là đa luồng, nên phải là <code>Arc</code> (cần atomic CAS; Cortex-M0 không có thì dùng crate <code>portable-atomic</code>), hoặc <code>static</code> + critical section.</p>
+ </div>
+
+ <h2 id="ch21-11"><small>21.11 <i>· bài 179</i></small>Strong và Weak: vé chủ và vé hỏi thăm</h2>
+ <p>RcInner là cuốn sổ của kho tủ. <b>Strong</b> (<code>Rc::clone</code>) là vé chủ: còn strong thì món đồ chắc chắn còn. <b>Weak</b> (<code>Rc::downgrade</code>) là vé hỏi thăm: không giữ món đồ sống, không mở tủ trực tiếp được, phải <code>upgrade()</code> thành <code>Rc</code> trước. <code>upgrade()</code> trả <code>Some(Rc)</code> nếu strong &gt; 0, ngược lại <code>None</code>, và không tiêu thụ Weak.</p>
+ <p>Bấm từng bước, xem hai bộ đếm và khối RcInner:</p>
+
+ <div class="sim" id="ch21-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,hlfill}=SIM;
+const names=['strong_rc','strong_rc_2','strong_rc_3','weak_ref_1','weak_ref_2'];
+const kinds=['Rc','Rc','Option<Rc>','Weak','Weak'];
+const vars=(st)=>st.map((s,i)=>{if(!s)return '';const y=56+i*48,weak=i>2,dead=s===2;const c=weak?'var(--blue)':'var(--acc)';return rect(36,y,220,40,{stroke:dead?'var(--rule)':'var(--ink)'})+txt(48,y+25,names[i],{fs:13,op:dead?.4:1})+txt(246,y+25,dead?'(đã drop)':kinds[i],{a:'end',fs:12,c:dead?'var(--mute)':c})+(dead?'':arrow(256,y+20,330,weak?206:112,c,{dash:weak,sw:2}));}).join('');
+const inner=(s,w,val,freed)=>freed?rect(330,70,250,200,{stroke:'var(--mute)',dash:1})+txt(455,176,'khối RcInner đã free',{a:'middle',fs:14,c:'var(--mute)'}):rect(330,70,250,200,{stroke:'var(--ink)'})+txt(330,62,'RcInner (địa chỉ minh họa)',{fs:12,c:'var(--mute)'})+txt(344,104,'strong = '+s,{fs:17,w:600,c:'var(--acc)'})+txt(344,132,'weak   = '+w,{fs:17,w:600,c:'var(--blue)'})+txt(344,166,'value: String',{fs:13,c:'var(--mute)'})+(val?rect(344,178,222,58,{stroke:'var(--acc)',sw:3,fill:hlfill('var(--acc)')})+txt(455,213,'"Hello, Rust!"',{a:'middle',fs:16,w:600}):rect(344,178,222,58,{stroke:'var(--rule)',dash:1})+txt(455,213,'(String đã drop)',{a:'middle',fs:14,c:'var(--mute)'}))+txt(344,258,'(không tính weak ngầm)',{fs:12,c:'var(--mute)'});
+SIM.mount('ch21-sim3',{
+ title:'Mô phỏng 21-3 · Bộ đếm strong / weak',sub:'output lấy từ cargo run -q -p s21_179_rc_weak',W:600,H:300,
+ code:['let strong_rc = Rc::new(String::from("Hello, Rust!"));','let strong_rc_2 = strong_rc.clone();','let weak_ref_1 = Rc::downgrade(&strong_rc);','let weak_ref_2 = weak_ref_1.clone();','let strong_rc_3 = weak_ref_1.upgrade();','drop(strong_rc_3); drop(strong_rc_2);','drop(strong_rc);','weak_ref_1.upgrade()        // → None','}  // weak_ref_1, weak_ref_2 hết phạm vi'],
+ bg:()=>region(20,40,250,250,'STACK')+region(310,40,285,250,'HEAP'),
+ steps:[
+  {l:1,t:'Rc::new',x:'Cấp phát RcInner trên heap: strong = 1. Biến strong_rc trên stack chỉ là một con trỏ 8 byte.',out:'[1] Rc::new               strong - weak = 1 - 0',d:()=>vars([1,0,0,0,0])+inner(1,0,1)},
+  {l:2,t:'clone = thêm vé chủ',x:'Chỉ chép con trỏ và tăng strong. Chuỗi "Hello, Rust!" không bị chép.',out:'[1] clone                 strong - weak = 2 - 0',d:()=>vars([1,1,0,0,0])+inner(2,0,1)},
+  {l:[3,4],t:'downgrade = vé hỏi thăm',x:'Hai Weak (mũi tên đứt) trỏ cùng khối nhưng không giữ dữ liệu sống. Strong không đổi.',out:'[2] downgrade + clone     strong - weak = 2 - 2',d:()=>vars([1,1,0,1,1])+inner(2,2,1)},
+  {l:5,t:'upgrade khi còn sống',x:'strong > 0 nên upgrade trả Some(Rc): thêm một vé chủ, strong = 3. weak_ref_1 vẫn còn nguyên.',out:'[3] upgrade               strong - weak = 3 - 2',d:()=>vars([1,1,1,1,1])+inner(3,2,1)},
+  {l:6,t:'Trả bớt vé chủ',x:'Drop strong chỉ giảm strong. Weak count không đổi.',out:'[4] còn 1 strong: Weak::strong_count = 1, Weak::weak_count = 2',d:()=>vars([1,2,2,1,1])+inner(1,2,1)},
+  {l:7,t:'Vé chủ cuối cùng rời đi',x:'strong về 0: String bị drop NGAY (Drop chạy). Nhưng khối RcInner vẫn còn, vì hai Weak cần đọc bộ đếm để biết dữ liệu đã chết.',d:()=>vars([2,2,2,1,1])+inner(0,2,0)},
+  {l:8,t:'upgrade khi đã chết',x:'strong = 0 nên upgrade trả None. Đây là chỗ Weak hơn hẳn con trỏ C: hỏi được "còn sống không" mà không gây UB.',out:'[4] drop strong cuối: upgrade() = None, Weak::strong_count = 0',d:()=>vars([2,2,2,1,1])+inner(0,2,0)},
+  {l:9,t:'Weak cuối cùng rời đi',x:'weak về 0: lúc này khối RcInner mới được free. Dữ liệu drop khi strong = 0, khối nhớ free khi weak = 0.',d:()=>vars([2,2,2,2,2])+inner(0,0,0,1)}
+ ]});
+}</script>
+
+ <p>Weak không in trực tiếp được (<code>error[E0277]: `std::rc::Weak&lt;String&gt;` doesn't implement `std::fmt::Display`</code>). Cách dùng chuẩn:</p>
+<pre><code>if let Some(upgraded_rc) = weak_ref_1.upgrade() {
+    println!("[3] Data is alive: {upgraded_rc}");
+} else {
+    println!("[3] Data is not alive");
+}</code></pre>
+ <p>Thời điểm drop dữ liệu và thời điểm free khối được chứng minh bằng một struct có <code>Drop</code>: <code>drop Sensor "BME280"</code> in ra <b>ngay</b> khi <code>drop(s)</code>, dù Weak <code>w</code> vẫn còn.</p>
+<pre class="term"><code>[5] trước drop(s): alive = true
+<span class="hl">    drop Sensor "BME280" (strong vừa về 0)</span>
+[5] sau drop(s): alive = false (RcInner còn giữ bộ đếm cho w)
+[6] 1 strong, 0 weak  → get_mut OK, rc = 10
+[6] 2 strong          → get_mut = None, rc = 10
+[6] 1 strong, 1 weak  → get_mut = None
+[6] drop weak         → get_mut = Some(10)
+    drop Sensor "LED" (strong vừa về 0)
+[7] notify OLED
+[7] listener đã chết → bỏ qua
+    drop Sensor "OLED" (strong vừa về 0)</code></pre>
+ <p><b>Sửa dữ liệu bằng <code>Rc::get_mut(&amp;mut rc)</code>:</b> trả <code>Some(&amp;mut T)</code> <b>chỉ khi</b> strong == 1 <b>và</b> weak == 0 (dòng [6]: chỉ một Weak cũng ra <code>None</code>). Hai cách khác: <code>Rc::make_mut</code> và <code>RefCell</code>, ở hai mục sau.</p>
+ <p><b>(bổ sung) Weak dùng để làm gì?</b></p>
+ <ul class="notes">
+  <li><b>Phá vòng tham chiếu.</b> A giữ <code>Rc&lt;B&gt;</code>, B giữ <code>Rc&lt;A&gt;</code>: strong không bao giờ về 0, cả hai leak vĩnh viễn (Rc không có garbage collector). Quy tắc trong cây: cha giữ con bằng <code>Rc</code>, con giữ cha bằng <code>Weak</code> (ví dụ chạy được ở mục 21.13).</li>
+  <li><b>Observer / registry:</b> danh sách listener giữ <code>Weak</code>; listener đã bị hủy thì <code>upgrade()</code> ra <code>None</code>, bỏ qua (dòng [7]).</li>
+  <li><b>Cache:</b> giữ <code>Weak</code> tới dữ liệu lớn. Còn ai dùng thì tái sử dụng, hết người dùng thì tự giải phóng (Thử sức 21-5).</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Handle có thể chết, nhưng kiểm tra được</div>
+  <p>Trong C không có thứ tương đương an toàn: con trỏ tới đối tượng đã free là dangling; task handle FreeRTOS sau <code>vTaskDelete</code> mà dùng là hỏng. Firmware C thường tự làm "handle + generation counter" để kiểm tra handle còn hợp lệ. <code>Weak::upgrade()</code> chính là phép kiểm tra đó, có sẵn và an toàn.</p>
+ </div>
+
+ <h2 id="ch21-12"><small>21.12 <i>· bài 180</i></small>Deref, DerefMut, và vì sao Rc không cho sửa</h2>
+ <p>Dấu <code>*</code> trên smart pointer thực ra là gọi trait:</p>
+ <div class="scroll"><table>
+  <tr><th>Trait</th><th>Signature</th><th><code>*x</code> dùng khi</th></tr>
+  <tr><td><code>Deref</code></td><td><code>type Target; fn deref(&amp;self) -&gt; &amp;Self::Target</code></td><td>đọc: <code>*x</code> ≡ <code>*Deref::deref(&amp;x)</code></td></tr>
+  <tr><td><code>DerefMut</code></td><td><code>fn deref_mut(&amp;mut self) -&gt; &amp;mut Self::Target</code></td><td>ghi: <code>*x = v</code> ≡ <code>*DerefMut::deref_mut(&amp;mut x) = v</code></td></tr>
+ </table></div>
+ <p>Box cài cả hai, nên <code>*data += 49</code> chạy. Rc chỉ cài <code>Deref</code>:</p>
+<pre class="err"><code>warning: variable does not need to be mutable
+ --&gt; w2.rs:3:9
+  |
+3 |     let mut data = Rc::new(50);
+  |         ----^^^^
+  |         |
+  |         help: remove this `mut`
+
+<span class="e">error[E0594]</span>: cannot assign to data in an `Rc`
+ --&gt; w2.rs:4:5
+  |
+4 |     *data += 49;
+  |     ^^^^^^^^^^^ cannot assign
+  |
+  = help: trait `DerefMut` is required to modify through a dereference, but it is not implemented for `Rc&lt;i32&gt;`</code></pre>
+ <p><b>Rc cố ý không cài <code>DerefMut</code>.</b> Nhiều owner mà ai cũng sửa được chính là aliasing: đang duyệt một Vec qua <code>s1</code> mà <code>s2</code> lại <code>push</code> làm Vec cấp phát lại, <code>s1</code> trỏ vào vùng đã free. Lỗi này xảy ra <b>ngay cả trong một thread</b>. Cảnh báo <code>mut</code> ở trên cũng đáng đọc: <code>mut</code> trên <b>biến</b> <code>data</code> chỉ cho gán lại chính Rc hoặc lấy <code>&amp;mut data</code> cho <code>get_mut</code>, nó <b>không</b> làm dữ liệu bên trong sửa được.</p>
+ <div class="scroll"><table>
+  <tr><th>Cách sửa dữ liệu trong Rc</th><th>Điều kiện</th><th>Chi phí</th></tr>
+  <tr><td><code>Rc::get_mut(&amp;mut rc)</code></td><td>1 strong và 0 weak, nếu không trả <code>None</code></td><td>0</td></tr>
+  <tr><td><code>Rc::make_mut(&amp;mut rc)</code></td><td>luôn được; đang chia sẻ thì <b>clone dữ liệu</b> cho rc này (cần <code>T: Clone</code>)</td><td>có thể clone</td></tr>
+  <tr><td><code>Rc&lt;RefCell&lt;T&gt;&gt;</code></td><td>luôn được, kiểm tra mượn lúc chạy</td><td>cờ mượn + kiểm tra</td></tr>
+ </table></div>
+ <div class="lcap">Listing 21-12 <span>trích từ projects/s21_180_mutating_rc/src/main.rs</span></div>
+<pre><code>let mut a = Rc::new(String::from("v1"));
+let b = Rc::clone(&amp;a);                     // strong = 2, dùng chung
+Rc::make_mut(&amp;mut a).push_str("-patched"); // đang chia sẻ → clone rồi sửa
+
+let mut ctrl = Reg::new(0u32);             // smart pointer tự viết, đếm số lần ghi
+*ctrl |= 1 &lt;&lt; 3;                           // = *DerefMut::deref_mut(&amp;mut ctrl) |= ...
+*ctrl |= 1 &lt;&lt; 0;
+let read = *ctrl;                          // = *Deref::deref(&amp;ctrl)</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_180_mutating_rc
+[1] Box: *data = 50
+[1] Box: sau *data += 49 → 99
+[2] Rc: *rc_data = 50
+[3] get_mut khi một mình → 99
+[4] trước make_mut: strong(a) = 2, ptr_eq = true
+<span class="hl">[4] sau make_mut:  a = v1-patched, b = v1, strong(a) = 1, strong(b) = 1, ptr_eq = false</span>
+[5] Reg: value = 0b1001, count_ones() = 2 (auto-deref method), writes = 2
+[6] takes_str(&amp;rc) = 4, takes_str(&amp;boxed) = 4</code></pre>
+ <ul class="notes">
+  <li><b>make_mut = clone-on-write:</b> người giữ <code>b</code> vẫn thấy giá trị cũ. An toàn, không ai bị "sửa sau lưng".</li>
+  <li><b>(bổ sung) Tự viết smart pointer <code>Reg&lt;T&gt;</code>:</b> cài <code>Deref</code> + <code>DerefMut</code>, mỗi lần <code>deref_mut</code> thì <code>writes += 1</code>. <code>ctrl.count_ones()</code> là <b>auto-deref</b>: <code>Reg&lt;u32&gt;</code> không có method đó, compiler tự gọi <code>deref()</code> để tìm trên <code>u32</code>.</li>
+  <li><b>(bổ sung) Deref coercion:</b> truyền <code>&amp;X</code> vào chỗ cần <code>&amp;Y</code>, compiler gọi <code>deref</code> liên tiếp tới khi khớp: <code>&amp;Rc&lt;String&gt;</code> → <code>&amp;String</code> → <code>&amp;str</code>. Vì thế <code>takes_str(&amp;rc)</code> chạy (dòng [6]).</li>
+ </ul>
+ <div class="scroll"><table>
+  <tr><th>Kiểu</th><th><code>Deref</code> (Target)</th><th><code>DerefMut</code></th></tr>
+  <tr><td><code>Box&lt;T&gt;</code></td><td><code>T</code></td><td>có</td></tr>
+  <tr><td><code>Rc&lt;T&gt;</code>, <code>Arc&lt;T&gt;</code></td><td><code>T</code></td><td>không</td></tr>
+  <tr><td><code>RefCell&lt;T&gt;</code></td><td>không (dùng <code>borrow()</code> / <code>borrow_mut()</code>)</td><td>không</td></tr>
+  <tr><td><code>Ref&lt;T&gt;</code> / <code>RefMut&lt;T&gt;</code></td><td>có / có</td><td>không / có</td></tr>
+  <tr><td><code>Vec&lt;T&gt;</code></td><td><code>[T]</code></td><td>có</td></tr>
+  <tr><td><code>String</code></td><td><code>str</code></td><td>có</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">"Dùng chung + sửa được" là nguồn bug kinh điển</div>
+  <p>ISR ghi vào buffer trong lúc main loop đang đọc (torn read), hai task cùng cập nhật một struct cấu hình. Trong C, compiler để bạn làm, bạn tự nhớ tắt ngắt. Rust <b>bắt bạn chọn</b> một cơ chế: <code>RefCell</code> (một luồng, kiểm tra lúc chạy), <code>critical_section::Mutex&lt;RefCell&lt;T&gt;&gt;</code> (main + ISR), <code>Mutex</code> (đa task). Không chọn thì không compile.</p>
+ </div>
+
+ <h2 id="ch21-13"><small>21.13 <i>· bài 181</i></small>RefCell: tủ có đèn báo đang mượn</h2>
+ <p><b>Interior mutability</b> (khả năng sửa bên trong) là sửa được giá trị dù chỉ có <code>&amp;</code>. Cách làm: bọc giá trị trong một kiểu đặc biệt, kiểu này tự lo an toàn.</p>
+ <div class="scroll"><table>
+  <tr><th>Kiểu</th><th>Phạm vi</th><th>Kiểm tra</th></tr>
+  <tr><td><code>Cell&lt;T&gt;</code></td><td>1 thread, <code>T: Copy</code></td><td>không cần: chỉ get/set, không cho mượn vào trong</td></tr>
+  <tr><td><code>RefCell&lt;T&gt;</code></td><td>1 thread</td><td>quy tắc mượn <b>lúc chạy</b></td></tr>
+  <tr><td><code>Mutex&lt;T&gt;</code>, <code>RwLock&lt;T&gt;</code></td><td>đa thread</td><td>khóa</td></tr>
+ </table></div>
+ <p><code>RefCell</code> dời quy tắc "nhiều <code>&amp;</code> <b>hoặc</b> một <code>&amp;mut</code>" từ lúc compile sang <b>lúc chạy</b>. Vi phạm thì <b>panic</b>, không phải lỗi compile. Ghép với Rc ta được combo "nhiều chủ + sửa được": <code>Rc&lt;RefCell&lt;T&gt;&gt;</code>. Trong tủ có một <b>cờ mượn</b> (borrow flag): 0 là rảnh, số dương là đang có bấy nhiêu người đọc, -1 là có người đang mượn để ghi.</p>
+
+ <div class="sim" id="ch21-sim4"></div>
+<script>{
+const {rect,txt,arrow,region,hlfill}=SIM;
+const owners=(hl,n)=>['data','owner1','owner2'].slice(0,n||3).map((n,i)=>{const y=56+i*48;return rect(36,y,200,40,{stroke:hl===i?'var(--acc)':'var(--ink)',sw:hl===i?3:2,fill:hl===i?hlfill('var(--acc)'):'var(--bg)'})+txt(48,y+25,n+': Rc',{fs:13})+arrow(236,y+20,300,90,'var(--ink)',{sw:2});}).join('');
+const guard=(label,c)=>label?rect(36,220,200,46,{stroke:c,sw:3,dash:1})+txt(48,248,label,{fs:13,w:600,c:c}):'';
+const flagTxt=f=>f===0?'(rảnh)':f<0?'(đang mượn mut)':'(đang có '+f+' borrow)';
+const inner=(s,f,val,boom)=>rect(300,64,286,226,{stroke:'var(--ink)'})+txt(300,58,'RcInner (minh họa)',{fs:12,c:'var(--mute)'})+txt(314,88,'strong = '+s+'   weak = 0',{fs:14,w:600,c:'var(--blue)'})+rect(312,102,262,176,{stroke:'var(--ink)',fill:'var(--tint)'})+txt(324,124,'RefCell',{fs:12,c:'var(--mute)'})+txt(324,150,'borrow_flag = '+f,{fs:16,w:600,c:f<0?'var(--red)':f>0?'var(--blue)':'var(--ink)'})+txt(324,172,flagTxt(f),{fs:13,c:'var(--mute)'})+rect(324,190,238,72,{stroke:'var(--acc)',sw:3,fill:'var(--bg)'})+txt(443,236,String(val),{a:'middle',fs:26,w:600})+(boom?txt(443,316,'💥 panic: RefCell already borrowed',{a:'middle',fs:14,w:600,c:'var(--red)'}):'');
+SIM.mount('ch21-sim4',{
+ title:'Mô phỏng 21-4 · Cờ mượn của RefCell',sub:'ghép từ hai nhánh của crate s21_181 (bình thường và -- panic)',W:600,H:330,
+ code:['let data = Rc::new(RefCell::new(100));','let owner1 = Rc::clone(&data);','let owner2 = Rc::clone(&data);','*owner1.borrow_mut() += 10;  // RefMut tạm','*owner2.borrow_mut() += 20;','println!("[1] data = {}", data.borrow());','let _b1 = owner1.borrow_mut();   // giữ RefMut','*owner2.borrow_mut() += 20;      // 💥'],
+ bg:()=>region(20,40,230,240,'STACK')+region(290,40,305,262,'HEAP'),
+ steps:[
+  {l:1,t:'Tạo tủ',x:'Rc::new cấp phát RcInner; bên trong là RefCell gồm cờ mượn và giá trị 100. Cờ = 0: rảnh.',d:()=>owners(-1,1)+inner(1,0,100)},
+  {l:[2,3],t:'Ba chủ cùng một tủ',x:'Hai lần Rc::clone: strong = 3. Cả ba đều sửa được nhờ RefCell, dù Rc chỉ cho &.',d:()=>owners(-1)+inner(3,0,100)},
+  {l:4,t:'borrow_mut(): bật đèn đỏ',x:'owner1.borrow_mut() kiểm tra cờ = 0 → được. Cờ thành -1, trả về một RefMut (không phải &mut trực tiếp). Sửa thành 110.',d:()=>owners(1)+guard('RefMut tạm (owner1)','var(--red)')+inner(3,-1,110)},
+  {l:4,t:'Hết câu lệnh: trả khóa',x:'RefMut là temporary, bị drop ở dấu ; cuối câu. Drop RefMut = trả khóa, cờ về 0.',d:()=>owners(-1)+inner(3,0,110)},
+  {l:5,t:'owner2 mượn ghi',x:'Cờ đang 0 nên owner2 mượn được, sửa thành 130, rồi lại trả khóa cuối câu. Hai dòng borrow_mut() liên tiếp là hợp lệ.',d:()=>owners(2)+inner(3,0,130)},
+  {l:6,t:'borrow(): đọc',x:'borrow() trả Ref, cờ = 1 trong lúc println! đọc. Nhiều borrow() cùng lúc vẫn được.',out:'[1] data = 130',d:()=>owners(0)+guard('Ref tạm (data)','var(--blue)')+inner(3,1,130)},
+  {l:7,t:'Giữ RefMut trong biến',x:'_b1 giữ RefMut tới hết scope, nên cờ ở lại -1. Đèn đỏ sáng mãi.',out:'[1] data = 130',d:()=>owners(1)+guard('_b1: RefMut (đang giữ)','var(--red)')+inner(3,-1,130)},
+  {l:8,t:'Mượn lần hai: panic',x:'owner2.borrow_mut() thấy cờ = -1 → panic. Compile vẫn bình thường; lỗi chỉ lộ ra lúc chạy. Thông báo bên dưới lấy từ lần chạy thật với -- panic.',out:"thread 'main' (8780) panicked at projects\\s21_181_interior_mutability\\src\\main.rs:47:17:\nRefCell already borrowed",d:()=>owners(2)+guard('_b1: RefMut (đang giữ)','var(--red)')+inner(3,-1,130,1)}
+ ]});
+}</script>
+
+ <div class="scroll"><table>
+  <tr><th>Đang có</th><th>Muốn <code>borrow()</code></th><th>Muốn <code>borrow_mut()</code></th></tr>
+  <tr><td>không gì</td><td>được</td><td>được</td></tr>
+  <tr><td>N × <code>borrow()</code></td><td>được</td><td>💥 panic</td></tr>
+  <tr><td>1 × <code>borrow_mut()</code></td><td>💥 panic</td><td>💥 panic</td></tr>
+ </table></div>
+ <p>Bảng giống hệt quy tắc <code>&amp;</code> / <code>&amp;mut</code>, chỉ khác <b>thời điểm</b> kiểm tra. Tránh panic: trả khóa sớm (<code>drop(b1)</code> hoặc đóng scope <code>{ }</code>), hoặc <b>(bổ sung)</b> dùng <code>try_borrow_mut()</code> / <code>try_borrow()</code>, trả <code>Result</code> để xử lý nhẹ nhàng:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_181_interior_mutability
+[1] data = 130
+[2] hai borrow() cùng lúc: 130 130
+<span class="hl">[2] try_borrow_mut khi đang có borrow(): Err(RefCell already borrowed)</span>
+[2] sau khi r1, r2 drop: try_borrow_mut OK → 131
+[3] sau drop(b1): data = 1131
+[4] Cell tick = 2
+[4] size_of: i32 = 4, Cell&lt;i32&gt; = 4, RefCell&lt;i32&gt; = 16 (thêm cờ mượn)
+[5] log có 3 bản ghi, strong = 3
+[5]   temp: 25
+[5]    hum: 60
+[5]   temp: 26
+[6] cha của uart_rx = Some("uart"), branch có 1 con
+[6] branch: strong = 1, weak = 1 | leaf: strong = 2, weak = 0</code></pre>
+ <ul class="notes">
+  <li><b>(bổ sung) <code>Cell&lt;T&gt;</code></b>: không bao giờ cho mượn vào trong, chỉ chép ra (<code>get</code>) hoặc thay (<code>set</code>), nên không cần cờ: <code>Cell&lt;i32&gt;</code> = 4 B, còn <code>RefCell&lt;i32&gt;</code> = 16 B (cờ <code>isize</code> + giá trị + đệm). Closure <code>|| tick.set(tick.get() + 1)</code> chỉ cần <code>&amp;tick</code>.</li>
+  <li><b>(bổ sung) Hai driver ghi chung một log</b> (dòng [5]): <code>Driver { log: Rc&lt;RefCell&lt;Vec&lt;Reading&gt;&gt;&gt; }</code>; method <code>sample(&amp;self)</code> chỉ có <code>&amp;self</code> mà vẫn <code>push</code> được.</li>
+  <li><b>(bổ sung) Cây cha–con</b> (dòng [6]): <code>children: RefCell&lt;Vec&lt;Rc&lt;TreeNode&gt;&gt;&gt;</code> (cha sở hữu con), <code>parent: RefCell&lt;Weak&lt;TreeNode&gt;&gt;</code> (con chỉ tham chiếu cha). RefCell cần để gán <code>parent</code> sau khi đã tạo node. Không có vòng strong nên không leak.</li>
+ </ul>
+ <p>RefCell cũng không qua được ranh giới thread: cờ mượn không atomic, hai thread cùng kiểm tra sẽ cùng thấy "rảnh".</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: `RefCell&lt;i32&gt;` cannot be shared between threads safely
+   --&gt; c3.rs:5:17
+    |
+  5 |         s.spawn(|| *c.borrow_mut() += 1);
+    |           ----- ^^^^^^^^^^^^^^^^^^^^^^^ `RefCell&lt;i32&gt;` cannot be shared between threads safely
+    |           |
+    |           required by a bound introduced by this call
+    |
+    = help: the trait `Sync` is not implemented for `RefCell&lt;i32&gt;`
+    = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` instead</code></pre>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Chọn công cụ nào?</div>
+  <div class="scroll"><table>
+   <tr><th>Cần</th><th>Dùng</th></tr>
+   <tr><td>Một owner, dữ liệu trên heap</td><td><code>Box&lt;T&gt;</code></td></tr>
+   <tr><td>Nhiều owner, chỉ đọc, 1 thread</td><td><code>Rc&lt;T&gt;</code></td></tr>
+   <tr><td>Sửa qua <code>&amp;</code>, 1 thread, kiểu Copy</td><td><code>Cell&lt;T&gt;</code></td></tr>
+   <tr><td>Sửa qua <code>&amp;</code>, 1 thread</td><td><code>RefCell&lt;T&gt;</code></td></tr>
+   <tr><td>Nhiều owner <b>và</b> sửa, 1 thread</td><td><code>Rc&lt;RefCell&lt;T&gt;&gt;</code></td></tr>
+   <tr><td>Nhiều owner <b>và</b> sửa, đa thread</td><td><code>Arc&lt;Mutex&lt;T&gt;&gt;</code> / <code>Arc&lt;RwLock&lt;T&gt;&gt;</code></td></tr>
+  </table></div>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Đây chính là mẫu chia sẻ ngoại vi với ISR</div>
+<pre><code>// (chỉ minh họa; cần crate critical-section + HAL)
+use core::cell::RefCell;
+use critical_section::Mutex;
+
+static LED: Mutex&lt;RefCell&lt;Option&lt;Led&gt;&gt;&gt; = Mutex::new(RefCell::new(None));
+
+fn main() {
+    let led = Led::new(/* pin */);
+    critical_section::with(|cs| LED.borrow(cs).replace(Some(led)));
+}
+
+#[interrupt]
+fn TIMER0() {
+    critical_section::with(|cs| {
+        if let Some(led) = LED.borrow(cs).borrow_mut().as_mut() {
+            led.toggle();
+        }
+    });
+}</code></pre>
+  <p><code>critical_section::Mutex</code> đảm bảo chỉ truy cập khi ngắt bị tắt (thay cho <code>Sync</code>); <code>RefCell</code> cho phép sửa qua <code>&amp;</code> của <code>static</code>; <code>Option</code> vì ngoại vi được gán lúc khởi tạo. <code>static mut</code> gần như luôn sai (edition 2024 còn cấm tạo <code>&amp;</code> tới nó).</p>
+ </div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">volatile Led *g_led + __disable_irq()</div>
+  <p>Trong C bạn viết <code>volatile Led *g_led;</code> rồi bọc <code>__disable_irq(); …; __enable_irq();</code>. Quên tắt ngắt thì compiler vẫn im lặng. Với Rust, không có <code>cs</code> (token critical section) thì không gọi được <code>borrow</code>.</p>
+ </div>
+
+ <h2 id="ch21-14"><small>21.14</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 21-1: Read-modify-write thanh ghi</div>
+  <p>Viết <code>modify_reg(reg: *mut u32, clear: u32, set: u32)</code>: xóa các bit <code>clear</code>, bật các bit <code>set</code>, dùng volatile. Thử trên một biến cục bộ <code>ctrl = 0b1111_0000</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn modify_reg(reg: *mut u32, clear: u32, set: u32) {
+    // SAFETY: demo trên biến cục bộ hợp lệ.
+    unsafe {
+        let v = std::ptr::read_volatile(reg);
+        std::ptr::write_volatile(reg, (v &amp; !clear) | set);
+    }
+}
+let mut ctrl: u32 = 0b1111_0000;
+modify_reg(&amp;raw mut ctrl, 0b1100_0000, 0b0000_0011);
+println!("[168-2] ctrl = {ctrl:#010b}");</code></pre>
+<pre class="term"><code>[168-2] ctrl = 0b00110011</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 21-2: Tách gói tin không chép</div>
+  <p>Gói tin <code>Box&lt;[u8]&gt;</code> = <code>[0xAA, 0x03, 0x10, 0x20, 0x30]</code>. Tách thành <code>header</code> (2 byte) và <code>payload</code> mà không chép dữ liệu.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let packet: Box&lt;[u8]&gt; = vec![0xAA, 0x03, 0x10, 0x20, 0x30].into_boxed_slice();
+let (header, payload) = packet.split_at(2);   // hai &amp;[u8] mượn từ packet
+println!("[172-2] header = {header:02X?}, payload = {payload:02X?}");</code></pre>
+<pre class="term"><code>[172-2] header = [AA, 03], payload = [10, 20, 30]</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 21-3: Đếm số lần Drop qua into_raw/from_raw</div>
+  <p>Chứng minh <code>into_raw</code> + <code>from_raw</code> gọi <code>Drop</code> <b>đúng một lần</b>. Dùng <code>static DROPS: AtomicUsize</code> đếm trong <code>Drop</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>static DROPS: AtomicUsize = AtomicUsize::new(0);
+struct Packet;
+impl Drop for Packet {
+    fn drop(&amp;mut self) { DROPS.fetch_add(1, Ordering::Relaxed); }
+}
+let p = Box::into_raw(Box::new(Packet));
+println!("[175-2] sau into_raw: DROPS = {}", DROPS.load(Ordering::Relaxed));
+drop(unsafe { Box::from_raw(p) });
+println!("[175-2] sau from_raw: DROPS = {}", DROPS.load(Ordering::Relaxed));</code></pre>
+<pre class="term"><code>[175-2] sau into_raw: DROPS = 0
+[175-2] sau from_raw: DROPS = 1</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 21-4: push_back cho danh sách liên kết</div>
+  <p>Viết <code>len(&amp;Option&lt;Box&lt;Node&gt;&gt;) -&gt; usize</code> (đệ quy) và <code>push_back(&amp;mut Option&lt;Box&lt;Node&gt;&gt;, i32)</code> (vòng lặp). Gợi ý: đi bằng <code>&amp;mut</code> tới ô <code>None</code> cuối rồi gán.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn len(list: &amp;Option&lt;Box&lt;Node&gt;&gt;) -&gt; usize {
+    match list {
+        None =&gt; 0,
+        Some(n) =&gt; 1 + len(&amp;n.next),
+    }
+}
+fn push_back(list: &amp;mut Option&lt;Box&lt;Node&gt;&gt;, data: i32) {
+    let mut cur = list;
+    while let Some(node) = cur {
+        cur = &amp;mut node.next;
+    }
+    *cur = Some(Box::new(Node { data, next: None }));
+}
+let mut list = None;
+for v in [1, 2, 3] { push_back(&amp;mut list, v); }
+println!("[177-1] len = {}, đầu = {}", len(&amp;list), list.as_ref().unwrap().data);</code></pre>
+<pre class="term"><code>[177-1] len = 3, đầu = 1</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 21-5: Cache bảng hiệu chuẩn bằng Weak</div>
+  <p>Viết <code>fn get_or_create(cache: &amp;mut Weak&lt;String&gt;) -&gt; Rc&lt;String&gt;</code>: còn ai giữ thì trả bản cũ (cache hit), hết người giữ thì tạo mới.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn get_or_create(cache: &amp;mut Weak&lt;String&gt;) -&gt; Rc&lt;String&gt; {
+    if let Some(rc) = cache.upgrade() {
+        println!("[179-1]   cache hit");
+        return rc;
+    }
+    println!("[179-1]   cache miss → tạo mới");
+    let rc = Rc::new(String::from("calib-table"));
+    *cache = Rc::downgrade(&amp;rc);
+    rc
+}
+let mut cache = Weak::new();
+let a = get_or_create(&amp;mut cache);
+let b = get_or_create(&amp;mut cache);
+println!("[179-1] ptr_eq = {}", Rc::ptr_eq(&amp;a, &amp;b));
+drop(a); drop(b);
+let _c = get_or_create(&amp;mut cache);</code></pre>
+<pre class="term"><code>[179-1]   cache miss → tạo mới
+[179-1]   cache hit
+[179-1] ptr_eq = true
+[179-1]   cache miss → tạo mới</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 21-6: Hai nút bấm, một bộ đếm</div>
+  <p>Hai handler (closure <code>move</code>) cùng tăng một bộ đếm <code>Rc&lt;Cell&lt;u32&gt;&gt;</code>: nút A +1, nút B +10. Nhấn A, B, A.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let presses = Rc::new(Cell::new(0u32));
+let p1 = Rc::clone(&amp;presses);
+let p2 = Rc::clone(&amp;presses);
+let on_btn_a = move || p1.set(p1.get() + 1);
+let on_btn_b = move || p2.set(p2.get() + 10);
+on_btn_a(); on_btn_b(); on_btn_a();
+println!("[181-1] presses = {}", presses.get());</code></pre>
+<pre class="term"><code>[181-1] presses = 12</code></pre>
+  <p>Closure chỉ cần <code>Fn</code> (không <code>FnMut</code>), vì <code>Cell::set</code> chỉ cần <code>&amp;</code>.</p>
+ </div>
+
+ <h2 id="ch21-15"><small>21.15</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>let p = &amp;x as *const i32;</code> (không có <code>unsafe</code>) có compile không? <span class="o">A. Có · B. Không</span></li>
+  <li><code>const int *p</code> trong C tương đương gì trong Rust? <span class="o">A. <code>let p: *mut i32</code> · B. <code>let mut p: *const i32</code> · C. <code>let p: *const i32</code></span></li>
+  <li><code>Box::new(s)</code> với <code>s: String</code> có chép các ký tự không? <span class="o">A. Có · B. Không, chỉ dời 24 byte phần đầu</span></li>
+  <li><code>fn f&lt;T&gt;(x: &amp;T)</code> gọi <code>f("hi")</code> được không? <span class="o">A. Được · B. Không, vì ngầm có <code>T: Sized</code></span></li>
+  <li>Vtable của <code>Box&lt;dyn Trait&gt;</code> nằm ở đâu? <span class="o">A. Trên heap cạnh dữ liệu · B. Vùng dữ liệu tĩnh; con trỏ tới nó nằm trong fat pointer</span></li>
+  <li>Sau <code>let p = Box::into_raw(b);</code>, khi <code>p</code> ra khỏi scope thì sao? <span class="o">A. Tự free · B. Không gì cả, leak nếu không <code>from_raw</code></span></li>
+  <li>Trong khối <code>unsafe</code>, borrow checker có bị tắt không? <span class="o">A. Có · B. Không, hai <code>&amp;mut</code> vẫn báo E0499</span></li>
+  <li><code>size_of::&lt;Option&lt;Box&lt;Node&gt;&gt;&gt;()</code> trên máy 64-bit? <span class="o">A. 8 · B. 16</span></li>
+  <li>Strong = 0, weak = 2: dữ liệu <code>T</code> còn không? <span class="o">A. Còn · B. Đã drop; chỉ khối chứa bộ đếm còn</span></li>
+  <li>Đang giữ một <code>borrow()</code> của RefCell, gọi <code>borrow_mut()</code> thì sao? <span class="o">A. Lỗi compile · B. Panic "RefCell already borrowed"</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>A</b></td><td>Tạo raw pointer an toàn, chỉ dereference mới cần <code>unsafe</code></td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Dữ liệu chỉ đọc (<code>*const</code>), con trỏ gán lại được (<code>let mut</code>)</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Chuỗi ký tự đứng yên, địa chỉ <code>as_ptr()</code> không đổi</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Cần <code>T: ?Sized</code></td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Mỗi cặp (kiểu, trait) có một vtable tĩnh</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Raw pointer không có Drop</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td><code>unsafe</code> chỉ mở 5 thao tác</td></tr>
+  <tr><td>8</td><td><b>A</b></td><td>Niche: <code>None</code> = null</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Drop <code>T</code> ngay khi strong = 0, free khối khi weak = 0</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>RefCell kiểm tra lúc chạy</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Raw pointer <code>*const T</code>/<code>*mut T</code>: tạo thì an toàn, <b>dereference</b> cần <code>unsafe</code> + <code>// SAFETY:</code>. Dùng cho FFI, MMIO (<code>read_volatile</code>/<code>write_volatile</code>).</li>
+   <li><code>unsafe</code> chỉ mở 5 thao tác, <b>không</b> tắt borrow checker. Edition 2024: thân <code>unsafe fn</code> vẫn cần <code>unsafe {}</code>.</li>
+   <li><code>Box&lt;T&gt;</code>: một chủ, dữ liệu trên heap, stack chỉ một con trỏ, tự free đúng một lần. <code>Box&lt;String&gt;</code> chỉ dời 24 B phần đầu; chuỗi cố định thì dùng <code>Box&lt;str&gt;</code>.</li>
+   <li>DST (<code>[T]</code>, <code>str</code>, <code>dyn Trait</code>) luôn đứng sau con trỏ béo 16 B. Generic ngầm <code>T: Sized</code>, dùng <code>?Sized</code> để nhận DST.</li>
+   <li><code>Box&lt;[T]&gt;</code>: mảng sở hữu, cố định, 16 B. <code>Box&lt;dyn Trait&gt;</code>: bắt buộc khi kiểu chọn lúc chạy; Vec nhiều kiểu dùng <code>Vec&lt;Box&lt;dyn Trait&gt;&gt;</code> hoặc enum nếu tập kiểu đóng.</li>
+   <li><code>into_raw</code> ↔ <code>from_raw</code> đúng một lần; <code>leak</code> cho dữ liệu sống mãi. Mượn raw từ Box: suy mọi con trỏ từ một gốc <code>*mut</code>.</li>
+   <li>Kiểu đệ quy cắt vòng bằng <code>Box</code>/<code>Vec</code>/<code>Rc</code>; <code>Option&lt;Box&lt;Node&gt;&gt;</code> = 8 B; list dài thì Drop bằng vòng lặp.</li>
+   <li><code>Rc</code>: nhiều chủ, 1 thread, chỉ đọc. Strong về 0 → drop dữ liệu; weak về 0 → free khối. Weak phá vòng tham chiếu.</li>
+   <li>Sửa dữ liệu chia sẻ: <code>get_mut</code>, <code>make_mut</code>, <code>Rc&lt;RefCell&lt;T&gt;&gt;</code> (vi phạm thì panic). Đa thread: <code>Arc&lt;Mutex&lt;T&gt;&gt;</code>. ISR: <code>critical_section::Mutex&lt;RefCell&lt;T&gt;&gt;</code>.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 21</span><span>Tiếp theo: Macro, code viết ra code · Udemy bài 182</span></div>
+</div></div>
+</section>

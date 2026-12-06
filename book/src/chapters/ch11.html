@@ -1,0 +1,1122 @@
+<section class="chapter" id="ch11" data-title="Tuple">
+<div class="band"><div class="page">
+<div class="head"><span>Phần III · Tự tạo kiểu dữ liệu</span><span>Udemy bài 55–60</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 11</div>
+  <h1>Tuple: Hộp cơm có ngăn đánh số</h1>
+  <p class="orig">Tuples · Pattern matching with tuples · Tuple matching and Move · ref keyword</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Gom vài giá trị khác kiểu vào một tuple, lấy ra bằng <code>.0 .1 .2</code></li>
+    <li>"Dọn hộp" bằng destructuring, và lúc nào lấy món ra là copy, lúc nào là move</li>
+    <li>Trả nhiều giá trị từ một hàm, không cần con trỏ out như C</li>
+    <li>Pattern trên tuple: giá trị cụ thể, guard, <code>@</code>, <code>..</code></li>
+    <li>Vì sao <code>match</code> lại "lấy mất" một phần tuple, và cách mượn bằng <code>&amp;</code> hoặc <code>ref</code></li>
+    <li>Hai bài tập của khóa: sắp xếp tuple và biến if-else thành bảng tra</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Hộp cơm ba ngăn đánh số 0, 1, 2 chứa 42, hello và true; dọn ra ba đĩa riêng number, message, flag">
+   <text x="230" y="24" text-anchor="middle" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">my_tuple: (i32, &amp;str, bool)</text>
+   <rect x="40" y="38" width="380" height="108" rx="14" fill="var(--tint)" stroke="var(--ink)" stroke-width="3"/>
+   <rect x="56" y="54" width="104" height="76" rx="8" fill="var(--bg)" stroke="var(--acc)" stroke-width="2.5"/>
+   <rect x="178" y="54" width="104" height="76" rx="8" fill="var(--bg)" stroke="var(--blue)" stroke-width="2.5"/>
+   <rect x="300" y="54" width="104" height="76" rx="8" fill="var(--bg)" stroke="var(--ok)" stroke-width="2.5"/>
+   <text x="66" y="72" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--mute)">.0</text>
+   <text x="188" y="72" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--mute)">.1</text>
+   <text x="310" y="72" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--mute)">.2</text>
+   <text x="108" y="108" text-anchor="middle" font-size="24" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">42</text>
+   <text x="230" y="108" text-anchor="middle" font-size="19" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">"hello"</text>
+   <text x="352" y="108" text-anchor="middle" font-size="20" font-weight="700" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">true</text>
+   <path d="M108 146 L108 206" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 5"/>
+   <path d="M230 146 L230 206" stroke="var(--blue)" stroke-width="3" stroke-dasharray="7 5"/>
+   <path d="M352 146 L352 206" stroke="var(--ok)" stroke-width="3" stroke-dasharray="7 5"/>
+   <path d="M101 200 108 214 115 200Z" fill="var(--acc)"/><path d="M223 200 230 214 237 200Z" fill="var(--blue)"/><path d="M345 200 352 214 359 200Z" fill="var(--ok)"/>
+   <ellipse cx="108" cy="246" rx="60" ry="22" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <ellipse cx="230" cy="246" rx="60" ry="22" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <ellipse cx="352" cy="246" rx="60" ry="22" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+   <text x="108" y="251" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">number</text>
+   <text x="230" y="251" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">message</text>
+   <text x="352" y="251" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" style="fill:var(--ink)">flag</text>
+   <text x="230" y="292" text-anchor="middle" font-size="13" font-family="JetBrains Mono,monospace" style="fill:var(--mute)">let (number, message, flag) = my_tuple;</text>
+  </svg>
+  <figcaption><b>Hình 11-1.</b> Tuple giống hộp cơm có ngăn: mỗi ngăn đựng một món khác loại, ngăn không có tên, chỉ có số thứ tự. Destructuring là dọn từng ngăn ra đĩa riêng.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trong C, muốn một hàm trả về "nhiệt độ và cờ báo lỗi" cùng lúc, bạn có hai lựa chọn: khai báo một <code>struct</code> chỉ để dùng đúng một lần, hoặc truyền con trỏ out rồi cầu trời người gọi không truyền <code>NULL</code>. Rust có lựa chọn thứ ba, nhẹ nhàng hơn nhiều: <b>tuple</b>.</p>
+ <p>Hình ảnh xuyên suốt chương này là <b>hộp cơm có ngăn</b>. Ngăn 0 đựng cơm, ngăn 1 đựng canh, ngăn 2 đựng tráng miệng: mỗi ngăn một món khác loại, ngăn không có tên mà chỉ có <b>số thứ tự</b>. Bạn sẽ học cách lấy món ra (copy hay "bưng" luôn?), cách nhìn qua nắp mà không đụng vào (mượn), và vì sao lỡ bưng một món đi thì cả hộp không còn "nguyên hộp" nữa.</p>
+
+ <h2 id="ch11-1"><small>11.1 <i>· bài 55</i></small>Tuple là gì?</h2>
+ <p><b>Tuple</b> là một nhóm <b>nhiều giá trị, có thể khác kiểu</b>, gói thành <b>một tập có thứ tự</b>. Viết các giá trị trong ngoặc tròn, cách nhau bằng dấu phẩy:</p>
+ <div class="lcap">Listing 11-1 <span>trích từ projects/s11_55_tuples/src/main.rs</span></div>
+<pre><code>let my_tuple = (42, "hello", true); // kiểu suy ra: (i32, &amp;str, bool)
+let typed: (i32, &amp;str, bool) = (1, "hello", true); // ghi rõ kiểu
+println!("[1] my_tuple = {my_tuple:?}, typed = {typed:?}");
+println!("[1] kiểu: {}", std::any::type_name_of_val(&amp;my_tuple));</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s11_55_tuples
+[1] my_tuple = (42, "hello", true), typed = (1, "hello", true)
+[1] kiểu: <span class="hl">(i32, &amp;str, bool)</span></code></pre>
+ <p>Để ý: <b>kiểu</b> của tuple chính là danh sách kiểu của từng ngăn. <code>(i32, &amp;str, bool)</code> và <code>(bool, i32, &amp;str)</code> là hai kiểu khác nhau, giống như hộp "cơm-canh-chè" khác hộp "chè-cơm-canh".</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Array <code>[T; N]</code></th><th>Tuple <code>(A, B, C)</code></th></tr>
+  <tr><td>Kiểu phần tử</td><td><b>cùng</b> một kiểu</td><td><b>khác</b> kiểu được</td></tr>
+  <tr><td>Truy cập</td><td><code>a[i]</code>, <code>i</code> có thể là biến</td><td><code>t.0</code>, <code>t.1</code>: số viết sẵn</td></tr>
+  <tr><td>Duyệt bằng <code>for</code></td><td>được</td><td><b>không</b> (các phần tử khác kiểu)</td></tr>
+  <tr><td>Tên field</td><td>không</td><td>không (khác struct)</td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">In tuple bằng <code>{}</code> là bị chặn</div>
+  <p>Tuple không có <code>Display</code> (Rust không biết bạn muốn hiển thị hộp cơm kiểu gì cho đẹp), nên phải in bằng <code>{:?}</code>. Thử <code>println!("{}", my_tuple);</code>:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: `({integer}, &amp;str, bool)` doesn't implement `std::fmt::Display`
+ --&gt; e6.rs:3:20
+  |
+3 |     println!("{}", my_tuple);
+  |               --   ^^^^^^^^ `({integer}, &amp;str, bool)` cannot be formatted with the default formatter
+  |               |
+  |               required by this formatting parameter
+  |
+  = help: the trait `std::fmt::Display` is not implemented for `({integer}, &amp;str, bool)`
+  = note: in format strings you may be able to use `{:?}` (or `{:#?}` for pretty-print) instead</code></pre>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C không có tuple</div>
+  <p>Gần nhất trong C là một struct vô danh. C++11 có <code>std::tuple</code> nhưng cú pháp khá cồng kềnh:</p>
+<pre><code>/* C */
+struct { int a; const char *b; bool c; } t = {42, "hello", true};
+/* C++11 */
+std::tuple&lt;int, const char*, bool&gt; t2{42, "hello", true};
+int x = std::get&lt;0&gt;(t2);</code></pre>
+  <p>Rust gọn hơn nhiều: <code>t.0</code>.</p>
+ </div>
+
+ <h2 id="ch11-2"><small>11.2 <i>· bài 55</i></small>Lấy món ra: <code>.0</code> hay dọn cả hộp</h2>
+ <p>Có hai cách lấy giá trị khỏi tuple. Cách một: gọi đúng số ngăn bằng <code>.0</code>, <code>.1</code>, <code>.2</code>. Cách hai: <b>destructuring</b> (tách cấu trúc), tức là viết một <b>pattern</b> có hình dạng giống tuple ở bên trái dấu <code>=</code>, Rust sẽ dọn từng ngăn vào từng biến.</p>
+ <div class="lcap">Listing 11-2 <span>trích từ projects/s11_55_tuples/src/main.rs</span></div>
+<pre><code>let number = my_tuple.0;
+let message = my_tuple.1;
+let flag = my_tuple.2;
+println!("[2] .0 = {number}, .1 = {message:?}, .2 = {flag}");
+
+let (number, message, flag) = my_tuple;
+println!("[3] let (number, message, flag) = my_tuple → {number}, {message:?}, {flag}");
+let (_, only_msg, _) = my_tuple; // `_` bỏ qua phần tử không cần
+println!("[3] chỉ lấy phần giữa: {only_msg:?}");</code></pre>
+<pre class="term"><code>[2] .0 = 42, .1 = "hello", .2 = true
+[3] let (number, message, flag) = my_tuple → 42, "hello", true
+[3] chỉ lấy phần giữa: "hello"</code></pre>
+ <p>Dấu <code>_</code> nghĩa là "ngăn này tôi không lấy". Rất tiện khi chỉ cần một món trong hộp.</p>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Số ngăn phải viết sẵn, không dùng biến</div>
+  <p>Quen tay viết <code>t[i]</code> như mảng, bạn sẽ thử <code>my_tuple.i</code>:</p>
+<pre class="err"><code><span class="e">error[E0609]</span>: no field `i` on type `({integer}, &amp;str, bool)`
+ --&gt; e3.rs:4:29
+  |
+4 |     println!("{}", my_tuple.i);
+  |                             ^ unknown field</code></pre>
+  <p><b>Vì sao?</b> Mỗi ngăn có kiểu khác nhau. Compiler phải biết <b>lúc compile</b> bạn lấy ngăn nào thì mới biết kết quả có kiểu gì. Nếu <code>i</code> chỉ biết lúc chạy, kết quả có thể là <code>i32</code>, có thể là <code>bool</code>: không thể xác định.</p>
+ </div>
+
+ <h2 id="ch11-3"><small>11.3 <i>· bài 55</i></small>Copy hay bưng đi? Partial move</h2>
+ <p>Đây là chỗ đáng chú ý nhất của bài. Lấy một món ra khỏi hộp thì <b>chép</b> hay <b>bưng luôn</b>? Câu trả lời tùy <b>kiểu của món đó</b>, đúng như quy tắc Copy/Move ở chương Ownership:</p>
+ <ul class="notes">
+  <li>Ngăn chứa <code>i32</code>, <code>bool</code>, <code>&amp;str</code>, <code>char</code>... (kiểu <b>Copy</b>): lấy ra là chép, ngăn trong hộp vẫn còn.</li>
+  <li>Ngăn chứa <code>String</code>, <code>Vec</code>... (không Copy): lấy ra là <b>move</b>, ngăn đó trống. Hộp bị "thủng một lỗ".</li>
+ </ul>
+ <div class="lcap">Listing 11-3 <span>trích từ projects/s11_55_tuples/src/main.rs</span></div>
+<pre><code>let t = (1, String::from("owned"), true);
+let s = t.1; // String không có Copy → MOVE phần tử .1 ra ngoài
+println!(
+    "[4] s = {s:?}; t.0 = {}, t.2 = {} vẫn dùng được (i32, bool là Copy)",
+    t.0, t.2
+);
+// println!("{:?}", t);
+//     ⛔ error[E0382]: borrow of partially moved value: `t`</code></pre>
+<pre class="term"><code>[4] s = "owned"; t.0 = 1, t.2 = true vẫn dùng được (i32, bool là Copy)</code></pre>
+ <p>Hiện tượng này gọi là <b>partial move</b> (move một phần). Từng ngăn còn lại vẫn dùng riêng được, nhưng dùng <b>cả hộp</b> (in cả <code>t</code>, truyền <code>t</code> vào hàm) thì không, vì hộp đã thiếu một món. Bấm từng bước để thấy chuyện gì xảy ra trong bộ nhớ.</p>
+</section>
+
+<div class="sim" id="ch11-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const tup=(x,y,name,vals,o)=>{o=o||{};let s=txt(x,y-8,name,{fs:13,c:'var(--mute)'});const w=110;vals.forEach((v,k)=>{s+=cell(x+k*w,y,w,58,'.'+k+' '+v[0],v[1],{hl:o.hl&&o.hl.includes(k),dead:o.dead&&o.dead.includes(k),deadText:'đã move',vfs:15,c:v[2]||'var(--acc)'})});return s};
+const T1=[['i32','42'],['&str','"hello"','var(--blue)'],['bool','true','var(--ok)']];
+const rodata=(hl)=>rect(430,80,150,50,{stroke:'var(--blue)',sw:hl?3:2,fill:hl?hlfill('var(--blue)'):'var(--bg)'})+txt(505,111,'"hello"',{a:'middle',fs:16,w:600})+txt(430,72,'.rodata (minh họa)',{fs:12,c:'var(--mute)'});
+const heap=(owner,hl)=>rect(430,110,150,56,{stroke:'var(--acc)',sw:hl?4:3,fill:hl?hlfill('var(--acc)'):'var(--bg)'})+txt(505,144,'"owned"',{a:'middle',fs:17,w:600})+txt(430,102,'heap · 5 byte',{fs:12,c:'var(--mute)'})+txt(430,186,owner,{fs:13,c:'var(--mute)'});
+const T2=[['i32','1'],['String','ptr ─┐'],['bool','true','var(--ok)']];
+SIM.mount('ch11-sim1',{
+ title:'Mô phỏng 11-1 · Dọn hộp cơm: copy và move',sub:'từng ngăn một, ngăn nào bị bưng đi',
+ W:600,H:300,
+ code:['let my_tuple = (42, "hello", true);','let number = my_tuple.0;','let (number, message, flag) = my_tuple;','','let t = (1, String::from("owned"), true);','let s = t.1;','println!("{} {}", t.0, t.2);','println!("{:?}", t);   // ⛔'],
+ bg:()=>region(20,40,390,250,'STACK')+region(420,40,170,250,'NGOÀI STACK'),
+ steps:[
+  {l:1,t:'Đóng hộp',x:'my_tuple nằm trọn trên stack: ba ngăn liền nhau. Ngăn .1 là &str, chỉ là con trỏ tới chuỗi "hello" nằm sẵn trong vùng hằng của chương trình.',
+   d:()=>tup(40,74,'my_tuple: (i32, &str, bool)',T1,{hl:[0,1,2]})+rodata(0)+arrow(260,103,430,105,'var(--blue)')},
+  {l:2,t:'Lấy một ngăn bằng .0',x:'i32 là Copy: số 42 được chép sang biến number. Ngăn .0 trong hộp vẫn còn nguyên.',
+   d:()=>tup(40,74,'my_tuple: (i32, &str, bool)',T1,{hl:[0]})+rodata(0)+arrow(260,103,430,105,'var(--blue)')+line(95,132,95,186)+cell(40,190,110,58,'number','42',{hl:1})},
+  {l:3,t:'Dọn cả hộp (destructuring)',x:'Pattern (number, message, flag) có cùng hình dạng với tuple, nên mỗi ngăn rơi vào một biến. Cả ba kiểu đều Copy (kể cả &str), nên my_tuple vẫn nguyên vẹn.',
+   d:()=>tup(40,74,'my_tuple: (i32, &str, bool)',T1,{})+rodata(1)+arrow(260,103,430,105,'var(--blue)')+line(95,132,95,186)+line(205,132,205,186,'var(--blue)')+line(315,132,315,186,'var(--ok)')+cell(40,190,110,58,'number','42',{hl:1})+cell(150,190,110,58,'message','"hello"',{hl:1,c:'var(--blue)',vfs:14})+cell(260,190,110,58,'flag','true',{hl:1,c:'var(--ok)'})+arrow(260,219,430,115,'var(--blue)',{dash:1})},
+  {l:5,t:'Hộp mới có món String',x:'Ngăn .1 giờ là String: phần đầu (ptr, len, cap) ở trong hộp trên stack, chữ "owned" nằm trên heap. Chủ của vùng heap là ngăn t.1.',
+   d:()=>tup(40,74,'t: (i32, String, bool)',T2,{hl:[1]})+heap('chủ: t.1',0)+arrow(260,103,430,138)},
+  {l:6,t:'Bưng ngăn .1 đi (move)',x:'String không Copy, nên let s = t.1 là MOVE: quyền sở hữu vùng heap chuyển sang s. Ngăn t.1 coi như trống. Không có byte nào trên heap bị chép.',
+   d:()=>tup(40,74,'t: (i32, String, bool)',T2,{dead:[1]})+cell(150,200,150,58,'s: String','ptr ─┐',{hl:1})+heap('chủ: s',1)+arrow(300,229,430,150)},
+  {l:7,t:'Các ngăn còn lại vẫn dùng được',x:'t.0 và t.2 là Copy và chưa bị đụng tới, nên đọc riêng chúng vẫn ổn. Chương trình in: t.0 = 1, t.2 = true.',
+   d:()=>tup(40,74,'t: (i32, String, bool)',T2,{dead:[1],hl:[0,2]})+cell(150,200,150,58,'s: String','ptr ─┐',{})+heap('chủ: s',0)+arrow(300,229,430,150)},
+  {l:8,t:'Dùng cả hộp: bị chặn',x:'In cả t cần mượn cả ba ngăn, nhưng ngăn .1 đã trống. Compiler báo E0382 ngay lúc build, không đợi tới lúc chạy.',out:'error[E0382]: borrow of partially moved value: `t`',
+   d:()=>tup(40,74,'t: (i32, String, bool)',T2,{dead:[1]})+rect(34,60,342,80,{fill:'none',stroke:'var(--red)',sw:3,dash:1})+txt(205,160,'✕ E0382: hộp đã thủng',{a:'middle',fs:15,w:700,c:'var(--red)'})+cell(150,200,150,58,'s: String','ptr ─┐',{})+heap('chủ: s',0)+arrow(300,229,430,150)}
+ ]});
+}</script>
+
+<section class="body">
+ <ul class="notes">
+  <li><b>Bước 3:</b> <code>&amp;str</code> là Copy (chép con trỏ, không chép chữ), nên dọn <code>my_tuple</code> ra ba biến xong thì <code>my_tuple</code> vẫn dùng được.</li>
+  <li><b>Bước 5:</b> move chỉ chép 24 byte phần đầu của <code>String</code> sang <code>s</code>. Chữ <code>"owned"</code> trên heap đứng yên.</li>
+  <li><b>Bước 7:</b> lỗi E0382 xảy ra lúc compile. Muốn giữ cả hộp, hãy mượn (<code>let s = &amp;t.1;</code>) hoặc dùng các kỹ thuật ở mục 11.8 và 11.9.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Kiểu của món quyết định chuyện copy hay move</div>
+  <p>Tuple không có luật riêng. Mỗi ngăn tuân theo luật của kiểu nằm trong ngăn đó: Copy thì chép, không Copy thì move. Khi mọi ngăn đều Copy thì cả tuple cũng là Copy.</p>
+ </div>
+
+ <h2 id="ch11-4"><small>11.4 <i>· bài 55</i></small>Trả nhiều giá trị, sửa qua <code>&amp;mut</code></h2>
+ <p>Công dụng số một của tuple: <b>hàm trả về nhiều giá trị</b>. Gói chúng vào tuple, người gọi tách ra luôn:</p>
+ <div class="lcap">Listing 11-4 <span>trích từ projects/s11_55_tuples/src/main.rs</span></div>
+<pre><code>fn my_function() -&gt; (i32, String, bool) {
+    let my_int = 42;
+    let my_string = "hello".to_string();
+    let my_bool = true;
+    (my_int, my_string, my_bool) // biểu thức cuối = giá trị trả về
+}
+
+let result = my_function();
+println!("[5] my_function() = {result:?}");
+let (value, msg, is_ok) = result;
+println!("[5] tách ra: value = {value}, msg = {msg:?}, is_ok = {is_ok}");</code></pre>
+<pre class="term"><code>[5] my_function() = (42, "hello", true)
+[5] tách ra: value = 42, msg = "hello", is_ok = true</code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Tạm biệt con trỏ out</div>
+<pre><code>/* C: giá trị trả về là mã lỗi, kết quả thật đi qua con trỏ */
+bool read_sensor(uint8_t addr, int16_t *out_value);
+int16_t v;
+if (read_sensor(0x48, &amp;v)) { ... }</code></pre>
+  <p>Rust: <code>fn read_sensor(addr: u8) -&gt; (bool, i16)</code>, rồi <code>let (ok, temp) = read_sensor(0x48);</code>. Không con trỏ, không lo <code>NULL</code>, không lo quên khởi tạo <code>v</code>.</p>
+ </div>
+
+ <p>Muốn hàm <b>sửa</b> tuple của người gọi thì truyền <code>&amp;mut</code>:</p>
+ <div class="lcap">Listing 11-5 <span>trích từ projects/s11_55_tuples/src/main.rs</span></div>
+<pre><code>/// Field access tự dereference: num_list.0 tương đương (*num_list).0
+fn increment_numbers(num_list: &amp;mut (i32, i32, i32)) {
+    num_list.0 += 1;
+    num_list.1 += 1;
+    num_list.2 += 1;
+}
+
+/// Cách dài dòng: copy ra, sửa, ghi ngược lại
+fn increment_numbers_verbose(num_list: &amp;mut (i32, i32, i32)) {
+    let (mut a, mut b, mut c) = *num_list; // copy được vì i32 là Copy
+    a += 1;
+    b += 1;
+    c += 1;
+    *num_list = (a, b, c);
+}
+
+let mut nums = (1, 2, 3);
+increment_numbers(&amp;mut nums);
+println!("[6] increment_numbers(&amp;mut (1, 2, 3)) → {nums:?}");
+increment_numbers_verbose(&amp;mut nums);
+println!("[6] increment_numbers_verbose → {nums:?}");</code></pre>
+<pre class="term"><code>[6] increment_numbers(&amp;mut (1, 2, 3)) → (2, 3, 4)
+[6] increment_numbers_verbose → (3, 4, 5)</code></pre>
+ <ul class="notes">
+  <li>Không cần viết <code>(*num_list).0</code>: khi truy cập field, dấu <code>.</code> <b>tự dereference</b> giúp bạn.</li>
+  <li>Bản dài dòng chỉ chạy được vì <code>i32</code> là Copy. Với tuple chứa <code>String</code>, <code>*num_list</code> sẽ cố move ra khỏi một tham chiếu và bị chặn.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Rust không có <code>-&gt;</code></div>
+  <p>Trong C bạn viết <code>void inc(struct T *p) { p-&gt;a += 1; }</code>. Rust chỉ có một dấu <code>.</code> cho cả giá trị lẫn tham chiếu. Bớt được một loại lỗi gõ nhầm.</p>
+ </div>
+
+ <p>Hộp trong hộp cũng được. Đọc từ trái sang phải: <code>grid.1</code> là hàng giữa, <code>.1</code> tiếp theo là ô giữa của hàng đó.</p>
+<pre><code>let grid = ((1, 2, 3), (4, 5, 6), (7, 8, 9));
+println!("[7] Middle element: {}", grid.1.1);</code></pre>
+<pre class="term"><code>[7] Middle element: 5</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Hai mẫu hay gặp trong firmware</div>
+  <p><b>(thành công?, giá trị)</b> khi đọc cảm biến, và <b>(min, max)</b> khi quét buffer ADC một lần:</p>
+ <div class="lcap">Listing 11-6 <span>trích từ projects/s11_55_tuples/src/main.rs</span></div>
+<pre><code>/// Giả lập đọc cảm biến I2C: trả (thành công?, giá trị)
+fn read_sensor(addr: u8) -&gt; (bool, i16) {
+    if addr == 0x48 {
+        (true, 2531)
+    } else {
+        (false, 0)
+    }
+}
+
+/// Quét buffer 1 lần, trả về (min, max)
+fn min_max(samples: &amp;[u16]) -&gt; (u16, u16) {
+    let mut min = u16::MAX;
+    let mut max = u16::MIN;
+    for &amp;s in samples {
+        if s &lt; min {
+            min = s;
+        }
+        if s &gt; max {
+            max = s;
+        }
+    }
+    (min, max)
+}
+
+let (ok, temp) = read_sensor(0x48);
+println!("[9] read_sensor(0x48) → ok = {ok}, temp = {temp}");
+let (min, max) = min_max(&amp;[512, 498, 530, 470, 505]);
+println!("[9] min_max(adc samples) → ({min}, {max})");</code></pre>
+<pre class="term"><code>[9] read_sensor(0x48) → ok = true, temp = 2531
+[9] min_max(adc samples) → (470, 530)</code></pre>
+  <p>Cờ <code>bool</code> kiểu này dễ bị người gọi lờ đi. Chương 13 sẽ giới thiệu <code>Option</code> và <code>Result</code>, cách an toàn hơn để nói "có thể không có giá trị".</p>
+ </div>
+
+ <h2 id="ch11-5"><small>11.5 <i>· bài 55</i></small>Bổ sung: hộp rỗng, hộp một ngăn và bố cục bộ nhớ</h2>
+ <p>Vài trường hợp đặc biệt, không có trong bài giảng nhưng bạn sẽ gặp sớm:</p>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>Ý nghĩa</th></tr>
+  <tr><td><code>()</code></td><td><b>Tuple rỗng</b>, chính là kiểu <b>unit</b> mà hàm không trả gì vẫn ngầm trả về. 0 byte.</td></tr>
+  <tr><td><code>(5)</code></td><td>Chỉ là số <code>5</code> trong ngoặc (compiler còn cảnh báo <code>unnecessary parentheses</code>)</td></tr>
+  <tr><td><code>(5,)</code></td><td>Tuple <b>một phần tử</b>: <b>bắt buộc có dấu phẩy</b>, kiểu <code>(i32,)</code></td></tr>
+  <tr><td><code>(1, 'a') &lt; (1, 'b')</code></td><td><code>true</code>: so sánh theo thứ tự từ điển (mục 11.6)</td></tr>
+ </table></div>
+<pre><code>let unit: () = (); // tuple RỖNG = unit type
+let not_tuple = 5; // (5) chỉ là số 5 trong ngoặc
+let one = (5,); // tuple 1 phần tử: PHẢI có dấu phẩy
+println!(
+    "[8] unit = {unit:?} ({} byte), 5 = {not_tuple}, (5,) = {one:?} : {}",
+    size_of::&lt;()&gt;(),
+    std::any::type_name_of_val(&amp;one)
+);
+println!("[8] (1, 'a') &lt; (1, 'b') ? {}", (1, 'a') &lt; (1, 'b'));
+println!(
+    "[8] size_of::&lt;(u8, u32, u8)&gt;() = {} byte (Rust tự sắp xếp lại) · #[repr(C)] struct cùng field = {} byte",
+    size_of::&lt;(u8, u32, u8)&gt;(),
+    size_of::&lt;ReprC&gt;()
+);</code></pre>
+<pre class="term"><code>[8] unit = () (0 byte), 5 = 5, (5,) = (5,) : (i32,)
+[8] (1, 'a') &lt; (1, 'b') ? true
+[8] size_of::&lt;(u8, u32, u8)&gt;() = <span class="hl">8 byte</span> (Rust tự sắp xếp lại) · #[repr(C)] struct cùng field = <span class="hl">12 byte</span></code></pre>
+ <p>Dòng cuối là chuyện đáng để dân embedded dừng lại. Cùng ba món <code>u8</code>, <code>u32</code>, <code>u8</code>, nhưng tuple chỉ tốn 8 byte còn struct kiểu C tốn 12 byte:</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 210" role="img" aria-label="repr(C) struct 12 byte: a, 3 byte đệm, b 4 byte, c, 3 byte đệm. Tuple 8 byte: Rust có thể xếp b trước, rồi a, c, 2 byte đệm">
+  <text x="10" y="22" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">#[repr(C)] struct { a: u8, b: u32, c: u8 }  →  12 byte</text>
+  <g font-family="JetBrains Mono,monospace" font-size="13">
+   <rect x="10" y="34" width="44" height="44" fill="var(--acc)" opacity=".85"/><text x="32" y="61" text-anchor="middle" style="fill:#fff">a</text>
+   <rect x="54" y="34" width="132" height="44" fill="var(--tint)" stroke="var(--rule)"/><text x="120" y="61" text-anchor="middle" style="fill:var(--mute)">đệm 3 byte</text>
+   <rect x="186" y="34" width="176" height="44" fill="var(--blue)" opacity=".85"/><text x="274" y="61" text-anchor="middle" style="fill:#fff">b: u32</text>
+   <rect x="362" y="34" width="44" height="44" fill="var(--ok)" opacity=".85"/><text x="384" y="61" text-anchor="middle" style="fill:#fff">c</text>
+   <rect x="406" y="34" width="132" height="44" fill="var(--tint)" stroke="var(--rule)"/><text x="472" y="61" text-anchor="middle" style="fill:var(--mute)">đệm 3 byte</text>
+  </g>
+  <text x="10" y="122" font-size="13" font-weight="800" font-family="Be Vietnam Pro,sans-serif" style="fill:var(--mute)">(u8, u32, u8)  →  8 byte · một cách xếp có thể (minh họa)</text>
+  <g font-family="JetBrains Mono,monospace" font-size="13">
+   <rect x="10" y="134" width="176" height="44" fill="var(--blue)" opacity=".85"/><text x="98" y="161" text-anchor="middle" style="fill:#fff">.1: u32</text>
+   <rect x="186" y="134" width="44" height="44" fill="var(--acc)" opacity=".85"/><text x="208" y="161" text-anchor="middle" style="fill:#fff">.0</text>
+   <rect x="230" y="134" width="44" height="44" fill="var(--ok)" opacity=".85"/><text x="252" y="161" text-anchor="middle" style="fill:#fff">.2</text>
+   <rect x="274" y="134" width="88" height="44" fill="var(--tint)" stroke="var(--rule)"/><text x="318" y="161" text-anchor="middle" style="fill:var(--mute)">đệm 2</text>
+  </g>
+  <g font-family="JetBrains Mono,monospace" font-size="12" fill="var(--mute)"><text x="10" y="200">0</text><text x="180" y="200">4</text><text x="356" y="200">8</text><text x="532" y="200">12</text></g>
+ </svg></div><figcaption><b>Hình 11-2.</b> Mỗi ô rộng 1 byte. <code>#[repr(C)]</code> giữ đúng thứ tự khai báo nên phải chèn đệm để <code>u32</code> thẳng hàng 4 byte. Tuple thì Rust được phép <b>tự xếp lại</b> các ngăn; thứ tự cụ thể không được đảm bảo, nên hàng dưới chỉ là minh họa.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Đừng dùng tuple để mô tả thanh ghi hay gói tin</div>
+  <p>Thứ tự và padding của tuple <b>không cố định</b>. Vì vậy không dùng tuple cho layout thanh ghi, gói tin gửi qua UART/SPI, struct truyền qua FFI hay buffer DMA. Những chỗ đó cần <code>#[repr(C)] struct</code>, sẽ học ở Chương 12.</p>
+ </div>
+
+ <h2 id="ch11-6"><small>11.6 <i>· bài 56</i></small>So sánh hai hộp: thứ tự từ điển</h2>
+ <p>Hai tuple so sánh được với nhau bằng <code>== != &lt; &gt; &lt;= &gt;=</code>, miễn là kiểu của mọi ngăn đều so sánh được (có <code>PartialEq</code> / <code>PartialOrd</code>). Cách so giống hệt tra từ điển: so ngăn 0 trước, <b>gặp ngăn khác nhau đầu tiên là quyết định luôn</b>, không nhìn tiếp.</p>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 190" role="img" aria-label="So sánh (5,'x',true) với (5,'z',true): ngăn 0 bằng nhau, ngăn 1 'x' nhỏ hơn 'z' nên quyết định luôn, ngăn 2 không xét">
+  <g font-family="JetBrains Mono,monospace" font-size="16" font-weight="600">
+   <text x="20" y="48" style="fill:var(--ink)">tuple4</text><text x="20" y="118" style="fill:var(--ink)">tuple5</text>
+   <rect x="110" y="22" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="165" y="48" text-anchor="middle" style="fill:var(--ink)">5</text>
+   <rect x="110" y="92" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="165" y="118" text-anchor="middle" style="fill:var(--ink)">5</text>
+   <rect x="250" y="22" width="110" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="305" y="48" text-anchor="middle" style="fill:var(--ink)">'x'</text>
+   <rect x="250" y="92" width="110" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="305" y="118" text-anchor="middle" style="fill:var(--ink)">'z'</text>
+   <rect x="390" y="22" width="110" height="40" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/><text x="445" y="48" text-anchor="middle" style="fill:var(--mute)">true</text>
+   <rect x="390" y="92" width="110" height="40" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/><text x="445" y="118" text-anchor="middle" style="fill:var(--mute)">true</text>
+  </g>
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="14" font-weight="700">
+   <text x="165" y="82" text-anchor="middle" style="fill:var(--mute)">= bằng, xét tiếp</text>
+   <text x="305" y="82" text-anchor="middle" style="fill:var(--acc)">'x' &lt; 'z' → CHỐT</text>
+   <text x="445" y="82" text-anchor="middle" style="fill:var(--mute)">không xét</text>
+   <text x="20" y="170" style="fill:var(--ink)">Kết quả: tuple4 &lt; tuple5, nên tuple5 &gt; tuple4 là true</text>
+  </g>
+ </svg></div><figcaption><b>Hình 11-3.</b> So sánh theo thứ tự từ điển (lexicographic): ngăn 0 bằng nhau nên xét ngăn 1; ngăn 1 khác nhau nên chốt kết quả, ngăn 2 bị bỏ qua.</figcaption></figure>
+ <div class="lcap">Listing 11-7 <span>trích từ projects/s11_56_tuple_patterns/src/main.rs</span></div>
+<pre><code>let tuple1 = (2, 'a', 3.5);
+let tuple2 = (8, 'a', 1.0);
+let tuple3 = (2, 'a', 9.9);
+let tuple4 = (5, 'x', true);
+let tuple5 = (5, 'z', true);
+let tuple6 = (5, 'x', true);
+if tuple1 &lt; tuple2 {
+    println!("[1] tuple1 is smaller  (2 &lt; 8, dừng ngay ở phần tử 0)");
+}
+if tuple1 != tuple3 {
+    println!("[1] Tuples are not equal  (khác ở phần tử 2: 3.5 vs 9.9)");
+}
+if tuple5 &gt; tuple4 {
+    println!("[1] tuple5 is bigger  (phần tử 0 bằng nhau, phần tử 1: 'z' &gt; 'x')");
+}
+if tuple4 == tuple6 {
+    println!("[1] Tuples are equal");
+}</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s11_56_tuple_patterns
+[1] tuple1 is smaller  (2 &lt; 8, dừng ngay ở phần tử 0)
+[1] Tuples are not equal  (khác ở phần tử 2: 3.5 vs 9.9)
+[1] tuple5 is bigger  (phần tử 0 bằng nhau, phần tử 1: 'z' &gt; 'x')
+[1] Tuples are equal</code></pre>
+
+ <h2 id="ch11-7"><small>11.7 <i>· bài 56</i></small>Pattern trên tuple: biến <code>match</code> thành bảng tra</h2>
+ <p>Ở Chương 7 bạn đã gặp <code>match</code>. Ghép thêm tuple, <code>match</code> kiểm tra được <b>nhiều giá trị cùng lúc</b>. Có bốn món đồ nghề:</p>
+
+ <p><b>1. Guard <code>if</code>:</b> pattern khớp hình dạng <b>và</b> điều kiện đúng thì arm mới được chọn. Guard sai thì chuyển xuống arm tiếp theo (không panic).</p>
+<pre><code>for received_data in [(1, "payload", 5), (0, "payload", 5), (3, "payload", 12)] {
+    match received_data {
+        (a, b, c) if a &gt; 0 &amp;&amp; c &lt; 10 =&gt; println!("[2] {received_data:?} → process {b:?}"),
+        _ =&gt; println!("[2] {received_data:?} → bỏ qua (guard sai)"),
+    }
+}</code></pre>
+<pre class="term"><code>[2] (1, "payload", 5) → process "payload"
+[2] (0, "payload", 5) → bỏ qua (guard sai)
+[2] (3, "payload", 12) → bỏ qua (guard sai)</code></pre>
+
+ <p><b>2. Giá trị cụ thể ngay trong pattern:</b> chỉ kiểm tra ngăn cần quan tâm, còn lại dùng <code>_</code>.</p>
+<pre><code>for tup in [(5, "SOP", 8), (5, "EOP", 8)] {
+    match tup {
+        (_, "SOP", _) =&gt; println!("[3] {tup:?} → Middle element is 'SOP' (valid data)"),
+        _ =&gt; println!("[3] {tup:?} → Middle element is not 'SOP'"),
+    }
+}</code></pre>
+<pre class="term"><code>[3] (5, "SOP", 8) → Middle element is 'SOP' (valid data)
+[3] (5, "EOP", 8) → Middle element is not 'SOP'</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Quên gì</th><th>Lỗi (theo note đã chạy)</th></tr>
+  <tr><td>Thiếu arm <code>_</code></td><td><code>error[E0004]: non-exhaustive patterns: `(_, &amp;_, _)` not covered</code></td></tr>
+  <tr><td>Pattern 3 ngăn cho tuple 4 ngăn</td><td><code>error[E0308]: mismatched types</code>: expected a tuple with 4 elements, found one with 3 elements</td></tr>
+ </table></div>
+ <p><code>(_, _, _)</code> cũng là pattern bắt mọi trường hợp, tương đương <code>_</code>.</p>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Guard không được tính khi kiểm tra "đủ trường hợp"</div>
+  <p>Compiler không phân tích điều kiện trong <code>if</code>, nên coi arm có guard là "có thể không khớp":</p>
+<pre class="err"><code><span class="e">error[E0004]</span>: non-exhaustive patterns: `(_, _, _)` not covered
+ --&gt; e2.rs:3:11
+  |
+3 |     match t {
+  |           ^ pattern `(_, _, _)` not covered
+  |
+  = note: the matched value is of type `(i32, i32, bool)`
+  = note: match arms with guards don't count towards exhaustivity</code></pre>
+  <p>Đoạn bị lỗi là <code>match t { (a, b, c) if a == 1 &amp;&amp; c =&gt; ... }</code>. Có hai cách sửa: thêm <code>_ =&gt; ()</code>, hoặc <b>tốt hơn</b>, đưa giá trị vào pattern: <code>(1, b, true)</code>. Compiler đọc hiểu được pattern, còn guard thì không.</p>
+ </div>
+<pre><code>let t = (1, 7, true);
+if let (1, b, true) = t {
+    println!("[3] (1, b, true) khớp, b = {b}");
+}</code></pre>
+<pre class="term"><code>[3] (1, b, true) khớp, b = 7</code></pre>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính bài giảng: <code>match</code> một arm + <code>_ =&gt; ()</code> nên viết thành <code>if let</code></div>
+  <p>Bài giảng hay viết <code>match x { P =&gt; ..., _ =&gt; () }</code>. Code đó chạy đúng, nhưng Clippy cảnh báo <code>single_match</code> và khuyên dùng <code>if let P = x { ... }</code>. Code mẫu trong repo đã viết lại theo gợi ý này; tác dụng y hệt.</p>
+ </div>
+
+ <p><b>3. Khoảng giá trị và binding <code>@</code>:</b> <code>x @ 10..=40</code> nghĩa là "kiểm tra nằm trong khoảng <b>và</b> giữ lại giá trị trong <code>x</code>".</p>
+<pre><code>for t in [(0, 0, 25), (0, 0, 41), (0, 0, 30)] {
+    match t {
+        (_, _, x @ 10..=40) =&gt; println!("[4] {t:?} → Last element is {x} (trong 10..=40)"),
+        _ =&gt; println!("[4] {t:?} → không khớp"),
+    }
+}
+// (_, _, 30) chỉ kiểm tra; (_, _, x @ 30) kiểm tra VÀ giữ lại giá trị trong x
+if let (_, _, x @ 30) = (0, 0, 30) {
+    println!("[4] x @ 30 → vẫn dùng được x = {x}");
+}</code></pre>
+<pre class="term"><code>[4] (0, 0, 25) → Last element is 25 (trong 10..=40)
+[4] (0, 0, 41) → không khớp
+[4] (0, 0, 30) → Last element is 30 (trong 10..=40)
+[4] x @ 30 → vẫn dùng được x = 30</code></pre>
+
+ <p><b>4. Rest pattern <code>..</code>:</b> "bỏ qua tất cả phần còn lại". Đặt ở cuối, ở đầu hay ở giữa đều được.</p>
+<pre><code>let big = (1, 2, 3, 4, 5);
+match big {
+    (_, _, c, ..) if c &gt; 2 =&gt; println!("[5] (_, _, c, ..) với c = {c} &gt; 2"),
+    _ =&gt; println!("[5] không khớp"),
+}
+let tup = (10, "hello", 2.5, true, 'a');
+match tup {
+    (a @ 10, b @ "hello", ..) =&gt; println!("[5] The first and second element: {a} and {b}."),
+    _ =&gt; println!("[5] The tuple does not match the pattern."),
+}
+let (first, .., last) = big; // `..` ở giữa cũng được
+println!("[5] (first, .., last) = ({first}, {last})");</code></pre>
+<pre class="term"><code>[5] (_, _, c, ..) với c = 3 &gt; 2
+[5] The first and second element: 10 and hello.
+[5] (first, .., last) = (1, 5)</code></pre>
+ <p><code>..</code> chỉ được xuất hiện <b>một lần</b> mỗi pattern. Viết <code>(.., x, ..)</code> sẽ gặp <code>error: `..` can only be used once per tuple pattern</code>: có hai chỗ "bỏ qua" thì compiler không biết <code>x</code> là ngăn thứ mấy.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>switch</code> của C so với <code>match</code> trên tuple</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C <code>switch</code></th><th>Rust <code>match</code> trên tuple</th></tr>
+   <tr><td>Nhiều biến cùng lúc</td><td>lồng <code>switch</code> hoặc ghép bit <code>(cmd &lt;&lt; 8) | len</code></td><td><code>(cmd, len, payload)</code></td></tr>
+   <tr><td>Khoảng giá trị</td><td>không chuẩn (GCC có <code>case 1 ... 5:</code>)</td><td><code>10..=40</code></td></tr>
+   <tr><td>Điều kiện phụ</td><td>không</td><td>guard <code>if</code></td></tr>
+   <tr><td>Quên trường hợp</td><td>vẫn compile</td><td>lỗi <code>E0004</code></td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Giải mã frame <code>(cmd, len, value)</code> như một bảng lệnh</div>
+<pre><code>for frame in [(0x01_u8, 2_u8, 0x0A0B_u16), (0x02, 1, 0x00FF), (0x7F, 0, 0)] {
+    let action = match frame {
+        (0x01, 2, value) =&gt; format!("SET_PWM duty = {value:#06X}"),
+        (0x02, _, level @ 0..=0xFF) =&gt; format!("SET_LED level = {level}"),
+        (cmd, ..) =&gt; format!("UNKNOWN cmd {cmd:#04X}"),
+    };
+    println!("[7] {frame:02X?} → {action}");
+}</code></pre>
+<pre class="term"><code>[7] (01, 02, A0B) → SET_PWM duty = 0x0A0B
+[7] (02, 01, FF) → SET_LED level = 255
+[7] (7F, 00, 00) → UNKNOWN cmd 0x7F</code></pre>
+  <p>Mỗi arm là một dòng của bảng lệnh. So với chuỗi <code>if (buf[0] == 0x01 &amp;&amp; buf[1] == 2)</code> trong C thì dễ đọc, dễ review hơn hẳn. Arm cuối <code>(cmd, ..)</code> vừa bắt mọi trường hợp còn lại vừa giữ <code>cmd</code> để log.</p>
+ </div>
+
+ <h2 id="ch11-8"><small>11.8 <i>· bài 57</i></small>Khi <code>match</code> lỡ tay bưng mất món</h2>
+ <p>Giờ thử <code>match</code> trên một tuple chứa <code>String</code>. Hôm nay là Monday, guard <code>day == "Sunday"</code> sẽ <b>sai</b>, arm đầu không được chọn. Vậy mà:</p>
+<pre><code>let the_date = (String::from("Monday"), String::from("June"), String::from("2023"));
+match the_date {
+    (day, ..) if day == "Sunday" =&gt; println!("It's Sunday"),
+    _ =&gt; (),
+}
+println!("{:?}", the_date);</code></pre>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of partially moved value: `the_date`
+ --&gt; e1.rs:7:22
+  |
+4 |         (day, ..) if day == "Sunday" =&gt; println!("It's Sunday"),
+  |          --- value partially moved here
+...
+7 |     println!("{:?}", the_date);
+  |                      ^^^^^^^^ value borrowed here after partial move
+  |
+  = note: partial move occurs because `the_date.0` has type `String`, which does not implement the `Copy` trait
+help: borrow this binding in the pattern to avoid moving the value
+  |
+4 |         (ref day, ..) if day == "Sunday" =&gt; println!("It's Sunday"),
+  |          +++</code></pre>
+ <p>Guard sai, arm không chạy, sao lại "đã move"? Bấm từng bước để thấy compiler suy nghĩ thế nào.</p>
+</section>
+
+<div class="sim" id="ch11-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const date=(o)=>{o=o||{};let s=txt(30,62,'the_date: (String, String, String)',{fs:13,c:'var(--mute)'});['.0','.1','.2'].forEach((n,k)=>{s+=cell(30+k*120,70,120,58,n+' String','ptr',{hl:o.hl&&o.hl.includes(k),dead:o.dead&&o.dead.includes(k),deadText:o.deadText||'đã move',vfs:14,dash:o.dash&&o.dash.includes(k)})});return s};
+const heapS=(hl)=>['"Monday"','"June"','"2023"'].map((v,k)=>rect(470,62+k*62,150,46,{stroke:'var(--acc)',sw:hl===k?4:2,fill:hl===k?hlfill('var(--acc)'):'var(--bg)'})+txt(545,91+k*62,v,{a:'middle',fs:15,w:600})).join('')+arrow(90,128,470,85)+arrow(210,128,470,147)+arrow(330,128,470,209);
+SIM.mount('ch11-sim2',{
+ title:'Mô phỏng 11-2 · match và partial move',sub:'compiler kiểm tra bảo thủ, rồi sửa bằng &',
+ W:640,H:320,
+ code:['let the_date = (String::from("Monday"),','    String::from("June"), String::from("2023"));','match the_date {',`    (day, ..) if day == "Sunday" => println!("It's Sunday"),`,'    _ => (),','}','println!("{:?}", the_date);   // ⛔ E0382','// Sửa A: match trên tham chiếu','match &the_date {',`    (day, ..) if day == "Sunday" => println!("[2] It's Sunday"),`,'    (day, ..) => println!("[2] day = {day:?} : {}",','        std::any::type_name_of_val(&day)),','}','println!("[2] the_date vẫn còn nguyên: {the_date:?}");'],
+ bg:()=>region(20,40,400,270,'STACK')+region(450,40,180,270,'HEAP'),
+ steps:[
+  {l:[1,2],t:'Hộp ba món String',x:'Ba ngăn trên stack, mỗi ngăn là phần đầu của một String trỏ tới chữ trên heap. the_date là chủ của cả ba.',
+   d:()=>date({hl:[0,1,2]})+heapS(-1)},
+  {l:[3,4],t:'Arm 1: pattern (day, ..)',x:'Pattern (day, ..) bind ngăn .0 vào biến day THEO GIÁ TRỊ. Theo luật ownership, bind theo giá trị một String nghĩa là move.',
+   d:()=>date({hl:[0]})+heapS(0)+line(90,132,90,196,'var(--acc)',{dash:1})+cell(30,200,180,58,'day: String','sẽ nhận .0 ?',{dash:1,vfs:13})},
+  {l:4,t:'Lúc chạy: guard sai',x:'Khi chạy thật, trong lúc thử guard, day chỉ được mượn tạm. day == "Sunday" là false ("Monday"), nên arm 1 bị bỏ qua.',
+   d:()=>date({})+heapS(0)+cell(30,200,180,58,'guard','false',{c:'var(--red)'})+txt(230,236,'"Monday" == "Sunday"? không',{fs:13,c:'var(--mute)'})},
+  {l:5,t:'Lúc chạy: arm _ được chọn',x:'Arm _ không bind gì, không move gì. Nếu chỉ nhìn lúc chạy thì the_date vẫn còn nguyên.',
+   d:()=>date({hl:[0,1,2]})+heapS(-1)+txt(30,230,'_ => ()  : không đụng tới ngăn nào',{fs:14,c:'var(--ok)',w:600})},
+  {l:7,t:'Nhưng compiler kiểm tra lúc build',x:'Lúc compile, chưa ai biết guard đúng hay sai. Arm 1 CÓ THỂ được chọn, nên sau match ngăn .0 "có thể đã move". Rust chọn cách bảo thủ: có thể đã move thì coi như đã move.',out:'error[E0382]: borrow of partially moved value: `the_date`',
+   d:()=>date({dead:[0],deadText:'có thể đã move'})+heapS(-1)+rect(24,56,372,80,{fill:'none',stroke:'var(--red)',sw:3,dash:1})+txt(210,170,'✕ E0382 tại println!',{a:'middle',fs:15,w:700,c:'var(--red)'})+txt(30,215,'arm 1 chọn → .0 move vào day',{fs:13})+txt(30,240,'arm 2 chọn → không move',{fs:13})+txt(30,265,'không biết trước → coi như đã move',{fs:13,w:700,c:'var(--red)'})},
+  {l:9,t:'Sửa: match trên &the_date',x:'Khi match trên một tham chiếu, biến trong pattern tự động thành tham chiếu (match ergonomics). day giờ là &String: chỉ nhìn qua nắp hộp, không bưng gì đi.',
+   d:()=>date({hl:[0]})+heapS(-1)+cell(30,200,180,58,'day: &String','→ the_date.0',{hl:1,c:'var(--blue)',vfs:14})+line(120,200,90,134,'var(--blue)')},
+  {l:[11,12],t:'Arm 2 chạy, day chỉ là mượn',x:'Guard của arm 1 vẫn sai, arm 2 được chọn. type_name_of_val xác nhận kiểu của day là &String.',out:'[2] day = "Monday" : &alloc::string::String',
+   d:()=>date({hl:[0]})+heapS(0)+cell(30,200,180,58,'day: &String','→ the_date.0',{hl:1,c:'var(--blue)',vfs:14})+line(120,200,90,134,'var(--blue)')},
+  {l:14,t:'Hộp vẫn nguyên vẹn',x:'Hết match, tham chiếu day hết hạn. the_date vẫn sở hữu cả ba String, in cả hộp thoải mái.',out:'[2] day = "Monday" : &alloc::string::String\n[2] the_date vẫn còn nguyên: ("Monday", "June", "2023")',
+   d:()=>date({hl:[0,1,2]})+heapS(-1)+txt(30,230,'the_date: chủ của cả ba String',{fs:14,c:'var(--ok)',w:600})}
+ ]});
+}</script>
+
+<section class="body">
+ <figure><div class="figwrap"><svg viewBox="0 0 600 200" role="img" aria-label="Lúc compile có hai nhánh: arm 1 move the_date.0, arm 2 không move. Sau match không biết nhánh nào nên compiler coi như đã move">
+  <g font-family="Be Vietnam Pro,sans-serif" font-size="14" font-weight="700">
+   <rect x="10" y="78" width="110" height="44" rx="6" fill="var(--ink)"/><text x="65" y="105" text-anchor="middle" style="fill:var(--bg)">match</text>
+   <path d="M120 100 C160 100 160 40 200 40" fill="none" stroke="var(--acc)" stroke-width="3"/>
+   <path d="M120 100 C160 100 160 160 200 160" fill="none" stroke="var(--ok)" stroke-width="3"/>
+   <rect x="200" y="18" width="220" height="44" rx="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/><text x="310" y="45" text-anchor="middle" style="fill:var(--ink)">arm 1 chọn: .0 move vào day</text>
+   <rect x="200" y="138" width="220" height="44" rx="6" fill="var(--bg)" stroke="var(--ok)" stroke-width="2"/><text x="310" y="165" text-anchor="middle" style="fill:var(--ink)">arm 2 chọn: không move</text>
+   <path d="M420 40 C460 40 460 100 490 100" fill="none" stroke="var(--acc)" stroke-width="3"/>
+   <path d="M420 160 C460 160 460 100 490 100" fill="none" stroke="var(--ok)" stroke-width="3"/>
+   <rect x="490" y="72" width="100" height="56" rx="6" fill="var(--bg)" stroke="var(--red)" stroke-width="3"/>
+   <text x="540" y="96" text-anchor="middle" style="fill:var(--red)">.0 = ???</text><text x="540" y="116" text-anchor="middle" style="fill:var(--red)">⛔ E0382</text>
+  </g>
+ </svg></div><figcaption><b>Hình 11-4.</b> Compiler xét mọi nhánh có thể đi. Chỉ cần một nhánh move thì sau <code>match</code>, giá trị bị coi là "có thể đã move", và mọi lần dùng cả tuple đều bị chặn.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính bài giảng: move xảy ra lúc nào?</div>
+  <p>Bài giảng nói gọn là "pattern làm move phần tử". Chính xác hơn: <b>lúc chạy</b>, Rust chỉ move khi arm <b>thật sự được chọn</b>; trong lúc thử guard, biến chỉ được mượn tạm. Nhưng borrow checker làm việc <b>lúc compile</b>, khi chưa biết guard đúng hay sai, nên nó coi như đã move. Kết quả với bạn là như nhau: phải sửa code.</p>
+ </div>
+
+ <p>Có bốn cách sửa, xếp từ nên dùng nhất:</p>
+ <ol class="plain">
+  <li><b>Match trên tham chiếu <code>&amp;the_date</code></b> (cách hiện đại, như mô phỏng ở trên).</li>
+  <li><b>Pattern không bind <code>String</code></b>: chỉ dùng <code>_</code>, <code>..</code> và ngăn kiểu Copy.</li>
+  <li><b><code>ref</code></b> trong pattern (mục 11.9; chính compiler cũng gợi ý cách này trong <code>help</code>).</li>
+  <li><b><code>.clone()</code></b>: cách cuối cùng, vì tốn một lần cấp phát heap.</li>
+ </ol>
+ <div class="lcap">Listing 11-8 <span>trích từ projects/s11_57_tuple_match_move/src/main.rs</span></div>
+<pre><code>// Cách sửa B: pattern KHÔNG bind String (`_`, `..`, Copy)
+let the_date2 = ("Sunday".to_string(), 25, "June".to_string());
+if let (_, date @ 25, ..) = the_date2 {
+    // `_` không bind, i32 là Copy, `..` bỏ qua → không move gì
+    println!("[3] it's {date}");
+}
+println!("[3] the_date2 vẫn dùng được: {the_date2:?}");
+
+// Bẫy: `_` KHÔNG move, nhưng `_x` CÓ move
+let t = (String::from("payload"), 1);
+let (_, n) = t; // `_` = bỏ qua, không đụng tới phần tử
+println!("[4] sau `let (_, n) = t`: t = {t:?}, n = {n}");
+
+// Cách cuối cùng: clone (tốn bộ nhớ)
+let (day, ..) = the_date.clone();
+println!("[5] bản clone: day = {day:?}");
+println!("[5] the_date gốc: {the_date:?}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s11_57_tuple_match_move
+[3] it's 25
+[3] the_date2 vẫn dùng được: ("Sunday", 25, "June")
+[4] sau `let (_, n) = t`: t = ("payload", 1), n = 1
+[5] bản clone: day = "Monday"
+[5] the_date gốc: ("Monday", "June", "2023")</code></pre>
+ <p class="cap">Trích output thật; các dòng [1], [2], [6] xem trong mô phỏng và hộp Embedded bên dưới.</p>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Bẫy kinh điển: <code>_</code> khác <code>_x</code></div>
+  <p><code>_</code> là "không lấy", <b>không bao giờ bind</b>. Còn <code>_x</code> là <b>biến thật</b>; dấu gạch dưới chỉ để tắt cảnh báo "unused". Đổi <code>let (_, n) = t;</code> thành <code>let (_x, _) = t;</code> rồi in <code>t</code>:</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of partially moved value: `t`
+ --&gt; e5.rs:4:22
+  |
+3 |     let (_x, _) = t;
+  |          -- value partially moved here
+4 |     println!("{:?}", t);
+  |                      ^ value borrowed here after partial move</code></pre>
+  <div class="scroll"><table>
+   <tr><th>Pattern</th><th>Bind?</th><th>Move <code>String</code>?</th></tr>
+   <tr><td><code>_</code></td><td>không</td><td>không</td></tr>
+   <tr><td><code>_x</code></td><td><b>có</b></td><td><b>có</b></td></tr>
+   <tr><td><code>..</code></td><td>không</td><td>không</td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Kiểm tra frame mà không lấy mất buffer</div>
+  <p>Frame nhận được thường cần dùng tiếp: log, chuyển tiếp, ghi flash. Hãy match trên <code>&amp;rx_frame</code>. Ở đây <code>match</code> chỉ trả true/false nên dùng luôn macro <code>matches!</code>:</p>
+<pre><code>let rx_frame = (0xA5_u8, String::from("TEMP=25.3"), 0x3C_u8); // (header, payload, crc)
+let ok = matches!(&amp;rx_frame, (0xA5, payload, _) if payload.starts_with("TEMP"));
+println!("[6] frame hợp lệ? {ok} · vẫn log được cả frame: {rx_frame:?}");</code></pre>
+<pre class="term"><code>[6] frame hợp lệ? true · vẫn log được cả frame: (165, "TEMP=25.3", 60)</code></pre>
+ </div>
+
+ <h2 id="ch11-9"><small>11.9 <i>· bài 58</i></small><code>ref</code>: dán nhãn "chỉ mượn" lên ngăn</h2>
+ <p>Từ khóa <b><code>ref</code></b> đặt trong pattern nghĩa là "<b>bind bằng tham chiếu</b>": biến mượn món trong ngăn thay vì bưng nó đi. Đây chính là gợi ý trong dòng <code>help</code> của lỗi ở mục 11.8.</p>
+ <div class="lcap">Listing 11-9 <span>trích từ projects/s11_58_ref_keyword/src/main.rs</span></div>
+<pre><code>match the_date {
+    (ref day, ..) if day == "Sunday" =&gt; println!("[1] It's Sunday"),
+    (ref day, ..) =&gt; println!(
+        "[1] day = {day:?} : {} (MƯỢN, không move)",
+        std::any::type_name_of_val(&amp;day)
+    ),
+}
+println!("[1] the_date vẫn dùng được: {the_date:?}");
+
+// let (x, y, z) = the_date;  → ⛔ E0382 nếu sau đó dùng the_date
+let (ref x, ref y, _) = the_date; // x, y: &amp;String
+println!("[2] let (ref x, ref y, _) → x = {x:?}, y = {y:?}");
+let (a, b, _) = &amp;the_date; // cách hiện đại: destructure THAM CHIẾU → a, b: &amp;String
+println!(
+    "[2] let (a, b, _) = &amp;the_date → a = {a:?}, b = {b:?} : {}",
+    std::any::type_name_of_val(&amp;a)
+);
+println!("[2] the_date vẫn còn: {the_date:?}");</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s11_58_ref_keyword
+[1] day = "Monday" : <span class="hl">&amp;alloc::string::String</span> (MƯỢN, không move)
+[1] the_date vẫn dùng được: ("Monday", "June", "2023")
+[2] let (ref x, ref y, _) → x = "Monday", y = "June"
+[2] let (a, b, _) = &amp;the_date → a = "Monday", b = "June" : &amp;alloc::string::String
+[2] the_date vẫn còn: ("Monday", "June", "2023")</code></pre>
+
+ <p><b><code>ref mut</code></b> cho phép sửa tại chỗ qua pattern. Cách hiện đại tương đương là destructure <code>&amp;mut log</code>:</p>
+<pre><code>let mut log = (String::from("BOOT"), 0_u32);
+{
+    let (ref mut msg, ref mut count) = log; // msg: &amp;mut String, count: &amp;mut u32
+    msg.push_str(" OK");
+    *count += 1;
+}
+println!("[3] sau ref mut: {log:?}");
+let (msg, count) = &amp;mut log; // cách hiện đại tương đương
+msg.push_str(" + WIFI");
+*count += 1;
+println!("[3] sau &amp;mut log: {log:?}");</code></pre>
+<pre class="term"><code>[3] sau ref mut: ("BOOT OK", 1)
+[3] sau &amp;mut log: ("BOOT OK + WIFI", 2)</code></pre>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t"><code>ref x</code> và <code>&amp;x</code> trong pattern ngược chiều nhau</div>
+  <p>Cả hai đều đứng bên trái dấu <code>=</code>, nhưng làm hai việc trái ngược: <code>ref</code> <b>thêm</b> một lớp <code>&amp;</code>, còn <code>&amp;</code> trong pattern <b>bóc</b> đi một lớp <code>&amp;</code>.</p>
+  <div class="scroll"><table>
+   <tr><th>Pattern</th><th>Làm gì</th><th>Ví dụ</th><th>Kiểu nhận được</th></tr>
+   <tr><td><code>ref r</code></td><td><b>tạo</b> tham chiếu</td><td><code>let ref r = value;</code></td><td><code>r: &amp;i32</code></td></tr>
+   <tr><td><code>&amp;d</code></td><td><b>bóc</b> tham chiếu</td><td><code>let &amp;d = &amp;value;</code></td><td><code>d: i32</code></td></tr>
+  </table></div>
+<pre><code>let value = 5;
+#[allow(clippy::toplevel_ref_arg)] // cố ý: minh họa `ref` ở đầu pattern
+let ref r = value; // r: &amp;i32 — TẠO tham chiếu
+let &amp;d = &amp;value; // d: i32  — BÓC tham chiếu ra (destructure &amp;)
+println!(
+    "[4] `let ref r = value` → r : {} · `let &amp;d = &amp;value` → d : {}",
+    std::any::type_name_of_val(&amp;r),
+    std::any::type_name_of_val(&amp;d)
+);</code></pre>
+<pre class="term"><code>[4] `let ref r = value` → r : &amp;i32 · `let &amp;d = &amp;value` → d : i32</code></pre>
+  <p>Clippy cảnh báo <code>let ref r = value;</code> bằng lint <code>toplevel_ref_arg</code> ("`ref` on an entire `let` pattern is discouraged, take a reference with `&amp;` instead"). Ngoài đời hãy viết <code>let r = &amp;value;</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Ngày nay còn cần <code>ref</code> không?</div>
+  <p>Từ Rust 2018 có <b>match ergonomics</b> (default binding modes): match hay destructure trên <code>&amp;value</code> là các biến tự thành tham chiếu. Vì vậy hiếm khi phải gõ <code>ref</code>. Ba chỗ bạn vẫn gặp nó:</p>
+  <div class="scroll"><table>
+   <tr><th>Tình huống</th><th>Cách viết</th></tr>
+   <tr><td>Chỉ muốn mượn khi match / destructure</td><td><code>match &amp;value { ... }</code>, <code>let (a, b) = &amp;t;</code></td></tr>
+   <tr><td>Trộn: ngăn này mượn, ngăn kia lấy giá trị</td><td><code>let (ref data, ref name, crc) = frame;</code></td></tr>
+   <tr><td>Đọc code cũ (trước 2018), đọc gợi ý của compiler</td><td>gặp <code>ref</code> rất nhiều</td></tr>
+  </table></div>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>ref</code> giống lấy con trỏ tới field</div>
+  <p>Trong C, để khỏi copy cả struct lớn, bạn lấy con trỏ tới field: <code>const uint8_t *data = frame.data;</code>. <code>ref</code> làm đúng việc đó, nhưng có borrow checker đứng canh: tham chiếu còn dùng thì <code>frame</code> không được chết hay bị move.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Xem frame 64 byte mà không copy</div>
+<pre><code>let frame = ([0x55_u8; 64], String::from("sensor-7"), 0xBEEF_u16);
+let (ref data, ref name, crc) = frame; // data: &amp;[u8; 64] (không copy 64 byte), crc: u16 (Copy)
+println!(
+    "[5] {name}: {} byte, byte đầu {:#04X}, crc {crc:#06X} · frame.1 vẫn còn: {:?}",
+    data.len(),
+    data[0],
+    frame.1
+);</code></pre>
+<pre class="term"><code>[5] sensor-7: 64 byte, byte đầu 0x55, crc 0xBEEF · frame.1 vẫn còn: "sensor-7"</code></pre>
+  <p>Đây là ví dụ "trộn": mảng 64 byte và tên chỉ mượn, còn <code>crc</code> 2 byte thì copy luôn. Trên MCU với stack task vài KB, tránh copy 64 byte vô ích là đáng.</p>
+ </div>
+
+ <h2 id="ch11-10"><small>11.10 <i>· bài 59</i></small>Exercise-diy-9: Sắp xếp tuple</h2>
+ <p><b>Đề bài.</b> Sắp xếp các tuple <code>(fruit-name, price, quantity)</code> <b>tăng dần</b>, ưu tiên: tên &gt; giá &gt; số lượng. Đề gợi ý: dùng <b>bubble sort</b>, so sánh phần tử <code>i</code> với <code>i+1</code>, đổi chỗ bằng <code>slice::swap()</code>.</p>
+ <div class="scroll"><table>
+  <tr><th>Input</th><th>Output mong đợi</th></tr>
+  <tr><td><code>Mango-us,50,80</code></td><td><code>("Blackberry", 20, 90)</code></td></tr>
+  <tr><td><code>Mango-uk,50,80</code></td><td><code>("Blueberry", 17, 91)</code></td></tr>
+  <tr><td><code>Orange,19,80</code></td><td><code>("Blueberry", 17, 93)</code></td></tr>
+  <tr><td><code>Blackberry,20,90</code></td><td><code>("Blueberry", 21, 85)</code></td></tr>
+  <tr><td><code>Blueberry,17,91</code></td><td><code>("Mango-uk", 50, 80)</code></td></tr>
+  <tr><td><code>Blueberry,17,93</code></td><td><code>("Mango-us", 50, 80)</code></td></tr>
+  <tr><td><code>Blueberry,21,85</code></td><td><code>("Orange", 19, 80)</code></td></tr>
+ </table></div>
+ <p><b>Kiến thức dùng:</b></p>
+ <ul class="notes">
+  <li><b>So sánh tuple theo thứ tự từ điển</b> (mục 11.6): so tên trước, bằng nhau mới so giá, rồi mới tới số lượng. Trùng khớp thứ tự ưu tiên của đề, nên <b>không cần viết so sánh từng field</b>: <code>data[i] &gt; data[i + 1]</code> là đủ.</li>
+  <li>Mảng tuple <code>[(&amp;str, i32, i32); 7]</code> và <code>slice::swap(i, j)</code> (nhận <code>&amp;mut self</code>).</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính đề bài: khung code thiếu <code>len</code></div>
+  <p>Khung đề dùng biến <code>len</code> nhưng chưa khai báo, build sẽ báo:</p>
+<pre class="err"><code><span class="e">error[E0425]</span>: cannot find value `len` in this scope</code></pre>
+  <p>Thêm <code>let len = fruits_data.len();</code> trước vòng lặp là xong.</p>
+ </div>
+
+ <div class="lcap">Listing 11-10 <span>trích từ exercises/s11_59_diy9_sort_tuples/src/main.rs</span></div>
+<pre><code>type Fruit&lt;'a&gt; = (&amp;'a str, i32, i32);
+
+/// Lời giải theo gợi ý của đề: bubble sort + so sánh tuple + slice::swap()
+fn bubble_sort(fruits_data: &amp;mut [Fruit]) {
+    let len = fruits_data.len(); // khung đề dùng `len` nhưng chưa khai báo
+    // vòng ngoài: số lượt duyệt
+    for _ in 0..len {
+        // vòng trong: so sánh cặp kề nhau, sai thứ tự thì đổi chỗ
+        for i in 0..len - 1 {
+            if fruits_data[i] &gt; fruits_data[i + 1] {
+                // so sánh tuple theo thứ tự từ điển
+                fruits_data.swap(i, i + 1);
+            }
+        }
+    }
+}
+
+/// Bổ sung: bubble sort tối ưu — bỏ phần cuối đã đúng chỗ + dừng sớm
+fn bubble_sort_optimized(data: &amp;mut [Fruit]) -&gt; usize {
+    let mut passes = 0;
+    let len = data.len();
+    for pass in 0..len {
+        let mut swapped = false;
+        for i in 0..len - 1 - pass {
+            // sau mỗi lượt, phần tử lớn nhất đã "nổi" về cuối
+            if data[i] &gt; data[i + 1] {
+                data.swap(i, i + 1);
+                swapped = true;
+            }
+        }
+        passes += 1;
+        if !swapped {
+            break; // không đổi chỗ lần nào → đã sắp xong
+        }
+    }
+    passes
+}
+
+fn input() -&gt; [Fruit&lt;'static&gt;; 7] {
+    [
+        ("Mango-us", 50, 80),
+        ("Mango-uk", 50, 80),
+        ("Orange", 19, 80),
+        ("Blackberry", 20, 90),
+        ("Blueberry", 17, 91),
+        ("Blueberry", 17, 93),
+        ("Blueberry", 21, 85),
+    ]
+}
+
+fn main() {
+    let mut fruits_data = input();
+    bubble_sort(&amp;mut fruits_data);
+    for f in &amp;fruits_data {
+        println!("{f:?}");
+    }
+
+    let mut opt = input();
+    let passes = bubble_sort_optimized(&amp;mut opt);
+    println!("--- bản tối ưu: {passes} lượt thay vì {} lượt", opt.len());
+
+    let mut idiomatic = input();
+    idiomatic.sort(); // tuple (&amp;str, i32, i32) có Ord → sort() trực tiếp
+    println!("--- sort() cho cùng kết quả? {}", idiomatic == fruits_data);
+
+    let mut by_price = input();
+    by_price.sort_by_key(|f| f.1); // chỉ theo giá (stable: giá bằng nhau giữ thứ tự cũ)
+    println!("--- sort_by_key giá: {:?}", by_price.map(|f| (f.0, f.1)));
+
+    println!(
+        "--- \"Mango-uk\" &lt; \"Mango-us\"? {} ('k' = {:#X} &lt; 's' = {:#X}) · \"apple\" &lt; \"Banana\"? {} ('a' = {:#X} &gt; 'B' = {:#X})",
+        "Mango-uk" &lt; "Mango-us",
+        b'k',
+        b's',
+        "apple" &lt; "Banana",
+        b'a',
+        b'B'
+    );
+}</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s11_59_diy9_sort_tuples
+("Blackberry", 20, 90)
+("Blueberry", 17, 91)
+("Blueberry", 17, 93)
+("Blueberry", 21, 85)
+("Mango-uk", 50, 80)
+("Mango-us", 50, 80)
+("Orange", 19, 80)
+<span class="hl">--- bản tối ưu: 4 lượt thay vì 7 lượt</span>
+--- sort() cho cùng kết quả? true
+--- sort_by_key giá: [("Blueberry", 17), ("Blueberry", 17), ("Orange", 19), ("Blackberry", 20), ("Blueberry", 21), ("Mango-us", 50), ("Mango-uk", 50)]
+--- "Mango-uk" &lt; "Mango-us"? true ('k' = 0x6B &lt; 's' = 0x73) · "apple" &lt; "Banana"? false ('a' = 0x61 &gt; 'B' = 0x42)</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo test -p s11_59_diy9_sort_tuples
+running 3 tests
+test tests::already_sorted_needs_one_pass ... ok
+test tests::bubble_sort_matches_expected_output ... ok
+test tests::optimized_and_std_sort_agree ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <p>Bản tối ưu chạy từng lượt thế nào? Mô phỏng dưới đây cho thấy trạng thái mảng sau mỗi lượt (dữ liệu tính đúng theo thuật toán, khớp con số "4 lượt" của output).</p>
+</section>
+
+<div class="sim" id="ch11-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const S0=[['Mango-us',50,80],['Mango-uk',50,80],['Orange',19,80],['Blackberry',20,90],['Blueberry',17,91],['Blueberry',17,93],['Blueberry',21,85]];
+const S1=[['Mango-uk',50,80],['Mango-us',50,80],['Blackberry',20,90],['Blueberry',17,91],['Blueberry',17,93],['Blueberry',21,85],['Orange',19,80]];
+const S2=[['Mango-uk',50,80],['Blackberry',20,90],['Blueberry',17,91],['Blueberry',17,93],['Blueberry',21,85],['Mango-us',50,80],['Orange',19,80]];
+const S3=[['Blackberry',20,90],['Blueberry',17,91],['Blueberry',17,93],['Blueberry',21,85],['Mango-uk',50,80],['Mango-us',50,80],['Orange',19,80]];
+const rows=(d,fixed,note)=>{let s=txt(40,30,'data[i]',{cls:'lab',fs:13});d.forEach((r,k)=>{const y=40+k*38;const ok=k>=7-fixed;s+=txt(20,y+22,String(k),{fs:13,c:'var(--mute)'})+rect(40,y,330,32,{stroke:ok?'var(--ok)':'var(--ink)',sw:ok?3:1.5,fill:ok?hlfill('var(--ok)'):'var(--bg)'})+txt(52,y+22,'("'+r[0]+'", '+r[1]+', '+r[2]+')',{fs:14})});return s+note};
+const side=(a,b,c)=>txt(400,70,a,{fs:16,w:700,c:'var(--acc)'})+txt(400,100,b,{fs:14})+txt(400,126,c,{fs:14,c:'var(--mute)'})+rect(400,250,24,18,{stroke:'var(--ok)',fill:hlfill('var(--ok)')})+txt(432,264,'đã đúng chỗ',{fs:13,c:'var(--mute)'});
+SIM.mount('ch11-sim3',{
+ title:'Mô phỏng 11-3 · Bubble sort tối ưu, từng lượt',sub:'so sánh cả tuple bằng >',
+ W:640,H:320,
+ code:['for pass in 0..len {','    let mut swapped = false;','    for i in 0..len - 1 - pass {','        if data[i] > data[i + 1] {','            data.swap(i, i + 1);','            swapped = true;','        }','    }','    passes += 1;','    if !swapped {','        break;','    }','}'],
+ steps:[
+  {l:1,t:'Mảng ban đầu',x:'7 tuple theo thứ tự của đề. Mỗi lượt, vòng trong đi từ đầu đến cuối phần chưa xếp, đổi chỗ cặp kề nhau nếu sai thứ tự.',d:()=>rows(S0,0,side('Trước lượt 1','len = 7','chưa có phần tử nào cố định'))},
+  {l:[3,4,5],t:'Sau lượt 1: 5 lần đổi chỗ',x:'"Orange" lớn nhất (O > M > B) nên "nổi" dần về cuối. Ở cặp đầu, "Mango-us" > "Mango-uk" vì \'s\' > \'k\', nên cũng bị đổi.',d:()=>rows(S1,1,side('Sau lượt 1','i chạy 0..6','5 lần swap · swapped = true'))},
+  {l:[3,4,5],t:'Sau lượt 2: 4 lần đổi chỗ',x:'Vòng trong chỉ chạy tới len - 1 - pass, bỏ qua phần tử cuối đã đúng chỗ. "Mango-us" nổi về vị trí 5.',d:()=>rows(S2,2,side('Sau lượt 2','i chạy 0..5','4 lần swap · swapped = true'))},
+  {l:[3,4,5],t:'Sau lượt 3: 4 lần đổi chỗ',x:'"Mango-uk" về vị trí 4. Nhìn bằng mắt thì mảng đã xếp xong, nhưng thuật toán chưa biết điều đó.',d:()=>rows(S3,3,side('Sau lượt 3','i chạy 0..4','4 lần swap · swapped = true'))},
+  {l:[10,11],t:'Lượt 4: không đổi chỗ lần nào → dừng',x:'Cả lượt không có swap, nghĩa là mảng đã đúng thứ tự. break thoát sớm: 4 lượt thay vì 7.',out:'--- bản tối ưu: 4 lượt thay vì 7 lượt',d:()=>rows(S3,7,side('Lượt 4','i chạy 0..3','0 lần swap · swapped = false → break'))}
+ ]});
+}</script>
+
+<section class="body">
+ <p><b>Giải thích thêm (bổ sung):</b></p>
+ <ul class="notes">
+  <li><b>Vì sao <code>"Mango-uk" &lt; "Mango-us"</code>?</b> Chuỗi so <b>từng byte</b>: <code>"Mango-u"</code> giống nhau, tới <code>'k'</code> (0x6B) &lt; <code>'s'</code> (0x73).</li>
+  <li><b>Chữ hoa đứng trước chữ thường</b> theo mã ASCII: <code>"apple" &lt; "Banana"</code> là <b>false</b>, vì <code>'a'</code> (0x61) &gt; <code>'B'</code> (0x42).</li>
+  <li><b>Bubble sort tối ưu:</b> sau lượt thứ k, k phần tử cuối đã đúng chỗ; cả lượt không đổi chỗ thì dừng sớm. Mảng đã xếp sẵn chỉ cần 1 lượt (có test kiểm tra).</li>
+  <li><b>Cách Rust "chuẩn":</b> <code>fruits_data.sort();</code>. Tuple <code>(&amp;str, i32, i32)</code> có <code>Ord</code> nên sắp được trực tiếp, nhanh hơn bubble sort O(n²) nhiều.</li>
+  <li><b><code>sort_by_key(|f| f.1)</code></b> chỉ sắp theo giá. <code>sort</code> là <b>stable</b>: phần tử bằng nhau giữ thứ tự cũ, nên hai dòng Mango giá 50 vẫn là <code>us</code> rồi <code>uk</code> như input.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t"><code>qsort</code> và hàm so sánh tự viết</div>
+<pre><code>int cmp(const void *pa, const void *pb) {
+    const struct fruit *a = pa, *b = pb;
+    int r = strcmp(a-&gt;name, b-&gt;name);
+    if (r) return r;
+    if (a-&gt;price != b-&gt;price) return a-&gt;price - b-&gt;price;
+    return a-&gt;qty - b-&gt;qty;
+}
+qsort(arr, n, sizeof arr[0], cmp);</code></pre>
+  <p>Ép kiểu <code>void*</code>, so từng field bằng tay, dễ sai dấu. Rust: tuple tự biết so sánh, gọi <code>.sort()</code> là xong.</p>
+ </div>
+
+ <h2 id="ch11-11"><small>11.11 <i>· bài 60</i></small>Exercise-diy-10: Biến if-else thành <code>match</code> tuple</h2>
+ <p><b>Đề bài.</b> Refactor hàm dùng chuỗi <b>if-else-if</b> sau thành <code>match</code> trên tuple <code>(mode, status)</code>. <code>main</code> gọi bản mới với <code>("admin","active")</code>, <code>("normal","pending")</code>, <code>("maintenance","complete")</code>, <code>("admin","pending")</code>.</p>
+<pre><code>fn execute_command_original(mode: &amp;str, status: &amp;str) {
+    if mode == "admin" &amp;&amp; status == "active" {
+        println!("Admin privileges granted. Executing active command.");
+    } else if (mode == "normal" &amp;&amp; status == "pending") || (mode == "normal" &amp;&amp; status == "active") {
+        println!("Normal operation. Execute pending or active commands.");
+    } else if mode == "maintenance" &amp;&amp; status == "complete" {
+        println!("System maintenance complete. Ready for normal operation.");
+    } else {
+        println!("No action needed or invalid mode/status.");
+    }
+}</code></pre>
+ <p><b>Kiến thức dùng:</b> gom hai biến thành tuple rồi <code>match</code> (mục 11.7); <b>or-pattern <code>|</code></b> dùng được <b>lồng bên trong</b> tuple: <code>("normal", "pending" | "active")</code>; <code>_</code> cho phần còn lại.</p>
+ <div class="lcap">Listing 11-11 <span>trích từ exercises/s11_60_diy10_tuple_match/src/main.rs</span></div>
+<pre><code>/// Lời giải: match trên tuple (mode, status)
+fn message_refactored(mode: &amp;str, status: &amp;str) -&gt; &amp;'static str {
+    match (mode, status) {
+        ("admin", "active") =&gt; "Admin privileges granted. Executing active command.",
+        ("normal", "pending" | "active") =&gt; "Normal operation. Execute pending or active commands.",
+        // tương đương: ("normal", "pending") | ("normal", "active") =&gt; ...
+        ("maintenance", "complete") =&gt; "System maintenance complete. Ready for normal operation.",
+        _ =&gt; "No action needed or invalid mode/status.",
+    }
+}
+
+/// Giữ API của đề: hàm in ra màn hình
+fn execute_command_refactored(mode: &amp;str, status: &amp;str) {
+    println!("{}", message_refactored(mode, status));
+}
+
+fn main() {
+    execute_command_refactored("admin", "active");
+    execute_command_refactored("normal", "pending");
+    execute_command_refactored("maintenance", "complete");
+    execute_command_refactored("admin", "pending");
+    print!("(original, để đối chiếu) ");
+    execute_command_original("admin", "pending");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refactored_equals_original_for_all_combinations() {
+        let modes = ["admin", "normal", "maintenance", "guest"];
+        let statuses = ["active", "pending", "complete", "x"];
+        for mode in modes {
+            for status in statuses {
+                assert_eq!(
+                    message_original(mode, status),
+                    message_refactored(mode, status),
+                    "khác nhau ở ({mode}, {status})"
+                );
+            }
+        }
+    }
+}</code></pre>
+ <p class="cap">Trong crate, logic gốc cũng được tách thành <code>message_original</code> trả về <code>&amp;'static str</code> (giống hệt if-else ở trên) để test so sánh được.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s11_60_diy10_tuple_match
+Admin privileges granted. Executing active command.
+Normal operation. Execute pending or active commands.
+System maintenance complete. Ready for normal operation.
+No action needed or invalid mode/status.
+(original, để đối chiếu) No action needed or invalid mode/status.
+<span class="pr">$</span> cargo test -p s11_60_diy10_tuple_match
+running 1 test
+test tests::refactored_equals_original_for_all_combinations ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <ul class="notes">
+  <li>Mỗi dòng là một trường hợp, đọc như <b>bảng tra</b>. Không còn lặp đi lặp lại <code>mode == ... &amp;&amp; status == ...</code>.</li>
+  <li><b>Bổ sung:</b> test chạy qua cả 16 tổ hợp <code>{admin, normal, maintenance, guest} × {active, pending, complete, x}</code>. Refactor kèm test so sánh là cách chắc chắn nhất để biết bản mới làm đúng y bản cũ.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C không <code>switch</code> được trên chuỗi</div>
+  <p>Trong C bạn phải viết <code>if (strcmp(mode, "admin") == 0 &amp;&amp; strcmp(status, "active") == 0)</code>. Rust <code>match</code> trên <code>&amp;str</code> cũng so sánh chuỗi lúc chạy, nhưng code gọn và rõ hơn nhiều.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Bảng chuyển trạng thái = <code>match (state, event)</code></div>
+<pre><code>match (state, event) {
+    (Idle, ButtonPress)    =&gt; Running,
+    (Running, Timeout)     =&gt; Idle,
+    (Running, Fault)       =&gt; Error,
+    (s, _)                 =&gt; s,       // các trường hợp khác: giữ nguyên trạng thái
+}</code></pre>
+  <p>Khi học <b>enum</b> ở Chương 13, <code>state</code> và <code>event</code> sẽ là enum thay vì chuỗi. Lúc đó compiler kiểm tra đủ trường hợp: thêm trạng thái mới mà quên xử lý là <b>lỗi compile</b>, không phải bug ngoài hiện trường.</p>
+ </div>
+
+ <h2 id="ch11-12"><small>11.12</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 11-1: Chia lấy thương và dư</div>
+  <p style="margin:6px 0 0">Viết <code>fn div_mod(a: u32, b: u32) -&gt; (u32, u32)</code> trả về (thương, dư). Gọi với <code>(17, 5)</code> rồi destructuring.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn div_mod(a: u32, b: u32) -&gt; (u32, u32) {
+    (a / b, a % b)
+}
+
+let (q, r) = div_mod(17, 5);
+println!("[1] q = {q}, r = {r}");</code></pre>
+<pre class="term"><code>[1] q = 3, r = 2</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 11-2: Nhân hệ số PID</div>
+  <p style="margin:6px 0 0">Có <code>let mut pid = (1.0_f32, 0.1_f32, 0.05_f32);</code> (Kp, Ki, Kd). Viết <code>fn scale_gains(g: &amp;mut (f32, f32, f32), k: f32)</code> nhân cả ba hệ số với <code>k</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn scale_gains(g: &amp;mut (f32, f32, f32), k: f32) {
+    g.0 *= k;
+    g.1 *= k;
+    g.2 *= k;
+}
+
+let mut pid = (1.0_f32, 0.1_f32, 0.05_f32);
+scale_gains(&amp;mut pid, 2.0);
+println!("[2] pid = {pid:?}");</code></pre>
+<pre class="term"><code>[2] pid = (2.0, 0.2, 0.1)</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 11-3: Phân loại số đo cảm biến</div>
+  <p style="margin:6px 0 0">Với <code>(sensor_id, value)</code>: <code>value</code> 0..=50 là LOW, 51..=200 là OK, còn lại HIGH. In kèm <code>sensor_id</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn classify(s: (u8, u16)) -&gt; String {
+    match s {
+        (id, v @ 0..=50) =&gt; format!("#{id} LOW ({v})"),
+        (id, v @ 51..=200) =&gt; format!("#{id} OK ({v})"),
+        (id, v) =&gt; format!("#{id} HIGH ({v})"),
+    }
+}
+
+for s in [(1, 30), (2, 120), (3, 900)] {
+    println!("[3] {}", classify(s));
+}</code></pre>
+<pre class="term"><code>[3] #1 LOW (30)
+[3] #2 OK (120)
+[3] #3 HIGH (900)</code></pre>
+  <p style="margin:6px 0 0">Không cần <code>_</code>: arm cuối <code>(id, v)</code> đã bắt mọi trường hợp.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 11-4: Hai phần tử cuối</div>
+  <p style="margin:6px 0 0">Với <code>t = (1, 2, 3, 4, 5, 6)</code>, dùng <code>..</code> lấy ra hai phần tử cuối.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let t = (1, 2, 3, 4, 5, 6);
+let (.., a, b) = t;
+println!("[4] a = {a}, b = {b}");</code></pre>
+<pre class="term"><code>[4] a = 5, b = 6</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 11-5: Cứu <code>user</code> khỏi bị move</div>
+  <p style="margin:6px 0 0">Sửa đoạn sau để in được <code>user</code> sau <code>match</code>, <b>không</b> dùng <code>clone</code>:</p>
+<pre><code>let user = (String::from("admin"), 3);
+match user { (name, level) if level &gt; 2 =&gt; println!("{name} is power user"), _ =&gt; () }
+println!("{user:?}");</code></pre>
+  <div class="sol">Lời giải</div>
+<pre><code>let user = (String::from("admin"), 3);
+match &amp;user {
+    (name, level) if *level &gt; 2 =&gt; println!("[5] {name} is power user"),
+    _ =&gt; (),
+}
+println!("[5] {user:?}");</code></pre>
+<pre class="term"><code>[5] admin is power user
+[5] ("admin", 3)</code></pre>
+  <p style="margin:6px 0 0">Match trên <code>&amp;user</code> nên <code>level</code> là <code>&amp;i32</code>; phải so sánh bằng <code>*level &gt; 2</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 11-6: Nâng phiên bản firmware bằng <code>ref mut</code></div>
+  <p style="margin:6px 0 0">Với <code>let mut fw = (String::from("app"), 1_u8);</code>, thêm hậu tố <code>"_v2"</code> vào tên và tăng số phiên bản lên 1, dùng <code>ref mut</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut fw = (String::from("app"), 1_u8);
+{
+    let (ref mut name, ref mut ver) = fw;
+    name.push_str("_v2");
+    *ver += 1;
+}
+println!("[6] fw = {fw:?}");</code></pre>
+<pre class="term"><code>[6] fw = ("app_v2", 2)</code></pre>
+ </div>
+
+ <h2 id="ch11-13"><small>11.13</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li>Kiểu của <code>(42, "hi", 'x')</code> là gì? <span class="o">A. <code>(i32, &amp;str, char)</code> · B. <code>[i32; 3]</code> · C. <code>(i32, String, char)</code></span></li>
+  <li><code>let i = 0; t.i</code> có compile không? <span class="o">A. Có · B. Không, lỗi E0609</span></li>
+  <li><code>t = (1, String::from("a"))</code>; sau <code>let s = t.1;</code> thì <code>t.0</code> còn dùng được không? <span class="o">A. Có · B. Không</span></li>
+  <li>Tuple một phần tử viết thế nào? <span class="o">A. <code>(5)</code> · B. <code>(5,)</code></span></li>
+  <li><code>(1, 9, 9) &lt; (2, 0, 0)</code> là? <span class="o">A. true · B. false</span></li>
+  <li><code>match t { (a, b) if a &gt; 0 =&gt; ... }</code> có đủ trường hợp không? <span class="o">A. Có · B. Không, lỗi E0004</span></li>
+  <li>Guard sai lúc chạy, vậy sau <code>match the_date { (day, ..) if ... }</code> còn dùng được <code>the_date</code> không? <span class="o">A. Có · B. Không, compiler kiểm tra bảo thủ</span></li>
+  <li><code>let (_x, _) = t;</code> với <code>t: (String, i32)</code> có move <code>String</code> không? <span class="o">A. Có · B. Không</span></li>
+  <li><code>let &amp;d = &amp;5;</code> thì <code>d</code> có kiểu gì? <span class="o">A. <code>&amp;i32</code> · B. <code>i32</code></span></li>
+  <li>Nên dùng gì để mô tả layout một thanh ghi phần cứng? <span class="o">A. Tuple · B. <code>#[repr(C)] struct</code></span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>A</b></td><td>Literal chuỗi là <code>&amp;str</code></td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Số ngăn phải là hằng số viết sẵn</td></tr>
+  <tr><td>3</td><td><b>A</b></td><td>Chỉ <code>.1</code> bị move; <code>.0</code> là <code>i32</code> (Copy)</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Không có dấu phẩy thì chỉ là biểu thức trong ngoặc</td></tr>
+  <tr><td>5</td><td><b>A</b></td><td>Chốt ngay ở ngăn 0: 1 &lt; 2</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Arm có guard không được tính vào exhaustiveness</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Lúc compile, arm 1 có thể được chọn nên <code>.0</code> coi như đã move (E0382)</td></tr>
+  <tr><td>8</td><td><b>A</b></td><td><code>_x</code> là biến thật; chỉ <code>_</code> mới không bind</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td><code>&amp;</code> trong pattern bóc một lớp tham chiếu</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td>Layout tuple không cố định: <code>(u8, u32, u8)</code> = 8 byte, C-struct = 12 byte</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Tuple <code>(a, b, c)</code> = hộp có ngăn: khác kiểu được, không tên field, in bằng <code>{:?}</code>, không duyệt <code>for</code> được.</li>
+   <li>Truy cập bằng <code>.0 .1</code> (số viết sẵn) hoặc destructuring <code>let (x, y) = t;</code>; <code>_</code> bỏ một ngăn, <code>..</code> bỏ phần còn lại.</li>
+   <li>Ngăn Copy thì chép, ngăn <code>String</code> thì move, gây <b>partial move</b> (E0382 khi dùng cả tuple).</li>
+   <li>Trả nhiều giá trị bằng <code>-&gt; (A, B)</code>; sửa qua <code>&amp;mut (A, B)</code>, dấu <code>.</code> tự dereference.</li>
+   <li><code>()</code> là unit, <code>(5,)</code> là tuple một phần tử, layout tuple <b>không</b> cố định: phần cứng dùng <code>#[repr(C)] struct</code>.</li>
+   <li>So sánh theo thứ tự từ điển; <code>.sort()</code> dùng được khi mọi ngăn có <code>Ord</code>.</li>
+   <li>Pattern: giá trị cụ thể, guard <code>if</code> (không tính exhaustiveness), <code>x @ 10..=40</code>, <code>..</code> (một lần), or-pattern lồng <code>("normal", "a" | "b")</code>.</li>
+   <li>Pattern bind theo giá trị là move, compiler kiểm tra bảo thủ. <code>_</code> không move, <code>_x</code> <b>có</b>.</li>
+   <li>Muốn nhìn mà không lấy: <code>match &amp;value</code>, <code>let (a, b) = &amp;t;</code>, hoặc <code>ref</code> / <code>ref mut</code>; <code>clone()</code> là cách cuối.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 11</span><span>Tiếp theo: Struct · Udemy bài 61</span></div>
+</div></div>
+</section>

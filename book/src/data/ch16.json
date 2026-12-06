@@ -1,0 +1,108 @@
+{
+ "errors": [
+  {
+   "code": "E0308",
+   "msg": "mismatched types",
+   "hint": "Một T dùng cho hai đối số thì hai đối số phải cùng kiểu. Muốn khác kiểu thì dùng <T, U>.",
+   "where": "ch16-5"
+  },
+  {
+   "code": "E0425",
+   "msg": "cannot find type `T` in this scope",
+   "hint": "Khai báo tham số kiểu <T> sau tên hàm, hoặc impl<T> trước khối impl.",
+   "where": "ch16-2"
+  },
+  {
+   "code": "E0369",
+   "msg": "binary operation `>` cannot be applied to type `T`",
+   "hint": "Thêm trait bound cho phép toán tử đó, ví dụ T: PartialOrd.",
+   "where": "ch16-2"
+  },
+  {
+   "code": "E0508",
+   "msg": "cannot move out of type `[T]`, a non-copy slice",
+   "hint": "Thêm bound Copy, hoặc trả về &T thay vì T.",
+   "where": "ch16-2"
+  },
+  {
+   "code": "E0507",
+   "msg": "cannot move out of a shared reference",
+   "hint": "Không được chép giá trị ra khỏi chỗ đang mượn: thêm T: Copy hoặc trả tham chiếu.",
+   "where": "ch16-2"
+  },
+  {
+   "code": "E0277",
+   "msg": "the trait bound `String: Copy` is not satisfied",
+   "hint": "Kiểu truyền vào không thỏa bound của hàm. Đổi hàm (trả &T) hoặc đổi kiểu.",
+   "where": "ch16-4"
+  },
+  {
+   "code": "E0283",
+   "msg": "type annotations needed",
+   "hint": "T chỉ xuất hiện ở kiểu trả về: ghi kiểu cho biến hoặc dùng turbofish f::<T>().",
+   "where": "ch16-5"
+  },
+  {
+   "code": "E0599",
+   "msg": "the method exists but its trait bounds were not satisfied",
+   "hint": "Method nằm trong khối impl có điều kiện; kiểu cụ thể không thỏa bound đó.",
+   "where": "ch16-7"
+  },
+  {
+   "code": "E0592",
+   "msg": "duplicate definitions with name `get_first`",
+   "hint": "Hai khối impl có thể trùng nhau trong tương lai; đổi tên method.",
+   "where": "ch16-7"
+  }
+ ],
+ "terms": [
+  {
+   "en": "generics",
+   "vi": "lập trình tổng quát",
+   "note": "viết một lần cho nhiều kiểu, vẫn kiểm tra kiểu",
+   "where": "ch16-1"
+  },
+  {
+   "en": "type parameter",
+   "vi": "tham số kiểu",
+   "note": "<T> khai báo sau tên hàm hoặc sau impl",
+   "where": "ch16-2"
+  },
+  {
+   "en": "trait bound",
+   "vi": "ràng buộc trait",
+   "note": "T: PartialOrd + Copy, chỉ nhận kiểu có đủ khả năng",
+   "where": "ch16-2"
+  },
+  {
+   "en": "where clause",
+   "vi": "mệnh đề where",
+   "note": "tách bound dài xuống dòng cho dễ đọc",
+   "where": "ch16-2"
+  },
+  {
+   "en": "monomorphization",
+   "vi": "đơn hình hóa",
+   "note": "compiler sinh một bản code riêng cho mỗi kiểu cụ thể",
+   "where": "ch16-3"
+  },
+  {
+   "en": "turbofish",
+   "vi": "cú pháp ::<>",
+   "note": "ghi rõ kiểu khi gọi: f::<f32>(..)",
+   "where": "ch16-3"
+  },
+  {
+   "en": "const generics",
+   "vi": "tham số hằng",
+   "note": "const N: usize, dung lượng cố định lúc compile",
+   "where": "ch16-7"
+  },
+  {
+   "en": "prelude",
+   "vi": "bộ tên import sẵn",
+   "note": "PartialOrd, Copy... dùng không cần use",
+   "where": "ch16-2"
+  }
+ ]
+}

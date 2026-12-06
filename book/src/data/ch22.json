@@ -1,0 +1,22 @@
+{"errors":[
+ {"code":"E0423","msg":"cannot find function `hello_world` in this scope","hint":"Quên dấu ! khi gọi macro: viết hello_world!().","where":"ch22-2"},
+ {"code":"E0425","msg":"cannot find value `name` in this scope","hint":"Trong transcriber phải viết $name; hoặc macro không thấy biến của người gọi do hygiene, hãy truyền tên vào qua $v:ident.","where":"ch22-5"},
+ {"code":"E0433","msg":"cannot find type `Point` in this scope","hint":"Thường là hệ quả: macro sinh struct bị lỗi nên struct không tồn tại. Sửa lỗi macro trước (vd quên $( )* ngoài cùng).","where":"ch22-9"},
+ {"code":"E0428","msg":"the name `hello` is defined multiple times","hint":"Item do macro sinh ra không hygienic. Cho người gọi truyền tên, hoặc bọc trong mod $name.","where":"ch22-11"},
+ {"code":"E0426","msg":"use of undeclared label `'outer`","hint":"Label hygienic: macro không thấy label của người gọi.","where":"ch22-11"}
+],
+"terms":[
+ {"en":"metaprogramming","vi":"siêu lập trình","note":"code sinh ra hoặc biến đổi code khác","where":"ch22-1"},
+ {"en":"declarative macro","vi":"macro khai báo","note":"macro_rules!: danh sách cặp mẫu → code","where":"ch22-2"},
+ {"en":"procedural macro","vi":"macro thủ tục","note":"derive / attribute-like / function-like; khóa chưa phát hành phần này","where":"ch22-1"},
+ {"en":"matcher","vi":"mẫu khớp","note":"phần bên trái => của một rule","where":"ch22-2"},
+ {"en":"transcriber","vi":"phần sinh code","note":"phần bên phải =>, được dán nguyên văn vào chỗ gọi","where":"ch22-2"},
+ {"en":"token tree","vi":"cây token","note":"một token đơn hoặc một nhóm (), [], {}","where":"ch22-4"},
+ {"en":"metavariable","vi":"biến macro","note":"$name: bind trong matcher, substitute trong transcriber","where":"ch22-5"},
+ {"en":"fragment specifier","vi":"loại mảnh cú pháp","note":"literal, ident, expr, ty, tt…; không phải format specifier","where":"ch22-7"},
+ {"en":"repetition","vi":"lặp mẫu","note":"$( ... ) sep quantifier với *, +, ?","where":"ch22-6"},
+ {"en":"follow-set","vi":"tập token được theo sau","note":"sau $e:expr chỉ được =>, , hoặc ;","where":"ch22-7"},
+ {"en":"hygiene","vi":"vệ sinh macro","note":"biến trong macro và của người gọi không lẫn nhau; item thì không được bảo vệ","where":"ch22-11"},
+ {"en":"stringify!","vi":"biến token thành chuỗi","note":"lúc biên dịch, không tính giá trị","where":"ch22-8"},
+ {"en":"#[macro_export]","vi":"xuất macro","note":"đặt macro ở gốc crate, gọi được bằng crate::ten!","where":"ch22-8"}
+]}

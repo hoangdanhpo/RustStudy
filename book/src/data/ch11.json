@@ -1,0 +1,22 @@
+{"errors":[
+ {"code":"E0277","msg":"`({integer}, &str, bool)` doesn't implement `std::fmt::Display`","hint":"Tuple không có Display. In bằng {:?} (hoặc {:#?}).","where":"ch11-1"},
+ {"code":"E0609","msg":"no field `i` on type `({integer}, &str, bool)`","hint":"Chỉ số tuple phải là số viết sẵn (t.0, t.1), không dùng biến.","where":"ch11-2"},
+ {"code":"E0382","msg":"borrow of partially moved value","hint":"Một ngăn String đã bị move ra (t.1, pattern bind theo giá trị, hoặc _x). Mượn bằng &, match &value, ref, hoặc clone.","where":"ch11-8"},
+ {"code":"E0004","msg":"non-exhaustive patterns: `(_, _, _)` not covered","hint":"Thêm arm _ . Arm có guard if không được tính; ưu tiên đưa giá trị vào pattern như (1, b, true).","where":"ch11-7"},
+ {"code":"E0308","msg":"mismatched types (expected a tuple with 4 elements, found one with 3 elements)","hint":"Số ngăn trong pattern phải bằng số ngăn của tuple; dùng .. để bỏ qua phần còn lại.","where":"ch11-7"},
+ {"code":"E0425","msg":"cannot find value `len` in this scope","hint":"Khai báo biến trước khi dùng: let len = fruits_data.len();","where":"ch11-10"}
+],
+"terms":[
+ {"en":"tuple","vi":"bộ giá trị có thứ tự","note":"gom nhiều giá trị khác kiểu, truy cập bằng .0 .1","where":"ch11-1"},
+ {"en":"destructuring","vi":"tách cấu trúc","note":"let (a, b, c) = t; mỗi ngăn vào một biến","where":"ch11-2"},
+ {"en":"partial move","vi":"move một phần","note":"một ngăn không Copy bị move ra, cả tuple không dùng được nữa","where":"ch11-3"},
+ {"en":"unit type","vi":"kiểu unit","note":"tuple rỗng (), 0 byte","where":"ch11-5"},
+ {"en":"lexicographic order","vi":"thứ tự từ điển","note":"so ngăn 0 trước, ngăn khác nhau đầu tiên quyết định","where":"ch11-6"},
+ {"en":"match guard","vi":"điều kiện phụ của arm","note":"pattern if cond =>, không tính vào exhaustiveness","where":"ch11-7"},
+ {"en":"@ binding","vi":"gắn tên cho giá trị khớp","note":"x @ 10..=40 vừa kiểm tra vừa giữ giá trị","where":"ch11-7"},
+ {"en":"rest pattern","vi":"mẫu bỏ phần còn lại","note":".. chỉ dùng một lần mỗi pattern","where":"ch11-7"},
+ {"en":"or-pattern","vi":"mẫu hoặc","note":"\"pending\" | \"active\", lồng được trong tuple","where":"ch11-11"},
+ {"en":"match ergonomics","vi":"default binding modes","note":"match trên &value thì biến trong pattern tự thành tham chiếu","where":"ch11-8"},
+ {"en":"ref / ref mut","vi":"bind bằng tham chiếu","note":"mượn (hoặc mượn để sửa) thay vì move khi destructure","where":"ch11-9"},
+ {"en":"stable sort","vi":"sắp xếp ổn định","note":"phần tử bằng nhau giữ thứ tự cũ","where":"ch11-10"}
+]}

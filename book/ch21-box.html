@@ -1,0 +1,395 @@
+<title>Chương 21: Box&lt;T&gt;</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;700;800&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday — chương sách học Rust cho kỹ sư embedded
+   IDEA sách nhập môn in: đầu trang, biểu tượng lề, listing và hình đánh số
+   PICTURE hai mô phỏng bấm-từng-bước stack/heap (Box<i32> sống và chết; Box<String> dời metadata)
+   COLOUR giấy trắng, mực gần đen, cam gỉ #c2410c cho dấu nhấn, xanh thép cho Góc C
+   TYPE Be Vietnam Pro (tiêu đề) + Literata (thân bài) + JetBrains Mono (code)
+   LAYOUT laptop: rail 120px cho biểu tượng + cột chữ; mô phỏng chia code | sơ đồ; điện thoại: xếp dọc */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#17191d,#e9e7e2);--mute:light-dark(#5b6068,#a2a7ae);--rule:light-dark(#e2e2e2,#2c3036);--acc:light-dark(#c2410c,#f07a3e);--blue:light-dark(#1f5f8b,#6fb0dc);--tint:light-dark(#f5f3ef,#1b1e22);--code:light-dark(#f7f7f5,#191c20);--side:light-dark(#eceef0,#1d2126);--ok:light-dark(#2f7d4f,#6cc493)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.7 Literata,Georgia,serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.page{max-width:940px;margin:0 auto}
+.head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font:600 13px/1.4 "Be Vietnam Pro",sans-serif;color:var(--mute);border-bottom:1px solid var(--rule);padding-bottom:8px}
+.opener{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:36px;align-items:center;margin-top:28px}
+.num{font:800 15px/1 "Be Vietnam Pro",sans-serif;color:var(--acc)}
+h1{font:800 clamp(34px,5vw,50px)/1.05 "Be Vietnam Pro",sans-serif;letter-spacing:-.02em;margin:10px 0 6px}
+.orig{font:500 15px/1.4 "Be Vietnam Pro",sans-serif;color:var(--mute);margin:0}
+.inchap{margin-top:22px;border:2px solid var(--ink);padding:14px 18px}
+.inchap b{font:800 15px "Be Vietnam Pro",sans-serif;display:block;margin-bottom:6px}
+.inchap ul,.dia ul{margin:0;padding:0;list-style:none}
+.inchap li{padding-left:22px;position:relative;font-size:16px;line-height:1.55}
+.inchap li::before{content:"";position:absolute;left:2px;top:.55em;width:9px;height:9px;background:var(--acc);transform:rotate(45deg)}
+figure{margin:0}
+figcaption,.cap{font:500 14px/1.45 "Be Vietnam Pro",sans-serif;color:var(--mute);margin-top:8px}
+figcaption b,.cap b{color:var(--ink)}
+.locker{width:100%;height:auto;display:block}
+.body{display:grid;grid-template-columns:120px minmax(0,1fr);column-gap:28px;margin-top:36px}
+.body>*{grid-column:2}
+.body>.rail{grid-column:1;justify-self:end}
+.body>.wide{grid-column:1/-1}
+.drop::first-letter{float:left;font:800 64px/.86 "Be Vietnam Pro",sans-serif;color:var(--acc);margin:6px 10px 0 0}
+p{margin:0 0 16px;max-width:68ch}
+h2{font:800 27px/1.2 "Be Vietnam Pro",sans-serif;letter-spacing:-.01em;margin:38px 0 12px}
+h2 small{font:700 15px "Be Vietnam Pro",sans-serif;color:var(--acc);display:block;margin-bottom:4px}
+code{font:15px "JetBrains Mono",monospace;background:var(--tint);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+.lcap{font:700 14px "Be Vietnam Pro",sans-serif;border-top:3px solid var(--ink);padding-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+.lcap span{color:var(--mute);font-weight:500}
+pre{overflow-x:auto;margin:0 0 6px;background:var(--code);border:1px solid var(--rule);padding:14px 16px;font:15px/1.6 "JetBrains Mono",monospace}
+.lcap+pre{border-top:0}
+pre code{background:none;padding:0}
+.kw{color:var(--acc);font-weight:600}.st{color:var(--blue)}.cm{color:var(--mute);font-style:italic}
+.run{font:600 14px "Be Vietnam Pro",sans-serif;margin:12px 0 6px}
+.term{background:#15171a;color:#e8e6e1;border:0;border-radius:4px}
+.term .pr{color:#8fd18f}.term .hl{color:#ffd27a}
+.err{background:light-dark(#fff4f1,#2a1a16);border:1px solid light-dark(#f1c4b6,#5a2e22);color:var(--ink)}
+.err .e{color:#d13b1a;font-weight:600}
+.notes{margin:0 0 18px;padding:0;list-style:none}
+.notes li{padding-left:26px;position:relative;margin-bottom:8px;max-width:66ch}
+.notes li::before{content:"";position:absolute;left:4px;top:.6em;width:10px;height:10px;border:2px solid var(--ink);border-radius:50%}
+.rail{width:96px;text-align:center;font:700 12px/1.25 "Be Vietnam Pro",sans-serif;color:var(--mute);padding-top:6px}
+.rail svg{width:52px;height:52px;display:block;margin:0 auto 4px}
+.box{border-left:4px solid var(--acc);padding:4px 0 4px 18px;margin:6px 0 22px}
+.box.c{border-color:var(--blue)}.box.w{border-color:#e8b200}.box.r{border-color:var(--ok)}
+.box .t,.side .t{font:800 16px "Be Vietnam Pro",sans-serif;margin-bottom:4px}
+.side{background:var(--side);padding:18px 20px;margin:6px 0 22px}
+.side p{font-size:16px}
+.scroll{overflow-x:auto;margin:4px 0 18px}
+table{border-collapse:collapse;width:100%;font:15px/1.45 "Be Vietnam Pro",sans-serif}
+th{text-align:left;font-weight:800;border-bottom:2px solid var(--ink);padding:8px 10px}
+td{border-bottom:1px solid var(--rule);padding:8px 10px;vertical-align:top}
+td code{font-size:14px}
+.sim{border:2px solid var(--ink);margin:10px 0 26px}
+.simhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--ink);color:var(--bg);padding:10px 16px;font:800 15px "Be Vietnam Pro",sans-serif}
+.simhead span{font-weight:500;opacity:.8}
+.simgrid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.4fr)}
+.simcode{background:var(--code);border-right:1px solid var(--rule);padding:14px 0;font:14px/1.75 "JetBrains Mono",monospace;overflow-x:auto}
+.simcode div{padding:0 14px;white-space:pre;border-left:4px solid transparent}
+.simcode div.on{background:light-dark(#fde7d9,#3a2418);border-left-color:var(--acc)}
+.simcode i{color:var(--mute);font-style:normal;display:inline-block;width:2ch;text-align:right;margin-right:12px}
+.simfig{overflow-x:auto;padding:10px}
+.simfig svg{display:block;width:100%;min-width:520px;height:auto}
+.simfig text{font-family:"JetBrains Mono",monospace;fill:var(--ink)}
+.simfig .lab{font-family:"Be Vietnam Pro",sans-serif;font-weight:800;fill:var(--mute)}
+.simfoot{border-top:1px solid var(--rule);padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+.simfoot .t{font:800 16px "Be Vietnam Pro",sans-serif}
+.simfoot p{margin:4px 0 0;font-size:16px}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctl button{font:700 15px "Be Vietnam Pro",sans-serif;min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.ctl button:hover{background:var(--tint)}
+.ctl button:disabled{opacity:.35;cursor:default}
+.ctl button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.dots{display:flex;gap:6px;margin-top:10px}
+.dots b{width:10px;height:10px;border-radius:50%;background:var(--rule)}
+.dots b.on{background:var(--acc)}
+.bars{margin:6px 0 4px;font:600 14px "Be Vietnam Pro",sans-serif}
+.bar{display:grid;grid-template-columns:minmax(110px,150px) minmax(0,1fr) 64px;gap:10px;align-items:center;margin-bottom:8px}
+.bar code{font-size:13px}
+.bar .tr{height:22px;background:var(--tint)}
+.bar .fill{height:100%;background:var(--acc)}
+.bar .fill.b{background:var(--blue)}
+.bar .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.try{border:2px dashed var(--acc);padding:14px 18px;margin:6px 0 20px}
+.try .t{font:800 16px "Be Vietnam Pro",sans-serif;color:var(--acc)}
+.try .sol{font:800 14px "Be Vietnam Pro",sans-serif;margin:12px 0 4px;color:var(--ok)}
+.quiz{counter-reset:q;padding:0;margin:0 0 14px;list-style:none}
+.quiz li{counter-increment:q;padding-left:34px;position:relative;margin-bottom:10px;max-width:68ch}
+.quiz li::before{content:counter(q);position:absolute;left:0;top:2px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font:800 13px/24px "Be Vietnam Pro",sans-serif;text-align:center}
+.quiz .o{display:block;font-size:15px;color:var(--mute)}
+.remember{background:var(--ink);color:var(--bg);padding:20px 22px;margin:8px 0 10px}
+.remember .t{font:800 18px "Be Vietnam Pro",sans-serif;margin-bottom:8px}
+.remember ul{margin:0;padding-left:20px}
+.remember li{margin-bottom:6px}
+.remember code{background:color-mix(in srgb,var(--bg) 16%,transparent);color:var(--bg)}
+.foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font:600 13px "Be Vietnam Pro",sans-serif;color:var(--mute);border-top:1px solid var(--rule);padding-top:10px;margin-top:36px}
+@media(max-width:760px){.opener{grid-template-columns:minmax(0,1fr);gap:20px}.body{grid-template-columns:minmax(0,1fr)}.body>*,.body>.rail,.body>.wide{grid-column:1;justify-self:start}.body>.wide,.body>.sim{justify-self:stretch}.rail{display:flex;align-items:center;gap:8px;width:auto;text-align:left;padding:0;margin-bottom:-2px}.rail svg{width:34px;height:34px;margin:0}.simgrid{grid-template-columns:minmax(0,1fr)}.simcode{border-right:0;border-bottom:1px solid var(--rule)}.simfoot{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:minmax(90px,110px) minmax(0,1fr) 56px}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-c" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--blue)"/><text x="26" y="34" text-anchor="middle" font-family="Be Vietnam Pro,sans-serif" font-weight="800" font-size="24" fill="#fff">C</text></symbol>
+ <symbol id="i-chip" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--acc)"/><rect x="16" y="16" width="20" height="20" rx="2" fill="none" stroke="#fff" stroke-width="3"/><path d="M21 10v6M31 10v6M21 36v6M31 36v6M10 21h6M10 31h6M36 21h6M36 31h6" stroke="#fff" stroke-width="3"/></symbol>
+ <symbol id="i-warn" viewBox="0 0 52 52"><path d="M26 4 49 46H3Z" fill="#e8b200"/><path d="M26 18v14" stroke="#17191d" stroke-width="5" stroke-linecap="round"/><circle cx="26" cy="39" r="3" fill="#17191d"/></symbol>
+ <symbol id="i-tech" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--ink)"/><circle cx="18" cy="24" r="6" fill="none" stroke="var(--bg)" stroke-width="3"/><circle cx="34" cy="24" r="6" fill="none" stroke="var(--bg)" stroke-width="3"/><path d="M24 24h4M12 24H8M40 24h4" stroke="var(--bg)" stroke-width="3"/><path d="M19 35q7 5 14 0" fill="none" stroke="var(--bg)" stroke-width="3" stroke-linecap="round"/></symbol>
+ <symbol id="i-pin" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="var(--ok)"/><path d="M20 12h12l-2 10 6 6H16l6-6Z" fill="#fff"/><path d="M26 28v13" stroke="#fff" stroke-width="3" stroke-linecap="round"/></symbol>
+ <symbol id="i-tip" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="#e8b200"/><path d="M26 11a10 10 0 0 0-6 18v4h12v-4a10 10 0 0 0-6-18Z" fill="#fff"/><path d="M21 37h10M22 41h8" stroke="#17191d" stroke-width="2.5" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="band"><div class="page">
+<div class="head"><span>Phần V · Tổ chức &amp; nâng cao</span><span>Udemy bài 169–170 · Slide rust-part-3 tr. 47–51</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 21</div>
+  <h1>Box&lt;T&gt;: Gửi đồ lên heap</h1>
+  <p class="orig">Smart Pointer Box&lt;T&gt; · Box&lt;String&gt;</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Đưa một con số lên heap chỉ với một dòng code</li>
+    <li>Box <i>sở hữu</i> dữ liệu, và vì sao bạn không cần <code>free</code></li>
+    <li>Box chỉ nặng đúng một con trỏ, dù đồ bên trong nặng 1 KB</li>
+    <li>Box&lt;String&gt;: thứ gì bị dời đi, thứ gì đứng yên</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg class="locker" viewBox="0 0 460 300" role="img" aria-label="Bạn cầm vé số 0x500 trên stack, món đồ 100 nằm trong tủ 0x500 ở heap">
+   <text x="20" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">QUẦY (STACK)</text>
+   <text x="262" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">KHO TỦ (HEAP)</text>
+   <rect x="20" y="40" width="190" height="240" fill="var(--tint)"/>
+   <g transform="translate(46 112) rotate(-4)"><rect width="140" height="76" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><circle cx="0" cy="38" r="9" fill="var(--tint)"/><circle cx="140" cy="38" r="9" fill="var(--tint)"/><text x="18" y="30" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">vé gửi đồ · p</text><text x="18" y="58" font-size="22" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--acc)">0x500</text></g>
+   <g fill="none" stroke="var(--rule)" stroke-width="2"><rect x="262" y="40" width="88" height="76"/><rect x="354" y="40" width="88" height="76"/><rect x="262" y="204" width="88" height="76"/><rect x="354" y="204" width="88" height="76"/><rect x="262" y="122" width="88" height="76"/></g>
+   <rect x="354" y="122" width="88" height="76" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="398" y="170" text-anchor="middle" font-size="26" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--ink)">100</text>
+   <text x="360" y="138" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--mute)">0x500</text>
+   <path d="M188 150 C250 150 300 160 346 160" fill="none" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 5"/>
+   <path d="M340 153 354 160 340 167Z" fill="var(--acc)"/>
+  </svg>
+  <figcaption><b>Hình 21-1.</b> Box giống tủ gửi đồ: bạn cầm vé (con trỏ trên stack), đồ nằm trong kho (heap). Ra về thì kho tự dọn tủ.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Hồi viết C, mỗi lần gọi <code>malloc</code> là một lần tự hứa: "lát nhớ <code>free</code> nhé". Ai từng ngồi debug HardFault lúc 2 giờ sáng đều biết lời hứa đó hay bị quên. <code>Box&lt;T&gt;</code> sinh ra để bạn khỏi phải hứa nữa: Rust giữ lời hứa thay bạn.</p>
+ <p>Chương này chỉ cần nhớ một hình ảnh: <b>tủ gửi đồ</b>. <code>Box::new(x)</code> là đem <code>x</code> đi gửi, cầm về một tấm vé. Ai cầm vé thì là chủ món đồ. Khi chủ rời đi, nhân viên kho tự dọn tủ.</p>
+
+ <h2><small>21.1</small>Smart pointer là gì?</h2>
+ <p><b>Smart pointer</b> (con trỏ thông minh) là một struct hoạt động như con trỏ, nhưng kèm thêm "trí khôn": tự giải phóng bộ nhớ, đếm số người dùng chung, hoặc kiểm tra quy tắc mượn lúc chạy.</p>
+ <p>Thật ra bạn đã dùng smart pointer từ lâu mà không biết: <code>String</code> và <code>Vec&lt;T&gt;</code> đều tự giữ một vùng heap và tự trả lại khi hết dùng. Chương này học loại đơn giản nhất, <code>Box&lt;T&gt;</code>. Các chương sau là <code>Rc&lt;T&gt;</code> và <code>RefCell&lt;T&gt;</code>.</p>
+
+ <h2><small>21.2</small>Con số đầu tiên trên heap</h2>
+ <p>Bắt đầu nhỏ thôi: gửi số 100 lên heap, in nó ra, rồi xem nó nằm ở đâu.</p>
+ <div class="lcap">Listing 21-1 <span>trích từ projects/s21_169_box_basics/src/main.rs</span></div>
+<pre><code><span class="kw">let mut</span> p: Box&lt;i32&gt; = Box::new(<span class="st">100</span>);
+println!(<span class="st">"[1] p = {p}, *p = {}"</span>, *p);
+println!(<span class="st">"[1] heap address (giá trị của p) = {:p}"</span>, p);
+println!(<span class="st">"[1] stack address (của biến p)   = {:p}"</span>, &amp;p);
+*p = <span class="st">200</span>;
+println!(<span class="st">"[1] sau *p = 200 → p = {p}"</span>);</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_169_box_basics
+[1] p = 100, *p = 100
+[1] heap address (giá trị của p) = <span class="hl">0x254a93d62b0</span>
+[1] stack address (của biến p)   = <span class="hl">0x8ca5dff418</span>
+[1] sau *p = 200 → p = 200</code></pre>
+ <p class="cap">Địa chỉ trên máy bạn sẽ khác. Nhưng để ý: địa chỉ heap dài hơn hẳn địa chỉ stack, vì hai vùng nằm ở hai khu khác nhau trong RAM.</p>
+
+ <h2><small>21.3</small>Xem Box sống và chết</h2>
+ <p>Bấm <b>Bước tiếp</b> để chạy từng dòng. Bên phải là stack và heap ở thời điểm đó.</p>
+</section>
+
+<div class="sim" id="simA"></div>
+
+<section class="body">
+ <ul class="notes">
+  <li><b>Dòng 2:</b> <code>Box::new</code> xin 4 byte trên heap, chép 100 vào đó. <code>p</code> chỉ giữ địa chỉ.</li>
+  <li><b>Dòng 3:</b> <code>*p = 200</code> sửa thẳng trên heap. Phải có <code>mut</code>, nếu không compiler sẽ chặn (xem hộp bên dưới).</li>
+  <li><b>Dòng 4:</b> <code>let q = p</code> là <b>move</b>: chỉ tấm vé đổi chủ, món đồ trên heap không nhúc nhích.</li>
+  <li><b>Dòng 6:</b> <code>q</code> hết phạm vi, Rust tự gọi <code>drop</code> và trả 4 byte heap. Bạn không viết dòng nào để làm việc này.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Quên chữ mut</div>
+  <p>Bỏ <code>mut</code> ở dòng 2 rồi build, compiler báo đúng chỗ và gợi ý luôn cách sửa:</p>
+<pre class="err"><code><span class="e">error[E0594]</span>: cannot assign to `*p`, as `p` is not declared as mutable
+ --&gt; b1.rs:3:5
+  |
+3 |     *p = 200;
+  |     ^^^^^^^^ cannot assign
+  |
+help: consider changing this to be mutable
+  |
+2 |     let mut p = Box::new(100);
+  |         +++</code></pre>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cùng việc đó trong C</div>
+<pre><code>int *p = malloc(sizeof(int));   /* nhớ kiểm tra NULL */
+*p = 100;
+*p = 200;
+free(p);                         /* quên = rò rỉ, gọi 2 lần = hỏng heap */</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C <code>malloc</code></th><th>FreeRTOS</th><th>Rust <code>Box</code></th></tr>
+   <tr><td>Cấp phát</td><td><code>malloc</code></td><td><code>pvPortMalloc</code></td><td><code>Box::new</code></td></tr>
+   <tr><td>Giải phóng</td><td>tự gọi <code>free</code></td><td>tự gọi <code>vPortFree</code></td><td><b>tự động</b> khi hết phạm vi</td></tr>
+   <tr><td>Quên free / free 2 lần</td><td>dễ xảy ra</td><td>dễ xảy ra</td><td>compiler chặn</td></tr>
+   <tr><td>Dùng sau khi free</td><td>UB</td><td>UB</td><td>compiler chặn (E0382)</td></tr>
+  </table></div>
+ </div>
+
+ <h2><small>21.4</small>Box chỉ nặng đúng một con trỏ</h2>
+ <p>Dù món đồ trong tủ nặng bao nhiêu, tấm vé vẫn chỉ là một tấm vé. Đây là kích thước đo thật trên máy 64-bit:</p>
+ <div class="bars" role="img" aria-label="Big 1024 byte, Box<Big> 8 byte, i32 4 byte, Box<i32> 8 byte">
+  <div class="bar"><code>Big</code><div class="tr"><div class="fill b" style="width:100%"></div></div><span class="v">1024 B</span></div>
+  <div class="bar"><code>Box&lt;Big&gt;</code><div class="tr"><div class="fill" style="width:.8%;min-width:3px"></div></div><span class="v">8 B</span></div>
+  <div class="bar"><code>i32</code><div class="tr"><div class="fill b" style="width:.4%;min-width:3px"></div></div><span class="v">4 B</span></div>
+  <div class="bar"><code>Box&lt;i32&gt;</code><div class="tr"><div class="fill" style="width:.8%;min-width:3px"></div></div><span class="v">8 B</span></div>
+ </div>
+ <p class="cap"><b>Hình 21-2.</b> <code>struct Big { samples: [u16; 512] }</code>. Output thật: <code>Big = 1024 B, Box&lt;Big&gt; = 8 B</code>.</p>
+ <ul class="notes">
+  <li>Trên MCU 32-bit (Cortex-M, ESP32), con trỏ chỉ <b>4 byte</b>, nên <code>Box&lt;T&gt;</code> cũng 4 byte.</li>
+  <li>Move một <code>Box&lt;[u8; 1024]&gt;</code> chỉ chép 8 byte con trỏ. Output thật: <code>địa chỉ heap trước/sau move giống nhau: true</code>.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Box cần một bộ cấp phát heap</div>
+  <p>Trên PC có sẵn. Trên <code>no_std</code> bạn phải khai báo global allocator, ví dụ <code>embedded-alloc</code> (Cortex-M) hay <code>esp-alloc</code> (ESP32), giống như phải chọn <code>heap_4.c</code> trước khi gọi <code>pvPortMalloc</code>. Nhiều firmware không dùng heap luôn, mà dùng <code>static</code> hoặc crate <code>heapless</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Mảng lớn có thể đi ngang qua stack</div>
+  <p><code>Box::new([0u8; 8192])</code> có thể dựng mảng 8 KB <b>trên stack trước</b> rồi mới chép lên heap. Task FreeRTOS chỉ có 2–4 KB stack là tràn ngay. Cách an toàn: <code>vec![0u8; 8192].into_boxed_slice()</code> (Udemy bài 172).</p>
+ </div>
+
+ <h2><small>21.5</small>Ai dọn tủ, và dọn lúc nào?</h2>
+ <p>Gắn cho struct một hàm <code>drop</code> in ra thông báo, ta thấy được chính xác lúc heap được trả lại:</p>
+ <div class="lcap">Listing 21-2 <span>trích từ projects/s21_169_box_basics/src/main.rs</span></div>
+<pre><code><span class="kw">impl</span> Drop <span class="kw">for</span> Frame {
+    <span class="kw">fn</span> drop(&amp;<span class="kw">mut</span> self) { println!(<span class="st">"[5]   drop Frame {} (heap được giải phóng)"</span>, self.id); }
+}
+{
+    <span class="kw">let</span> _f = Box::new(Frame { id: <span class="st">1</span> });
+    println!(<span class="st">"[5] trong scope, Frame 1 đang sống trên heap"</span>);
+}                                  <span class="cm">// ← _f bị drop ở đây</span>
+println!(<span class="st">"[5] đã ra khỏi scope"</span>);
+<span class="kw">let</span> f2 = Box::new(Frame { id: <span class="st">2</span> });
+drop(f2);                          <span class="cm">// ← trả sớm, không chờ hết hàm</span>
+println!(<span class="st">"[5] sau drop(f2)"</span>);</code></pre>
+<pre class="term"><code>[5] trong scope, Frame 1 đang sống trên heap
+<span class="hl">[5]   drop Frame 1 (heap được giải phóng)</span>
+[5] đã ra khỏi scope
+<span class="hl">[5]   drop Frame 2 (heap được giải phóng)</span>
+[5] sau drop(f2)</code></pre>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Mỗi món đồ chỉ có một chủ</div>
+  <p>Box là chủ <b>duy nhất</b>. Vì chỉ có một chủ nên <code>drop</code> chạy <b>đúng một lần</b>: không thể quên free, không thể free hai lần.</p>
+ </div>
+
+ <h2><small>21.6</small>Box&lt;String&gt;: thứ gì bị dời đi?</h2>
+ <p>Một <code>String</code> vốn đã có hai phần: <b>phần đầu</b> 24 byte (<code>ptr</code>, <code>len</code>, <code>cap</code>) và <b>chuỗi ký tự</b> nằm trên heap. Vậy khi bỏ String vào Box, cái gì đi đâu? Bấm từng bước để xem.</p>
+</section>
+
+<div class="sim" id="simB"></div>
+
+<section class="body">
+ <p>Đây không phải đoán: chương trình đo địa chỉ thật trước và sau khi gửi, và hai dòng "dữ liệu ký tự" trùng nhau.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s21_170_box_string
+[1] metadata của s ở (stack) : 0xe808fff140
+[1] dữ liệu ký tự ở (heap)  : <span class="hl">0x251b3274e70</span>
+[3] metadata giờ ở (heap)   : 0x251b327c9f0
+[3] dữ liệu ký tự ở (heap)  : <span class="hl">0x251b3274e70</span>
+[3] dữ liệu ký tự có bị chép? KHÔNG (cùng địa chỉ)
+[4] size_of: String = 24, Box&lt;String&gt; = 8, Box&lt;str&gt; = 16, &amp;str = 16</code></pre>
+ <p class="cap">Trích output thật, bỏ bớt vài dòng. Bản đầy đủ có trong note Section 21.</p>
+
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Box&lt;String&gt; hiếm khi có ích (bỏ qua cũng được)</div>
+  <p><code>Box&lt;String&gt;</code> phải trỏ hai lần (Box → String → ký tự) và cấp phát heap hai lần cho cùng một chuỗi. Muốn một chuỗi sở hữu mà không sửa nữa, dùng <code>Box&lt;str&gt;</code>: một lần cấp phát, vừa khít độ dài.</p>
+  <div class="scroll"><table>
+   <tr><th>Kiểu</th><th>Trên stack</th><th>Lần cấp phát</th><th>Sửa được?</th></tr>
+   <tr><td><code>String</code></td><td>24 B</td><td>1</td><td>có</td></tr>
+   <tr><td><code>Box&lt;String&gt;</code></td><td>8 B</td><td>2</td><td>có</td></tr>
+   <tr><td><code>Box&lt;str&gt;</code></td><td>16 B</td><td>1</td><td>không</td></tr>
+   <tr><td><code>&amp;str</code></td><td>16 B</td><td>0 (mượn)</td><td>không</td></tr>
+  </table></div>
+  <p>Trên MCU 64 KB RAM, tên thiết bị đọc một lần lúc khởi động nên để trong <code>Box&lt;str&gt;</code>, hoặc <code>heapless::String&lt;N&gt;</code> nếu không có heap.</p>
+ </div>
+
+ <h2><small>21.7</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 21-1: Tấm vé nặng bao nhiêu?</div>
+  <p style="margin:6px 0 0">Cho <code>struct Big { samples: [u16; 512] }</code>. In <code>size_of::&lt;Big&gt;()</code> và <code>size_of::&lt;Box&lt;Big&gt;&gt;()</code>. Giải thích kết quả.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>println!(<span class="st">"Big = {} B, Box&lt;Big&gt; = {} B"</span>, size_of::&lt;Big&gt;(), size_of::&lt;Box&lt;Big&gt;&gt;());</code></pre>
+<pre class="term"><code>Big = 1024 B, Box&lt;Big&gt; = 8 B</code></pre>
+  <p style="margin:6px 0 0">512 × 2 byte = 1024 byte cho dữ liệu, còn Box chỉ là con trỏ. Truyền <code>Box&lt;Big&gt;</code> vào hàm chỉ tốn 8 byte.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 21-2: Món đồ sống sót qua hàm</div>
+  <p style="margin:6px 0 0">Viết <code>fn make_frame(id: u8) -&gt; Box&lt;Frame&gt;</code>. Chứng minh Frame <b>không</b> bị drop khi hàm kết thúc mà ở cuối <code>main</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code><span class="kw">fn</span> make_frame(id: u8) -&gt; Box&lt;Frame&gt; {
+    <span class="kw">let</span> f = Box::new(Frame { id });
+    println!(<span class="st">"  make_frame tạo Frame {id}"</span>);
+    f                              <span class="cm">// đưa vé ra ngoài, không drop ở đây</span>
+}</code></pre>
+<pre class="term"><code>  make_frame tạo Frame 7
+main nhận Frame 7
+  drop Frame 7</code></pre>
+ </div>
+
+ <h2><small>21.8</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>let p = Box::new(5u8);</code> trên MCU 32-bit, <code>p</code> chiếm bao nhiêu byte stack? <span class="o">A. 1 · B. 4 · C. 8</span></li>
+  <li><code>let p = Box::new(1); *p = 2;</code> có compile không? <span class="o">A. Có · B. Không, lỗi E0594</span></li>
+  <li><code>let v = 7; let b = Box::new(v); println!("{v}");</code> có compile không? <span class="o">A. Có · B. Không, lỗi E0382</span></li>
+  <li><code>Box::new(s)</code> với <code>s: String</code> có chép các ký tự không? <span class="o">A. Có · B. Không, chỉ dời 24 byte phần đầu</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Box là một con trỏ, MCU 32-bit có con trỏ 4 byte</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Sửa qua Box cần <code>let mut</code></td></tr>
+  <tr><td>3</td><td><b>A</b></td><td><code>i32</code> là Copy nên <code>v</code> được chép lên heap, bản gốc vẫn dùng được</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Chuỗi ký tự đứng yên, <code>as_ptr()</code> không đổi</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li><code>Box::new(x)</code> = gửi <code>x</code> lên heap, cầm về một con trỏ (8 B trên PC, 4 B trên MCU).</li>
+   <li>Box <b>sở hữu</b> dữ liệu. Hết phạm vi là tự <code>free</code>, đúng một lần.</li>
+   <li>Move một Box chỉ đổi chủ tấm vé, dữ liệu trên heap đứng yên.</li>
+   <li>Box&lt;String&gt; chỉ dời phần đầu 24 byte. Cần chuỗi cố định thì dùng <code>Box&lt;str&gt;</code>.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 21</span><span>Tiếp theo: Kiểu không rõ kích thước (DST) · Udemy bài 171</span></div>
+</div></div>
+
+<script>
+{
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const rect=(x,y,w,h,o={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${o.fill||'var(--bg)'}" stroke="${o.stroke||'var(--ink)'}" stroke-width="${o.sw||2}"${o.dash?' stroke-dasharray="6 5"':''}${o.op?` opacity="${o.op}"`:''}/>`;
+const txt=(x,y,s,o={})=>`<text x="${x}" y="${y}" font-size="${o.fs||14}"${o.a?` text-anchor="${o.a}"`:''}${o.w?` font-weight="${o.w}"`:''}${o.c?` style="fill:${o.c}"`:''}${o.op?` opacity="${o.op}"`:''}${o.cls?` class="${o.cls}"`:''}>${esc(s)}</text>`;
+const arrow=(x1,y1,x2,y2,c='var(--acc)')=>{const mx=(x1+x2)/2;const a=Math.atan2(0,1);return `<path d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2-10} ${y2}" fill="none" stroke="${c}" stroke-width="3"/><path d="M${x2-12} ${y2-7} ${x2} ${y2} ${x2-12} ${y2+7}Z" fill="${c}"/>`};
+const regions=(sw,hx,hw,H)=>txt(20,24,'STACK',{cls:'lab',fs:13})+txt(hx,24,'HEAP',{cls:'lab',fs:13})+rect(20,34,sw,H,{fill:'var(--tint)',stroke:'var(--rule)',sw:1})+rect(hx,34,hw,H,{fill:'var(--tint)',stroke:'var(--rule)',sw:1});
+const varbox=(x,y,name,val,dead,hl)=>rect(x,y,200,58,{stroke:dead?'var(--rule)':hl?'var(--acc)':'var(--ink)',sw:hl?3:2})+txt(x+14,y+24,name,{op:dead?.4:1})+txt(x+14,y+47,dead?'(đã move, không dùng được)':val,{fs:dead?12:16,w:dead?400:600,c:dead?'var(--mute)':'var(--acc)'})+(dead?`<path d="M${x+8} ${y+8} ${x+192} ${y+50}" stroke="var(--mute)" stroke-width="2" opacity=".5"/>`:'');
+
+const A={title:'Mô phỏng 21-1 · Vòng đời một Box',sub:'4 byte trên heap, từ lúc gửi đến lúc dọn',
+ code:['fn main() {','    let mut p = Box::new(100);','    *p = 200;','    let q = p;          // move','    println!("{q}");      // in 200','}                       // q hết phạm vi'],
+ steps:[
+  {l:2,t:'Gửi đồ',x:'Box::new xin 4 byte trên heap tại 0x500, chép 100 vào. p trên stack chỉ giữ địa chỉ: 8 byte.',d:()=>varbox(40,70,'p: Box<i32>','0x500',0,1)+heap(100,'chủ: p')+arrow(240,99,400,112)},
+  {l:3,t:'Sửa đồ trong tủ',x:'*p = 200 đi theo địa chỉ và sửa thẳng trên heap. Stack không đổi gì.',d:()=>varbox(40,70,'p: Box<i32>','0x500',0,0)+heap(200,'chủ: p',1)+arrow(240,99,400,112)},
+  {l:4,t:'Đổi chủ (move)',x:'let q = p chỉ chép tấm vé 0x500 sang q. Món đồ trên heap không nhúc nhích. Từ giờ p không dùng được nữa.',d:()=>varbox(40,70,'p: Box<i32>','0x500',1,0)+varbox(40,160,'q: Box<i32>','0x500',0,1)+heap(200,'chủ: q')+arrow(240,189,400,120)},
+  {l:5,t:'Dùng qua chủ mới',x:'println! đi theo q tới heap và in ra 200. Output thật: 200.',d:()=>varbox(40,70,'p: Box<i32>','0x500',1,0)+varbox(40,160,'q: Box<i32>','0x500',0,0)+heap(200,'chủ: q',1)+arrow(240,189,400,120)},
+  {l:6,t:'Tự dọn tủ',x:'q hết phạm vi, Rust tự gọi drop và trả 4 byte heap. Không có dòng free nào trong code.',d:()=>txt(130,150,'(stack frame của main đã xong)',{a:'middle',fs:12,c:'var(--mute)'})+rect(400,84,140,58,{stroke:'var(--mute)',dash:1})+txt(470,119,'đã free',{a:'middle',fs:15,c:'var(--mute)'})+txt(400,76,'0x500',{fs:12,c:'var(--mute)'})}
+ ],W:600,H:262};
+function heap(v,owner,hl){return rect(400,84,140,58,{stroke:'var(--acc)',sw:hl?4:3,fill:hl?'color-mix(in srgb,var(--acc) 14%,var(--bg))':'var(--bg)'})+txt(470,122,String(v),{a:'middle',fs:24,w:600})+txt(400,76,'0x500 · 4 byte',{fs:12,c:'var(--mute)'})+txt(400,166,owner,{fs:13,c:'var(--mute)'})}
+
+const sbox=(x,y,name,dead,hl)=>rect(x,y,220,74,{stroke:dead?'var(--rule)':hl?'var(--acc)':'var(--ink)',sw:hl?3:2})+txt(x+12,y+22,name,{op:dead?.4:1})+(dead?txt(x+12,y+52,'(đã move vào Box)',{fs:12,c:'var(--mute)'})+`<path d="M${x+8} ${y+8} ${x+212} ${y+66}" stroke="var(--mute)" stroke-width="2" opacity=".5"/>`:txt(x+12,y+46,'ptr …4e70',{fs:13,c:'var(--acc)',w:600})+txt(x+12,y+64,'len 8 · cap 8',{fs:13}));
+const data=(hl)=>rect(330,200,270,58,{stroke:'var(--blue)',sw:hl?4:3,fill:hl?'color-mix(in srgb,var(--blue) 14%,var(--bg))':'var(--bg)'})+txt(465,236,'"Good day"',{a:'middle',fs:18,w:600})+txt(330,192,'…4e70 · 8 byte ký tự',{fs:12,c:'var(--mute)'});
+const meta=(hl)=>rect(330,60,270,74,{stroke:'var(--acc)',sw:hl?4:3,fill:hl?'color-mix(in srgb,var(--acc) 14%,var(--bg))':'var(--bg)'})+txt(342,82,'String (24 byte)',{fs:13,c:'var(--mute)'})+txt(342,106,'ptr …4e70',{fs:13,c:'var(--acc)',w:600})+txt(342,124,'len 8 · cap 8',{fs:13})+txt(330,52,'…c9f0 · vùng heap MỚI',{fs:12,c:'var(--mute)'});
+const B={title:'Mô phỏng 21-2 · Bỏ một String vào Box',sub:'địa chỉ lấy từ lần chạy thật',
+ code:['let s = String::from("Good day");','let b: Box<String> = Box::new(s);','// println!("{s}");  ⛔ E0382'],
+ steps:[
+  {l:1,t:'String bình thường',x:'Phần đầu 24 byte (ptr, len, cap) của s nằm trên stack. Chuỗi "Good day" nằm trên heap ở …4e70.',d:()=>sbox(36,70,'s: String',0,1)+data(0)+arrow(256,116,330,229,'var(--blue)')},
+  {l:2,t:'Gửi String vào Box',x:'Box::new(s) xin một vùng heap MỚI (…c9f0) và dời 24 byte phần đầu vào đó. b trên stack chỉ còn 8 byte. Chuỗi ký tự vẫn ở …4e70: không bị chép.',d:()=>sbox(36,70,'s: String',1,0)+varbox(36,180,'b: Box<String>','…c9f0',0,1)+meta(1)+data(1)+arrow(236,209,330,97)+`<path d="M600 104 C640 104 640 229 606 229" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M612 222 600 229 612 236Z" fill="var(--blue)"/>`},
+  {l:3,t:'s không còn dùng được',x:'Bỏ comment dòng 3 thì compiler báo error[E0382]: borrow of moved value: `s`. Vì s đã move vào Box, đây là cách Rust chặn lỗi dùng-sau-khi-free.',d:()=>sbox(36,70,'s: String',1,0)+txt(146,158,'✕ E0382',{a:'middle',fs:16,w:600,c:'#d13b1a'})+varbox(36,180,'b: Box<String>','…c9f0',0,0)+meta(0)+data(0)+arrow(236,209,330,97)+`<path d="M600 104 C640 104 640 229 606 229" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M612 222 600 229 612 236Z" fill="var(--blue)"/>`}
+ ],W:660,H:262};
+
+function mount(id,S){
+ const root=document.getElementById(id);let i=0;
+ root.innerHTML=`<div class="simhead">${esc(S.title)}<span>${esc(S.sub)}</span></div><div class="simgrid"><div class="simcode">${S.code.map((c,k)=>`<div data-l="${k+1}"><i>${k+1}</i>${esc(c)}</div>`).join('')}</div><div class="simfig"><svg viewBox="0 0 ${S.W} ${S.H+44}" role="img"></svg></div></div><div class="simfoot"><div><div class="t"></div><p></p><div class="dots">${S.steps.map(()=>'<b></b>').join('')}</div></div><div class="ctl"><button type="button" data-a="-1">◀ Lùi</button><button type="button" class="go" data-a="1">Bước tiếp ▶</button><button type="button" data-a="0">Làm lại</button></div></div>`;
+ const svg=root.querySelector('svg'),lines=root.querySelectorAll('.simcode div'),dots=root.querySelectorAll('.dots b'),[bp,bn]=root.querySelectorAll('.ctl button');
+ const show=()=>{const s=S.steps[i];svg.innerHTML=regions(S.W===600?230:250,S.W===600?380:310,S.W===600?200:330,S.H)+s.d();svg.setAttribute('aria-label',s.t+': '+s.x);lines.forEach(el=>el.classList.toggle('on',+el.dataset.l===s.l));dots.forEach((d,k)=>d.classList.toggle('on',k===i));root.querySelector('.simfoot .t').textContent=`Bước ${i+1}/${S.steps.length} · ${s.t}`;root.querySelector('.simfoot p').textContent=s.x;bp.disabled=i===0;bn.disabled=i===S.steps.length-1};
+ root.querySelector('.ctl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=+b.dataset.a;i=a===0?0:Math.max(0,Math.min(S.steps.length-1,i+a));show()});
+ root.tabIndex=0;root.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){i=Math.min(S.steps.length-1,i+1);show()}if(e.key==='ArrowLeft'){i=Math.max(0,i-1);show()}});
+ show();
+}
+mount('simA',A);mount('simB',B);
+}
+</script>

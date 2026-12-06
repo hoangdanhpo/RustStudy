@@ -1,0 +1,1318 @@
+<section class="chapter" id="ch14" data-title="Vec và HashMap">
+<div class="band"><div class="page">
+<div class="head"><span>Phần III · Tự tạo kiểu dữ liệu</span><span>Udemy bài 74–87</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 14</div>
+  <h1>Vec và HashMap: Quản lý một nhà kho</h1>
+  <p class="orig">Vectors and HashMaps</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li><code>Vec&lt;T&gt;</code>: mảng co giãn, và chuyện "kệ đầy thì dọn sang kệ gấp đôi"</li>
+    <li>Vì sao Rust cấm giữ <code>&amp;v[0]</code> qua lệnh <code>push</code> (bug <code>realloc</code> kinh điển của C)</li>
+    <li>Cả một bộ đồ nghề: <code>drain</code>, <code>retain</code>, <code>split</code>, <code>splice</code>, <code>extend</code>…</li>
+    <li><code>VecDeque</code>: ring buffer tự lớn, rất hợp làm FIFO UART</li>
+    <li><code>HashMap</code> và entry API: "có rồi thì sửa, chưa có thì thêm"</li>
+    <li>Hai bài tập lớn: trạm thời tiết và đếm từ</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Phiếu kho trên stack ghi ptr, len 4, cap 8, trỏ tới kệ hàng 8 ô trên heap, 4 ô có hàng">
+   <text x="20" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">PHIẾU KHO (STACK)</text>
+   <text x="200" y="26" font-size="14" font-weight="800" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">KỆ HÀNG (HEAP)</text>
+   <g transform="translate(20 52) rotate(-3)"><rect width="150" height="124" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="14" y="26" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">phiếu · v: Vec</text><text x="14" y="56" font-size="17" font-weight="700" font-family="JetBrains Mono,monospace" fill="var(--acc)">ptr ──</text><text x="14" y="82" font-size="17" font-family="JetBrains Mono,monospace" fill="var(--ink)">len  4</text><text x="14" y="108" font-size="17" font-family="JetBrains Mono,monospace" fill="var(--ink)">cap  8</text></g>
+   <g font-family="JetBrains Mono,monospace" font-size="20" font-weight="700" text-anchor="middle">
+    <rect x="200" y="56" width="56" height="52" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="228" y="89" fill="var(--ink)">1</text>
+    <rect x="258" y="56" width="56" height="52" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="286" y="89" fill="var(--ink)">2</text>
+    <rect x="316" y="56" width="56" height="52" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="344" y="89" fill="var(--ink)">3</text>
+    <rect x="374" y="56" width="56" height="52" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="402" y="89" fill="var(--ink)">4</text>
+   </g>
+   <g fill="var(--tint)" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"><rect x="200" y="114" width="56" height="52"/><rect x="258" y="114" width="56" height="52"/><rect x="316" y="114" width="56" height="52"/><rect x="374" y="114" width="56" height="52"/></g>
+   <text x="200" y="190" font-size="13" font-family="Be Vietnam Pro,sans-serif" fill="var(--mute)">4 ô có hàng (len) · 8 ô của kệ (capacity)</text>
+   <path d="M150 100 C180 100 170 82 192 82" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M186 75 198 82 186 89Z" fill="var(--acc)"/>
+   <text x="20" y="232" font-size="14" font-weight="700" font-family="Be Vietnam Pro,sans-serif" fill="var(--ink)">Kệ đầy? Thuê kệ mới gấp đôi, khuân hàng sang, trả kệ cũ.</text>
+   <g fill="none" stroke="var(--rule)" stroke-width="2"><rect x="20" y="248" width="420" height="34"/><path d="M46 248v34M72 248v34M98 248v34M124 248v34M150 248v34M176 248v34M202 248v34M228 248v34M254 248v34M280 248v34M306 248v34M332 248v34M358 248v34M384 248v34M410 248v34"/></g>
+  </svg>
+  <figcaption><b>Hình 14-1.</b> Vec giống một nhà kho: trên stack bạn chỉ cầm tờ phiếu (ptr, len, cap), hàng thật nằm trên kệ ở heap.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Ở Chương 3 bạn đã gặp array <code>[T; N]</code>: gọn, nhanh, nhưng cứng như cái khay đá đúc sẵn 8 ô. Ngoài đời, dữ liệu hiếm khi ngoan như vậy: số gói tin nhận qua UART, số node cảm biến trong mạng, số dòng log… chỉ biết lúc chạy. Dân C xử lý bằng <code>malloc</code> + <code>realloc</code> và một đống lời hứa. Rust đưa cho bạn <code>Vec&lt;T&gt;</code> và <code>HashMap&lt;K, V&gt;</code>, giữ lời hứa hộ bạn.</p>
+ <p>Cả chương dùng chung một hình ảnh: <b>nhà kho</b>. <code>Vec</code> là một <b>dãy kệ liên tục</b>; bạn chỉ cầm <b>tờ phiếu</b> ghi kệ ở đâu, có bao nhiêu hàng, kệ chứa được bao nhiêu. <code>VecDeque</code> là <b>băng chuyền tròn</b>. <code>HashMap</code> là <b>sổ tra cứu</b>: đọc tên món hàng, lật đúng trang, khỏi phải đi dò từng kệ.</p>
+
+ <h2 id="ch14-1"><small>14.1 <i>· bài 74</i></small>Vec: mảng biết co giãn</h2>
+ <p>So sánh nhanh với người anh em array:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Array <code>[T; N]</code></th><th><code>Vec&lt;T&gt;</code></th></tr>
+  <tr><td>Kích thước</td><td><b>cố định</b> lúc compile</td><td><b>thay đổi</b> lúc chạy</td></tr>
+  <tr><td>Dữ liệu nằm ở</td><td>stack (thường)</td><td><b>heap</b>, liên tục (contiguous)</td></tr>
+  <tr><td>Thêm / bớt phần tử</td><td>không</td><td><code>push</code>, <code>pop</code>, <code>insert</code>, <code>remove</code>…</td></tr>
+  <tr><td>Truy cập <code>v[i]</code></td><td>có</td><td>có</td></tr>
+ </table></div>
+ <p><code>Vec&lt;T&gt;</code> là một <b>struct generic</b> trong <code>std::vec</code>. <code>T</code> là kiểu phần tử, và <b>mọi phần tử cùng kiểu</b>: <code>Vec&lt;i32&gt;</code>, <code>Vec&lt;String&gt;</code>, <code>Vec&lt;Option&lt;i32&gt;&gt;</code>… Có bốn cách tạo hay dùng:</p>
+ <div class="lcap">Listing 14-1 <span>trích từ projects/s14_74_vectors_intro/src/main.rs</span></div>
+<pre><code>let mut v = Vec::new();          // kiểu CHƯA biết...
+v.push(1);                       // ...tới đây compiler suy ra Vec&lt;i32&gt;
+let mut typed: Vec&lt;i32&gt; = Vec::new();   // ghi rõ kiểu
+let a = vec![1, 2, 3];           // macro vec!
+let zeros = vec![0u8; 8];        // 8 số 0 (giống [0u8; 8] nhưng trên heap)
+let empty: Vec&lt;f32&gt; = vec![];    // rỗng → phải ghi kiểu
+let arr = [1, 2, 3, 4];
+let vec1 = arr.to_vec();         // copy array sang heap
+let vec4 = Vec::from([10; 5]);   // [10, 10, 10, 10, 10]
+println!("{a:?}");               // in Vec bằng {:?}</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_74_vectors_intro
+[1] for i in v: 1 2 3 4 5  (kiểu: alloc::vec::Vec&lt;i32&gt;)
+<span class="hl">[2] Vec::new(): len = 0, capacity = 0 (chưa cấp phát heap)</span>
+<span class="hl">[2] sau push(42): len = 1, capacity = 4</span>
+[3] vec![1, 2, 3] = [1, 2, 3], vec![0u8; 8] = [0, 0, 0, 0, 0, 0, 0, 0], vec![] = []
+[4] to_vec = [1, 2, 3, 4], from(arr) = [1, 2, 3, 4], from([..]) = [1, 2, 3, 4], from([10; 5]) = [10, 10, 10, 10, 10]
+[5] {:?} → [1, 2, 3]
+[6] Vec&lt;String&gt; = ["UART", "SPI"]
+[7] capacity sau mỗi push 0..10: [4, 4, 4, 4, 8, 8, 8, 8, 16, 16]
+[7] with_capacity(10): len = 10, capacity = 10 (cấp phát 1 lần)
+[8] pop() = Some(9), còn lại len = 9</code></pre>
+ <ul class="notes">
+  <li><code>Vec::new()</code> <b>chưa đụng tới heap</b>: len 0, capacity 0. Lần <code>push</code> đầu tiên mới xin bộ nhớ (4 ô với <code>i32</code>).</li>
+  <li>Dòng <code>[7]</code> lộ ra bí mật của mục sau: capacity nhảy 4 → 8 → 16. Biết trước số lượng thì <code>Vec::with_capacity(10)</code>: <b>xin kệ một lần</b>.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Bốn cái bẫy đầu tiên (lỗi thật)</div>
+  <div class="scroll"><table>
+   <tr><th>Code</th><th>Compiler nói</th></tr>
+   <tr><td><code>let v = Vec::new();</code> (không dùng gì thêm)</td><td><code>error[E0282]: type annotations needed for `Vec&lt;_&gt;`</code></td></tr>
+   <tr><td><code>let v = vec![1, 2]; v.push(3);</code></td><td><code>error[E0596]: cannot borrow `v` as mutable, as it is not declared as mutable</code></td></tr>
+   <tr><td><code>let mut m = vec![1, 2]; m.push(3.5);</code></td><td><code>error[E0308]: mismatched types</code></td></tr>
+   <tr><td><code>println!("{}", a);</code></td><td><code>error[E0277]: `Vec&lt;{integer}&gt;` doesn't implement `std::fmt::Display`</code></td></tr>
+  </table></div>
+  <p>Tóm lại: rỗng thì ghi kiểu, sửa thì cần <code>mut</code>, cùng một kiểu phần tử, in bằng <code>{:?}</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cái mảng động bạn đã tự viết cả chục lần</div>
+<pre><code>typedef struct { int *ptr; size_t len; size_t cap; } IntVec;  /* y hệt bố cục Vec&lt;i32&gt; */
+void push(IntVec *v, int x) {
+    if (v-&gt;len == v-&gt;cap) {
+        v-&gt;cap = v-&gt;cap ? v-&gt;cap * 2 : 4;
+        v-&gt;ptr = realloc(v-&gt;ptr, v-&gt;cap * sizeof(int));  /* quên kiểm tra NULL? */
+    }
+    v-&gt;ptr[v-&gt;len++] = x;
+}</code></pre>
+  <p>Bẫy của bản C: quên kiểm tra <code>realloc</code> trả <code>NULL</code>, giữ con trỏ cũ sau <code>realloc</code>, quên <code>free</code>, ghi tràn <code>ptr[len]</code>. <code>Vec</code> lo <b>tất cả</b>. C++ thì có <code>std::vector&lt;int&gt;</code>.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Vec cần một bộ cấp phát heap</div>
+  <p><code>Vec</code> sống trong crate <code>alloc</code>. Firmware <code>#![no_std]</code> thuần <b>không có</b> nó. Thay thế: array <code>[T; N]</code>, hoặc <code>heapless::Vec&lt;T, N&gt;</code> (sức chứa cố định N, nằm trên stack/static, <code>push</code> trả <code>Err</code> khi đầy). Trên ESP32 + ESP-IDF (<code>std</code>) thì có <code>Vec</code>; khi đó nên <code>with_capacity</code> <b>một lần lúc khởi động</b> để tránh phân mảnh heap.</p>
+ </div>
+
+ <h2 id="ch14-2"><small>14.2 <i>· bài 75</i></small>Bên trong Vec: tờ phiếu và cái kệ</h2>
+ <p>Một <code>Vec</code> trên stack chỉ là <b>3 word</b>: con trỏ tới heap, số phần tử đang có, và số ô của kệ. Phần hàng thật nằm liên tục trên heap.</p>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 210" role="img" aria-label="Stack: ptr, len 4, capacity 8. Heap: 8 ô, 4 ô đầu có giá trị 1 2 3 4, 4 ô sau chưa khởi tạo">
+   <text x="20" y="24" class="lab" font-size="13">STACK · v</text>
+   <text x="220" y="24" class="lab" font-size="13">HEAP · buffer (minh họa 0x200)</text>
+   <rect x="20" y="40" width="160" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="66" font-size="15">ptr = 0x200</text>
+   <rect x="20" y="80" width="160" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="106" font-size="15">len = 4</text>
+   <rect x="20" y="120" width="160" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="32" y="146" font-size="15">capacity = 8</text>
+   <text x="20" y="182" font-size="12" style="fill:var(--mute)">3 word = 24 byte (máy 64-bit)</text>
+   <path d="M180 60 C200 60 200 70 214 70" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M208 63 220 70 208 77Z" fill="var(--acc)"/>
+   <g font-size="16" font-weight="600" text-anchor="middle">
+    <rect x="220" y="50" width="50" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="245" y="76">1</text>
+    <rect x="270" y="50" width="50" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="295" y="76">2</text>
+    <rect x="320" y="50" width="50" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="345" y="76">3</text>
+    <rect x="370" y="50" width="50" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="395" y="76">4</text>
+   </g>
+   <g fill="var(--tint)" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"><rect x="420" y="50" width="50" height="40"/><rect x="470" y="50" width="50" height="40"/><rect x="520" y="50" width="50" height="40"/><rect x="570" y="50" width="50" height="40"/></g>
+   <g font-size="12" text-anchor="middle" style="fill:var(--mute)"><text x="445" y="75">U.I.</text><text x="495" y="75">U.I.</text><text x="545" y="75">U.I.</text><text x="595" y="75">U.I.</text></g>
+   <path d="M220 104 H420" stroke="var(--acc)" stroke-width="2"/><path d="M220 98v12M420 98v12" stroke="var(--acc)" stroke-width="2"/><text x="320" y="126" font-size="13" text-anchor="middle" style="fill:var(--acc)">len = 4 (đang có hàng)</text>
+   <path d="M220 142 H620" stroke="var(--blue)" stroke-width="2"/><path d="M220 136v12M620 136v12" stroke="var(--blue)" stroke-width="2"/><text x="420" y="164" font-size="13" text-anchor="middle" style="fill:var(--blue)">capacity = 8 (cap × size_of::&lt;i32&gt;() = 32 byte heap)</text>
+   <text x="220" y="196" font-size="12" style="fill:var(--mute)">U.I. = uninitialized: ô đã xin nhưng chưa có dữ liệu</text>
+  </svg></div>
+  <figcaption><b>Hình 14-2.</b> <code>let v = vec![1, 2, 3, 4];</code> sau vài thao tác: len 4, capacity 8 (theo slide trang 10). Địa chỉ 0x200 chỉ là minh họa.</figcaption>
+ </figure>
+ <ul class="notes">
+  <li><b>len</b>: số phần tử đang có. <b>capacity</b>: số phần tử chứa được <b>mà không phải xin kệ mới</b>.</li>
+  <li>Đo thật: <code>size_of::&lt;Vec&lt;i32&gt;&gt;() = 24</code>, <code>Vec&lt;u8&gt;</code> = 24, <code>Vec&lt;String&gt;</code> = 24. Tờ phiếu không phụ thuộc <code>T</code> hay số phần tử.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">"Mỗi word 4 byte" chỉ đúng trên máy 32-bit</div>
+  <p>Bài giảng vẽ mỗi word 4 byte. Trên PC 64-bit mỗi word là <b>8 byte</b>, nên <code>Vec</code> chiếm <b>24 byte</b> stack (đã đo). Trên MCU 32-bit (Cortex-M, ESP32) thì đúng là 3 × 4 = 12 byte.</p>
+ </div>
+
+ <p>Giờ xem chuyện gì xảy ra khi kệ đầy mà vẫn nhét thêm hàng. Bấm <b>Bước tiếp</b>; địa chỉ trong mô phỏng lấy từ lần chạy thật của <code>s14_75_vec_internals</code>.</p>
+</section>
+
+<div class="sim" id="ch14-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const card=(ptr,len,cap,hl)=>rect(30,60,180,130,{stroke:hl?'var(--acc)':'var(--ink)',sw:hl?3:2,fill:hl?hlfill('var(--acc)'):'var(--bg)'})+txt(44,84,'v: Vec<i32>',{fs:13,c:'var(--mute)'})+txt(44,114,'ptr '+ptr,{fs:15,w:600,c:'var(--acc)'})+txt(44,142,'len '+len,{fs:15})+txt(44,170,'cap '+cap,{fs:15});
+const row=(x,y,vals,cap,o={})=>{let s='';for(let i=0;i<cap;i++){const has=i<vals.length;s+=rect(x+i*46,y,44,40,{fill:has?(o.fill||'var(--bg)'):'var(--tint)',stroke:o.st||(has?'var(--acc)':'var(--mute)'),sw:has?3:2,dash:!has,op:o.op});if(has)s+=txt(x+i*46+22,y+26,String(vals[i]),{a:'middle',fs:16,w:600,op:o.op});}return s;};
+SIM.mount('ch14-sim1',{
+ title:'Mô phỏng 14-1 · Kệ đầy thì dọn nhà',sub:'push vượt capacity → cấp phát lại, ptr đổi',
+ W:640,H:300,
+ code:['let mut v: Vec<i32> = Vec::new();','v.push(1);','v.push(2); v.push(3); v.push(4);','v.push(5);      // len == cap!','v.push(6); v.push(7); v.push(8);','v.push(9);      // lại đầy → cap 16'],
+ bg:()=>region(20,40,200,240,'STACK')+region(240,40,390,240,'HEAP'),
+ steps:[
+  {l:1,t:'Phiếu trắng',x:'Vec::new() chưa xin heap: len 0, cap 0. Tờ phiếu có, nhưng chưa thuê kệ nào.',out:'[2] Vec::new(): len = 0, cap = 0 (chưa có heap)',d:()=>card('(chưa có)',0,0,1)+txt(435,160,'(chưa thuê kệ)',{a:'middle',fs:14,c:'var(--mute)'})},
+  {l:2,t:'Thuê kệ 4 ô',x:'push(1) lần đầu: xin 4 ô × 4 byte = 16 byte ở …84b0, đặt số 1 vào ô 0.',out:'[2]     1 |   1 |   4 |         16 |      0x260b6df84b0 | ← địa chỉ đổi',d:()=>card('…84b0',1,4,1)+txt(260,82,'0x260b6df84b0 · 16 byte',{fs:12,c:'var(--mute)'})+row(260,92,[1],4)+arrow(210,114,256,112)},
+  {l:3,t:'Còn chỗ thì cứ đặt',x:'push 2, 3, 4: len tăng tới 4, kệ vẫn ở …84b0. Không copy gì cả, mỗi push là O(1).',out:'[2]     4 |   4 |   4 |         16 |      0x260b6df84b0 | ',d:()=>card('…84b0',4,4,0)+txt(260,82,'0x260b6df84b0 · ĐẦY (len == cap)',{fs:12,c:'var(--red)'})+row(260,92,[1,2,3,4],4)+arrow(210,114,256,112)},
+  {l:4,t:'Đầy! Thuê kệ gấp đôi',x:'push(5) mà len == cap: allocator cấp vùng MỚI 8 ô ở …7610, rồi chép 4 phần tử cũ sang.',d:()=>card('…84b0',4,4,0)+txt(260,82,'kệ cũ …84b0',{fs:12,c:'var(--mute)'})+row(260,92,[1,2,3,4],4)+txt(260,172,'kệ mới 0x260b6df7610 · 32 byte',{fs:12,c:'var(--blue)'})+row(260,182,[1,2,3,4],8,{st:'var(--blue)'})+line(352,134,352,178,'var(--blue)')+txt(362,160,'copy',{fs:13,c:'var(--blue)'})+arrow(210,114,256,112)},
+  {l:4,t:'Đặt hàng mới, trả kệ cũ',x:'Ghi 5 vào ô 4, phiếu đổi ptr sang …7610, cap thành 8. Kệ cũ bị free. Ai còn giữ địa chỉ kệ cũ là trỏ vào bãi rác (C cho phép, Rust thì không, xem bên dưới).',out:'[2]     5 |   5 |   8 |         32 |      0x260b6df7610 | ← địa chỉ đổi',d:()=>card('…7610',5,8,1)+rect(260,92,182,40,{stroke:'var(--mute)',dash:1,fill:'var(--bg)'})+txt(351,117,'đã free',{a:'middle',fs:14,c:'var(--mute)'})+row(260,182,[1,2,3,4,5],8,{st:'var(--blue)'})+arrow(210,114,256,202,'var(--blue)')},
+  {l:5,t:'Lại lấp đầy',x:'push 6, 7, 8: không copy, địa chỉ giữ nguyên …7610. len = cap = 8.',out:'[2]     8 |   8 |   8 |         32 |      0x260b6df7610 | ',d:()=>card('…7610',8,8,0)+row(260,182,[1,2,3,4,5,6,7,8],8,{st:'var(--blue)'})+txt(260,172,'0x260b6df7610 · ĐẦY',{fs:12,c:'var(--red)'})+arrow(210,114,256,202,'var(--blue)')},
+  {l:6,t:'Gấp đôi lần nữa',x:'push(9): kệ 16 ô ở …08a0, chép 8 phần tử, trả kệ cũ. Cap đi 4 → 8 → 16 → 32: copy càng ngày càng hiếm, nên push là O(1) khấu hao.',out:'[2]     9 |   9 |  16 |         64 |      0x260b6df08a0 | ← địa chỉ đổi',d:()=>card('…08a0',9,16,1)+txt(260,90,'kệ 16 ô (chỉ vẽ 8 ô đầu)',{fs:12,c:'var(--mute)'})+row(260,100,[1,2,3,4,5,6,7,8],8,{st:'var(--ok)'})+row(260,150,[9],8,{st:'var(--ok)'})+txt(260,222,'0x260b6df08a0 · 64 byte',{fs:12,c:'var(--ok)'})+arrow(210,114,256,120,'var(--ok)')}
+ ]
+});
+}</script>
+
+<section class="body">
+ <ul class="notes">
+  <li>Gấp đôi nên số lần copy tổng cộng chỉ tỉ lệ với n: push có chi phí <b>O(1) khấu hao</b> (amortized).</li>
+  <li>Đừng viết code dựa vào con số 4 hay "gấp đôi": đó là <b>chi tiết cài đặt</b>. Capacity đầu tiên còn tùy kích thước phần tử. Đo thật: <code>Vec&lt;u8&gt;</code> = 8, <code>Vec&lt;i32&gt;</code> = 4, <code>Vec&lt;[u8; 2000]&gt;</code> = 1.</li>
+ </ul>
+ <p>Ba công cụ để bạn tự lái capacity:</p>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th>Tác dụng</th><th>Kết quả đo</th></tr>
+  <tr><td><code>Vec::with_capacity(100)</code> + 100 lần push</td><td>xin kệ <b>một lần</b></td><td>cap = 100, địa chỉ không đổi? <code>true</code></td></tr>
+  <tr><td><code>reserve(50)</code></td><td>đảm bảo còn chỗ cho <b>ít nhất</b> 50 phần tử nữa</td><td>len 3 → cap 53</td></tr>
+  <tr><td><code>shrink_to_fit()</code></td><td>trả bớt ô thừa</td><td>cap 53 → 3</td></tr>
+ </table></div>
+ <p class="cap">Tài liệu chỉ hứa capacity "ít nhất" bằng số bạn xin; có thể lớn hơn.</p>
+
+ <h3>Vì sao Rust cấm giữ tham chiếu qua <code>push</code></h3>
+ <p>Bước 5 của mô phỏng là nơi C hay cắn người. Trong C, đây là bug kinh điển:</p>
+<pre><code>int *first = &amp;v.ptr[0];
+push(&amp;v, 4);           /* realloc → buffer chuyển chỗ, vùng cũ bị free */
+printf("%d", *first);  /* use-after-free: đọc vùng nhớ đã giải phóng */</code></pre>
+ <p>Rust chặn ngay lúc compile:</p>
+<pre class="err"><code>let first = &amp;d[0];
+d.push(4);            // có thể realloc
+println!("{first}");
+<span class="e">error[E0502]</span>: cannot borrow `d` as mutable because it is also borrowed as immutable</code></pre>
+ <p><code>push</code> cần <code>&amp;mut d</code>, trong khi <code>first</code> đang mượn <code>&amp;d</code>: quy tắc mượn (Chương 6) cấm điều này. Nếu <code>first</code> không còn được dùng sau đó thì <code>push</code> vẫn hợp lệ (code mẫu in <code>[6] d = [1, 2, 3, 4]</code>).</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Đừng dọn kho giữa giờ cao điểm</div>
+  <p>Cấp phát lại = gọi allocator + copy dữ liệu, thời gian <b>không xác định trước</b>. Đừng <code>push</code> vượt capacity trong ISR hay vòng lặp real-time. Heap bị xin/trả liên tục trên RAM nhỏ còn bị <b>phân mảnh</b>. Cách làm: <code>with_capacity</code> lúc khởi động, hoặc <code>heapless::Vec</code> (không bao giờ cấp phát).</p>
+ </div>
+
+ <h2 id="ch14-3"><small>14.3 <i>· bài 76</i></small>Lấy hàng: <code>v[i]</code>, <code>get</code> và chuyện ai sở hữu</h2>
+ <p>Bài giảng dùng <code>as_ptr()</code> để "bắt quả tang" việc dọn kệ. <code>as_ptr()</code> trả <b>raw pointer</b> <code>*const T</code> (giống <code>const T*</code> của C): chỉ là một con số địa chỉ, in ra thì an toàn, còn đọc/ghi qua nó cần <code>unsafe</code> (học sau).</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_76_vec_indexing
+<span class="hl">[1] cap 4: 0x27831694ea0 → sau push thứ 5: 0x27831695a60 · đổi địa chỉ? true (cap mới = 8)</span>
+[1] cap 20: đổi địa chỉ sau push thứ 5? false
+[2] v (stack) @ 0xa6cf5fed38 → buffer header @ 0x27831695a60 → bytes của v[0] @ 0x27831697360</code></pre>
+ <p>Dòng <code>[2]</code> cho thấy <code>Vec&lt;String&gt;</code> có <b>hai tầng heap</b>: kệ của Vec chứa các "phiếu" String (24 byte mỗi cái: ptr, len, cap), và mỗi phiếu lại trỏ tới chữ thật ở một chỗ khác. Ba địa chỉ, ba vùng khác nhau.</p>
+
+ <h3>Vec là move, không phải Copy</h3>
+<pre class="err"><code>let nums = vec![1, 2, 3];
+let moved = nums;
+println!("{nums:?}");
+<span class="e">error[E0382]</span>: borrow of moved value: `nums`
+   move occurs because `nums` has type `Vec&lt;i32&gt;`, which does not implement the `Copy` trait</code></pre>
+ <p>Muốn hai bản thì <code>nums.clone()</code>: <b>deep copy</b> cả kệ; với <code>Vec&lt;String&gt;</code> thì clone luôn từng String.</p>
+
+ <h3>Index <code>v[i]</code> và <code>get(i)</code></h3>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>Kết quả</th></tr>
+  <tr><td><code>let x = v[0];</code> (<code>Vec&lt;i32&gt;</code>)</td><td>copy ra (vì <code>i32</code> là Copy)</td></tr>
+  <tr><td><code>v[10]</code> (len 3)</td><td>panic: <code>index out of bounds: the len is 3 but the index is 10</code></td></tr>
+  <tr><td><code>let s = v[0];</code> (<code>Vec&lt;String&gt;</code>)</td><td><code>error[E0507]: cannot move out of index of `Vec&lt;String&gt;`</code> · help: consider borrowing here</td></tr>
+  <tr><td><code>let s = &amp;v[0];</code></td><td>mượn, OK</td></tr>
+ </table></div>
+ <p><b>Vì sao E0507?</b> Nếu bạn khuân String ra khỏi ô 0 mà không đặt gì vào, kệ có một ô "rỗng" không hợp lệ. Rust không cho, bắt bạn <b>mượn</b>, hoặc dùng các method bên dưới.</p>
+<pre><code>if let Some(value) = data.get(1) { println!("{value}"); }   // 2
+if let Some(x) = data.get_mut(2) { *x = 30; }               // cần let mut data
+data.get(100)    // None, không panic
+data.first()     // Some(1)
+data.last()      // Some(30)</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Dùng <code>v[i]</code> khi</th><th>Dùng <code>v.get(i)</code> khi</th></tr>
+  <tr><td><b>chắc chắn</b> <code>i</code> hợp lệ (vd <code>for i in 0..v.len()</code>)</td><td><code>i</code> đến từ bên ngoài: input, gói tin, phép tính</td></tr>
+  <tr><td>index sai là <b>bug</b>, nên dừng (panic)</td><td>index sai là <b>chuyện bình thường</b>, cần xử lý</td></tr>
+ </table></div>
+
+ <h3>Khuân một String ra khỏi kệ (bổ sung)</h3>
+ <p>Bốn cách hợp lệ, mỗi cách để lại kệ trong trạng thái khác nhau:</p>
+ <div class="scroll"><table>
+  <tr><th>Cách</th><th>Lấy được</th><th>Ghi chú</th></tr>
+  <tr><td><code>std::mem::take(&amp;mut v[0])</code></td><td><code>"one"</code>, để lại <code>""</code></td><td>kiểu phải có giá trị mặc định</td></tr>
+  <tr><td><code>std::mem::replace(&amp;mut v[1], x)</code></td><td><code>"two"</code>, đặt <code>"TWO"</code> vào</td><td></td></tr>
+  <tr><td><code>v.remove(2)</code></td><td><code>"three"</code></td><td>dồn các phần tử sau lên, <b>O(n)</b></td></tr>
+  <tr><td><code>v.swap_remove(0)</code></td><td><code>""</code></td><td>lấy phần tử <b>cuối</b> lấp chỗ, <b>O(1)</b>, đổi thứ tự</td></tr>
+ </table></div>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 300" role="img" aria-label="remove(2) dồn hai phần tử sau sang trái; swap_remove(0) đưa phần tử cuối vào ô 0">
+   <text x="20" y="22" class="lab" font-size="13">remove(2): dồn hàng phía sau lên một ô</text>
+   <g font-size="14" text-anchor="middle">
+    <rect x="20" y="34" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="75" y="59">""</text>
+    <rect x="130" y="34" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="185" y="59">"TWO"</text>
+    <rect x="240" y="34" width="110" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="295" y="59" style="fill:var(--acc)">"three" ↑ra</text>
+    <rect x="350" y="34" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="405" y="59">"four"</text>
+    <rect x="460" y="34" width="160" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="540" y="59">"Another string"</text>
+    <rect x="20" y="104" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="75" y="129">""</text>
+    <rect x="130" y="104" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="185" y="129">"TWO"</text>
+    <rect x="240" y="104" width="110" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="295" y="129">"four"</text>
+    <rect x="350" y="104" width="160" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="430" y="129">"Another string"</text>
+   </g>
+   <path d="M405 76 C405 92 300 88 300 100" fill="none" stroke="var(--blue)" stroke-width="2"/><path d="M540 76 C540 92 440 88 440 100" fill="none" stroke="var(--blue)" stroke-width="2"/>
+   <text x="530" y="130" font-size="12" style="fill:var(--blue)">2 lần dịch</text>
+   <text x="20" y="182" class="lab" font-size="13">rồi swap_remove(0): phần tử cuối nhảy vào chỗ trống</text>
+   <g font-size="14" text-anchor="middle">
+    <rect x="20" y="194" width="110" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="75" y="219" style="fill:var(--acc)">"" ↑ra</text>
+    <rect x="130" y="194" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="185" y="219">"TWO"</text>
+    <rect x="240" y="194" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="295" y="219">"four"</text>
+    <rect x="350" y="194" width="160" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="430" y="219">"Another string"</text>
+    <rect x="20" y="256" width="160" height="40" fill="var(--bg)" stroke="var(--ok)" stroke-width="3"/><text x="100" y="281">"Another string"</text>
+    <rect x="180" y="256" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="235" y="281">"TWO"</text>
+    <rect x="290" y="256" width="110" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="345" y="281">"four"</text>
+   </g>
+   <path d="M430 236 C430 252 120 236 100 252" fill="none" stroke="var(--ok)" stroke-width="2"/><path d="M96 244 100 254 108 247Z" fill="var(--ok)"/>
+   <text x="420" y="282" font-size="12" style="fill:var(--ok)">1 lần chép, O(1)</text>
+  </svg></div>
+  <figcaption><b>Hình 14-3.</b> Dữ liệu thật của code mẫu (sau <code>take</code> và <code>replace</code>). Kết quả in ra: <code>remove(2) = "three", swap_remove(0) = "" → v = ["Another string", "TWO", "four"]</code>.</figcaption>
+ </figure>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">arr[10] trong C là đọc rác</div>
+  <p>Với mảng 3 phần tử, <code>arr[10]</code> trong C là undefined behavior: đọc rác hoặc ghi đè biến khác. Rust thì panic ngay (dễ debug), hoặc trả <code>None</code> nếu bạn dùng <code>get</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Index quay vòng của ring buffer</div>
+  <p><code>head = (head + 1) % ring.len()</code> không bao giờ vượt biên. Tính sai một chút thì <code>ring[head]</code> panic ngay, thay vì âm thầm ghi đè RAM như C. Code mẫu đổ 6 mẫu vào vòng 4 ô: <code>[7] ring = [500, 600, 300, 400], head = 2</code>.</p>
+ </div>
+
+ <h2 id="ch14-4"><small>14.4 <i>· bài 77</i></small>Slice của Vec: nhìn một đoạn kệ</h2>
+ <p>Cắt một đoạn Vec y như cắt array. Kết quả là <code>&amp;[T]</code>: một "khung nhìn" gồm con trỏ + độ dài, trỏ <b>thẳng vào kệ</b> của Vec, không copy gì cả.</p>
+ <div class="lcap">Listing 14-2 <span>trích từ projects/s14_77_vec_slice/src/main.rs</span></div>
+<pre><code>fn bar(s: &amp;[i32]) {                  // nhận MỌI slice i32
+    println!("    bar: {s:?} (len {}), get(1) = {:?}, get(9) = {:?}", s.len(), s.get(1), s.get(9));
+}
+fn double_first(s: &amp;mut [i32]) {     // sửa qua slice
+    if let Some(x) = s.get_mut(0) { *x *= 2; }
+}
+
+let vector = vec![10, 20, 30, 40, 50];
+let s = &amp;vector[1..4];               // [20, 30, 40]
+bar(&amp;vector[1..4]);                  // slice của Vec
+bar(&amp;arr[1..4]);                     // slice của array
+bar(&amp;vector);                        // &amp;Vec&lt;i32&gt; → &amp;[i32] (deref coercion)
+let mut m = vec![1, 2, 3, 4];
+double_first(&amp;mut m[2..]);</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_77_vec_slice
+[1] &amp;vector[1..4] = [20, 30, 40] · [1..=4] = [20, 30, 40, 50] · [..] = [10, 20, 30, 40, 50] · kiểu: &amp;[i32]
+<span class="hl">[1] s trỏ vào heap của vector? true (s.as_ptr() == &amp;vector[1])</span>
+[2] &amp;arr[1..4] = [2, 3, 4] · kiểu: &amp;[i32]
+    bar: [20, 30, 40] (len 3), get(1) = Some(30), get(9) = None
+    bar: [2, 3, 4] (len 3), get(1) = Some(3), get(9) = None
+    bar: [10, 20, 30, 40, 50] (len 5), get(1) = Some(20), get(9) = None
+[3] sau double_first(&amp;mut m[2..]): [1, 2, 6, 4]</code></pre>
+ <ul class="notes">
+  <li>Slice <b>không biết</b> nó đến từ Vec hay array: cả hai đều là <code>&amp;[i32]</code>.</li>
+  <li><code>get</code>, <code>len</code>, <code>first</code>, <code>iter</code>, <code>sort</code>, <code>contains</code>… là method của <b>slice</b>, Vec "mượn" lại qua deref.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Tham số nhận <code>&amp;[T]</code>, đừng nhận <code>&amp;Vec&lt;T&gt;</code></div>
+  <p>Viết <code>fn sum(v: &amp;Vec&lt;i32&gt;)</code> sẽ bị clippy <code>ptr_arg</code> nhắc: <i>"writing `&amp;Vec` instead of `&amp;[_]` involves a new object where a slice will do"</i>. Cùng quy tắc với "nhận <code>&amp;str</code> thay cho <code>&amp;String</code>" ở Chương 8.</p>
+ </div>
+ <div class="scroll"><table>
+  <tr><th>Code</th><th>Kết quả</th></tr>
+  <tr><td>giữ <code>let s = &amp;m[0..2];</code> rồi <code>m.push(5);</code> rồi dùng <code>s</code></td><td><code>error[E0502]</code>: y như mục 14.2, push có thể dọn kệ</td></tr>
+  <tr><td><code>&amp;vector[1..10]</code> (len 5)</td><td>panic: <code>range end index 10 out of range for slice of length 5</code></td></tr>
+ </table></div>
+ <h3>Bổ sung: <code>split_at</code>, <code>chunks</code>, <code>windows</code></h3>
+<pre><code>let samples: Vec&lt;u16&gt; = (1..=10).map(|x| x * 100).collect();
+let (head, tail) = samples.split_at(3);
+for (i, chunk) in samples.chunks(4).enumerate() { println!("[5] chunks(4) #{i}: {chunk:?}"); }
+let averages: Vec&lt;u16&gt; = samples.windows(3).map(|w| w.iter().sum::&lt;u16&gt;() / 3).collect();</code></pre>
+<pre class="term"><code>[5] split_at(3) → [100, 200, 300] | [400, 500, 600, 700, 800, 900, 1000]
+[5] chunks(4) #0: [100, 200, 300, 400]
+[5] chunks(4) #1: [500, 600, 700, 800]
+[5] chunks(4) #2: [900, 1000]
+<span class="hl">[5] trung bình trượt windows(3): [200, 300, 400, 500, 600, 700, 800, 900]</span></code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">chunks cho DMA, windows cho lọc nhiễu</div>
+  <p><code>chunks(64)</code>: xử lý buffer mẫu theo khối cho DMA hay FFT (khối cuối có thể ngắn hơn). <code>windows(3)</code>: trung bình trượt (moving average) lọc nhiễu ADC, không cấp phát gì thêm.</p>
+ </div>
+
+ <h2 id="ch14-5"><small>14.5 <i>· bài 78</i></small><code>push</code>, <code>pop</code>, <code>shrink_to_fit</code></h2>
+ <p><code>push</code> thêm vào cuối, và <b>move</b> giá trị vào kệ:</p>
+<pre class="err"><code>let name = String::from("sensor-1");
+names.push(name);
+println!("{name}");
+<span class="e">error[E0382]</span>: borrow of moved value: `name`</code></pre>
+<pre class="err"><code>let mut grid = Vec::new();
+grid.push([1, 2, 3]);
+grid.push([4]);
+<span class="e">error[E0308]</span>: mismatched types — expected an array with a size of 3, found one with a size of 1</code></pre>
+ <p><code>[i32; 3]</code> và <code>[i32; 1]</code> là hai kiểu khác nhau, mà mọi phần tử phải cùng kiểu. <code>grid.push([4, 5, 6])</code> thì ổn.</p>
+ <p><code>pop</code> lấy phần tử cuối và trả <code>Option&lt;T&gt;</code>: kệ rỗng thì <code>None</code>, không panic. Ba cách xử lý:</p>
+ <div class="scroll"><table>
+  <tr><th>Cách</th><th>Khi nào</th></tr>
+  <tr><td><code>v.pop().unwrap()</code></td><td><b>chắc chắn</b> không rỗng (rỗng thì panic)</td></tr>
+  <tr><td><code>if let Some(val) = v.pop() { … } else { … }</code></td><td>chỉ quan tâm khi có giá trị</td></tr>
+  <tr><td><code>match v.pop() { Some(val) =&gt; …, None =&gt; … }</code></td><td>xử lý đủ hai trường hợp</td></tr>
+ </table></div>
+ <p>Điểm quan trọng nhất của bài: <b>len</b> đổi theo dữ liệu, còn <b>capacity</b> chỉ đổi khi kệ cần lớn thêm hoặc khi bạn yêu cầu. Đo thật:</p>
+ <div class="scroll"><table>
+  <tr><th>Thao tác</th><th>len</th><th>cap</th></tr>
+  <tr><td><code>with_capacity(10)</code> + 3 lần push</td><td>3</td><td>10</td></tr>
+  <tr><td><code>pop()</code></td><td>2</td><td><b>10</b> (không đổi)</td></tr>
+  <tr><td>push + <code>shrink_to_fit()</code></td><td>3</td><td><b>3</b></td></tr>
+  <tr><td><code>vec![10, 20, 30, 40, 50]</code> → <code>truncate(3)</code></td><td>3</td><td><b>5</b> (không đổi)</td></tr>
+  <tr><td><code>clear()</code></td><td>0</td><td><b>5</b> (giữ kệ để dùng lại)</td></tr>
+ </table></div>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th>Tác dụng</th><th>Độ phức tạp</th></tr>
+  <tr><td><code>push</code> / <code>pop</code></td><td>thêm / lấy ở cuối</td><td>O(1)</td></tr>
+  <tr><td><code>insert(i, x)</code></td><td>chèn vào vị trí <code>i</code>, dịch phần sau ra</td><td><b>O(n)</b></td></tr>
+  <tr><td><code>remove(i)</code></td><td>lấy ở vị trí <code>i</code>, dịch phần sau lên</td><td><b>O(n)</b></td></tr>
+  <tr><td><code>truncate(n)</code> / <code>clear()</code></td><td>giữ n phần tử đầu / xóa hết, giữ capacity</td><td></td></tr>
+ </table></div>
+ <p>Vec còn là một <b>stack</b> (LIFO) hoàn hảo:</p>
+<pre><code>let mut pending = vec!["INIT_UART", "INIT_SPI", "START_ADC"];
+pending.push("READ_SENSOR");
+while let Some(cmd) = pending.pop() {      // vào sau → ra trước
+    println!("[5] xử lý lệnh: {cmd}");
+}</code></pre>
+<pre class="term"><code>[5] xử lý lệnh: READ_SENSOR
+[5] xử lý lệnh: START_ADC
+[5] xử lý lệnh: INIT_SPI
+[5] xử lý lệnh: INIT_UART</code></pre>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Stack lệnh, và cái giá của shrink</div>
+  <p>Vec làm stack lệnh chờ xử lý, undo, quay lui trong state machine. Nhưng <code>shrink_to_fit()</code> có thể <b>cấp phát lại + copy</b>: đừng gọi trong đường real-time. Còn <code>heapless::Vec::push</code> trả <code>Result</code>: đầy thì <code>Err(value)</code> thay vì xin thêm kệ.</p>
+ </div>
+
+ <h2 id="ch14-6"><small>14.6 <i>· bài 79</i></small>Exercise-diy-11: Trạm thời tiết</h2>
+ <p><b>Đề bài.</b> Viết ứng dụng trạm thời tiết dùng <b>struct + enum + Vec</b> để ghi và quản lý thời tiết nhiều thành phố. Menu:</p>
+ <div class="scroll"><table>
+  <tr><th>Chọn</th><th>Chức năng</th></tr>
+  <tr><td><code>0</code></td><td>hiện <b>tất cả</b> báo cáo; chưa có gì thì in <code>Nothing to display</code></td></tr>
+  <tr><td><code>1</code></td><td><b>thêm</b> báo cáo: tên thành phố, nhiệt độ, độ ẩm, mô tả (vd <code>It's raining today</code>)</td></tr>
+  <tr><td><code>2</code></td><td>hiện báo cáo của <b>một</b> thành phố</td></tr>
+  <tr><td><code>3</code></td><td><b>cập nhật</b> báo cáo một thành phố</td></tr>
+  <tr><td>số khác</td><td>thoát</td></tr>
+ </table></div>
+ <p>Sau mỗi thao tác in <code>Press Enter key to continue...</code>. Mô tả tự do được đổi thành enum <code>WeatherCondition</code> (Sunny, Cloudy, Rainy, Snowy, Unknown) và hiện kèm biểu tượng (☔ khi Rainy).</p>
+ <p><b>Sơ đồ UML</b> của khóa (vẽ lại):</p>
+<pre><code class="plain">WeatherStation { cities: Vec&lt;CityWeather&gt; }   new, add_city, find_city, list_cities, update_city
+        ◇ 0..*   (slide vẽ aggregation, thực chất là composition)
+CityWeather    { city: String, weather: Weather }   new, display
+        ◆ 1      (composition)
+Weather        { temperature: f32, humidity: u32, condition }   new, update_*, display
+        - - -&gt; (dependency)
+«enum» WeatherCondition { Sunny, Cloudy, Rainy, Snowy, Unknown }</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Quan hệ</th><th>Ký hiệu</th><th>Nghĩa</th><th>Trong bài</th><th>🆚 C</th></tr>
+  <tr><td>Composition</td><td>◆ nét liền</td><td>phần <b>thuộc hẳn</b> toàn thể, sống chết cùng nhau</td><td><code>CityWeather</code> chứa <code>Weather</code> theo giá trị</td><td>struct nằm <b>trong</b> struct</td></tr>
+  <tr><td>Aggregation</td><td>◇ nét liền</td><td>toàn thể chỉ <b>tham chiếu</b>, phần sống độc lập</td><td>slide vẽ <code>WeatherStation ◇ CityWeather</code></td><td>chỉ giữ <b>con trỏ</b></td></tr>
+  <tr><td>Dependency</td><td>- - -&gt;</td><td>một bên <b>dùng</b> bên kia</td><td><code>Weather</code> dùng <code>WeatherCondition</code></td><td><code>#include</code> rồi dùng kiểu</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Slide vẽ aggregation, nhưng Vec thì sở hữu</div>
+  <p>Chính giảng viên giải thích: <code>Vec&lt;CityWeather&gt;</code> <b>sở hữu</b> các <code>CityWeather</code>, hủy <code>WeatherStation</code> là tất cả bị drop theo, nên đây thực chất là <b>composition</b>. Aggregation đúng nghĩa cần <code>Vec&lt;&amp;CityWeather&gt;</code>, và khi đó phải học <b>lifetime</b> (Chương 17).</p>
+ </div>
+ <p><b>Kiến thức dùng:</b> struct + <code>impl</code> + <code>new</code> (Chương 12) · <code>&amp;self</code>/<code>&amp;mut self</code> · enum + <code>match</code> (Chương 13) · <code>Vec</code>: <code>push</code>, <code>iter</code>, <code>iter_mut</code>, <code>is_empty</code> · <code>Option&lt;&amp;T&gt;</code>/<code>Option&lt;&amp;mut T&gt;</code> · <code>to_uppercase</code>, <code>contains</code>, <code>eq_ignore_ascii_case</code> · căn lề <code>{:&lt;10}</code> · <code>loop</code> + <code>match</code> · <code>print!</code> + <code>flush</code> · unit test, tách logic khỏi I/O.</p>
+ <p><b>Thiết kế lời giải:</b> mọi hàm <b>logic</b> trả <code>String</code>/<code>Option</code> thay vì tự <code>println!</code>, nên <code>cargo test</code> kiểm được. Phần I/O (<code>main</code>, <code>prompt</code>) chỉ đọc stdin rồi in kết quả. Phần "update" (khung của khóa để <code>todo!()</code>) được viết đầy đủ.</p>
+ <div class="lcap">Listing 14-3 <span>exercises/s14_79_diy11_weather_station/src/main.rs (phần logic + main; bỏ hàm phụ đọc stdin và module test)</span></div>
+<pre><code>use std::io::Write;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum WeatherCondition { Sunny, Cloudy, Rainy, Snowy, Unknown }
+
+impl WeatherCondition {
+    /// "It's raining today" → Rainy (tìm từ khóa, không phân biệt hoa thường)
+    fn from_description(desc: &amp;str) -&gt; Self {
+        let d = desc.to_uppercase();
+        if d.contains("SNOW") { WeatherCondition::Snowy }
+        else if d.contains("RAIN") { WeatherCondition::Rainy }
+        else if d.contains("CLOUD") { WeatherCondition::Cloudy }
+        else if d.contains("SUN") { WeatherCondition::Sunny }
+        else { WeatherCondition::Unknown }
+    }
+    fn symbol(self) -&gt; char {
+        match self {
+            WeatherCondition::Cloudy =&gt; '\u{2601}',  // ☁
+            WeatherCondition::Sunny =&gt; '\u{2600}',   // ☀
+            WeatherCondition::Snowy =&gt; '\u{2603}',   // ☃
+            WeatherCondition::Rainy =&gt; '\u{2614}',   // ☔
+            WeatherCondition::Unknown =&gt; '\u{2613}', // ☓
+        }
+    }
+}
+
+struct Weather { temperature: f32, humidity: u32, condition: WeatherCondition }
+
+impl Weather {
+    fn new(temperature: f32, humidity: u32, condition: WeatherCondition) -&gt; Self {
+        Self { temperature, humidity, condition }
+    }
+    fn update_temperature(&amp;mut self, temperature: f32) { self.temperature = temperature; }
+    fn update_humidity(&amp;mut self, humidity: u32) { self.humidity = humidity; }
+    fn update_condition(&amp;mut self, condition: WeatherCondition) { self.condition = condition; }
+    fn display(&amp;self) -&gt; String {
+        format!(
+            "Temperature: {:&lt;10} Humidity: {:&lt;10} Condition: {:&lt;10} {}",
+            format!("{}°C", self.temperature),
+            format!("{}%", self.humidity),
+            format!("{:?}", self.condition),
+            self.condition.symbol()
+        )
+    }
+}
+
+struct CityWeather { city: String, weather: Weather }   // chứa THEO GIÁ TRỊ → composition
+
+impl CityWeather {
+    fn new(city: &amp;str, weather: Weather) -&gt; Self { Self { city: city.to_string(), weather } }
+    fn display(&amp;self) -&gt; String { format!("City: {:&lt;20} {}", self.city, self.weather.display()) }
+}
+
+struct WeatherStation { cities: Vec&lt;CityWeather&gt; }       // sở hữu các CityWeather
+
+impl WeatherStation {
+    fn new() -&gt; Self { Self { cities: Vec::new() } }
+
+    fn add_city(&amp;mut self, city_weather: CityWeather) -&gt; String {
+        self.cities.push(city_weather);
+        "✓ Weather report added successfully".to_string()
+    }
+    fn find_city(&amp;self, city: &amp;str) -&gt; Option&lt;&amp;CityWeather&gt; {
+        self.cities.iter().find(|cw| cw.city.eq_ignore_ascii_case(city))
+    }
+    fn find_city_mut(&amp;mut self, city: &amp;str) -&gt; Option&lt;&amp;mut CityWeather&gt; {
+        self.cities.iter_mut().find(|cw| cw.city.eq_ignore_ascii_case(city))
+    }
+    fn list_cities(&amp;self) -&gt; String {
+        if self.cities.is_empty() {
+            return "Nothing to display".to_string();
+        }
+        let mut out = String::new();
+        for city_weather in &amp;self.cities {
+            out.push_str(&amp;city_weather.display());
+            out.push('\n');
+        }
+        out.pop(); // bỏ '\n' cuối
+        out
+    }
+    /// Cập nhật báo cáo của 1 thành phố (phần khóa để todo!())
+    fn update_city(&amp;mut self, city: &amp;str, weather: Weather) -&gt; String {
+        match self.find_city_mut(city) {
+            Some(cw) =&gt; {
+                cw.weather.update_temperature(weather.temperature);
+                cw.weather.update_humidity(weather.humidity);
+                cw.weather.update_condition(weather.condition);
+                format!("✓ Weather report of {} updated", cw.city)
+            }
+            None =&gt; "City not found!".to_string(),
+        }
+    }
+}
+
+fn main() {
+    let mut weather_station = WeatherStation::new();
+    loop {
+        display_prompt();
+        let choice = stdin_read_string().parse::&lt;u32&gt;().unwrap_or(u32::MAX);
+        println!();
+        match choice {
+            0 =&gt; println!("{}", weather_station.list_cities()),
+            1 =&gt; {
+                let city = prompt("Enter city name: ");
+                let weather = read_weather_from_user();
+                println!("{}", weather_station.add_city(CityWeather::new(&amp;city, weather)));
+            }
+            2 =&gt; {
+                let city = prompt("Enter city name: ");
+                match weather_station.find_city(&amp;city) {
+                    Some(cw) =&gt; println!("{}", cw.display()),
+                    None =&gt; println!("City not found!"),
+                }
+            }
+            3 =&gt; {
+                let city = prompt("Enter city name: ");
+                if weather_station.find_city(&amp;city).is_some() {
+                    let weather = read_weather_from_user();
+                    println!("{}", weather_station.update_city(&amp;city, weather));
+                } else {
+                    println!("City not found!");
+                }
+            }
+            _ =&gt; { println!("Exiting..."); break; }
+        }
+        print!("Press Enter key to continue...");
+        stdout_flush();
+        let _ = stdin_read_string();
+    }
+}</code></pre>
+ <p class="cap">So với khung của khóa: bỏ <code>CityWeather::update_weather</code> (không ai gọi, rustc sẽ báo <code>dead_code</code>), bỏ mã màu ANSI, tìm thành phố không phân biệt hoa thường.</p>
+ <p class="run">Chạy thử bằng input soạn sẵn (thêm Hanoi và Da Lat, xem, tìm, cập nhật Hanoi, tìm Hue, xem lại, thoát). Menu lặp lại đã được rút gọn:</p>
+<pre class="term"><code><span class="pr">$</span> printf '0\n\n1\nHanoi\n31\n80\nIt is raining today\n\n1\nDa Lat\n18.5\n65\ncloudy and cool\n\n0\n\n2\nhanoi\n\n3\nHanoi\n25\n60\nSunny now\n\n2\nHue\n\n0\n\n9\n' | cargo run -q -p s14_79_diy11_weather_station
+\\\\\\Simple Weather Station\\\\\\\\\\
+\\\\\\Display all weather reports -- 0
+   ...
+Enter your choice:
+Nothing to display
+   ... (menu lặp lại) ...
+Enter city name: Enter temperature(°C): Enter humidity(%): Describe weather condition: ✓ Weather report added successfully
+   ... (menu lặp lại) ...
+<span class="hl">City: Hanoi                Temperature: 31°C       Humidity: 80%        Condition: Rainy      ☔</span>
+<span class="hl">City: Da Lat               Temperature: 18.5°C     Humidity: 65%        Condition: Cloudy     ☁</span>
+   ... (menu lặp lại) ...
+Enter city name: Enter temperature(°C): Enter humidity(%): Describe weather condition: ✓ Weather report of Hanoi updated
+   ... (menu lặp lại) ...
+Enter city name: City not found!
+   ... (menu lặp lại) ...
+City: Hanoi                Temperature: 25°C       Humidity: 60%        Condition: Sunny      ☀
+City: Da Lat               Temperature: 18.5°C     Humidity: 65%        Condition: Cloudy     ☁
+   ... (menu lặp lại) ...
+Exiting...
+<span class="pr">$</span> cargo test -p s14_79_diy11_weather_station
+running 7 tests
+...
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Cùng bài này viết bằng C</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>Rust</th></tr>
+   <tr><td>Danh sách</td><td><code>struct City cities[MAX]; size_t count;</code> tự quản <code>count</code></td><td><code>Vec&lt;CityWeather&gt;</code> tự lớn, kiểm biên</td></tr>
+   <tr><td>Tìm kiếm</td><td>trả <code>NULL</code>, quên kiểm tra là crash</td><td><code>Option&lt;&amp;CityWeather&gt;</code>, <b>bắt buộc</b> xử lý <code>None</code></td></tr>
+   <tr><td>Tình trạng</td><td><code>switch</code> có thể thiếu <code>case</code></td><td><code>match</code> phải phủ hết</td></tr>
+   <tr><td>Chuỗi</td><td><code>char name[32]</code> + <code>strcasecmp</code>, dễ tràn</td><td><code>String</code> + <code>eq_ignore_ascii_case</code></td></tr>
+   <tr><td>Giải phóng</td><td><code>free</code> từng phần tử</td><td>tự <code>drop</code> khi hết scope</td></tr>
+  </table></div>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Data logger nhiều node cảm biến</div>
+  <p>Cùng cấu trúc này: <code>struct Reading { temperature, humidity, condition }</code> cho mỗi node, gom vào danh sách node. Trên <code>no_std</code> thay <code>Vec</code> bằng <code>heapless::Vec&lt;Node, 8&gt;</code>; phần logic và test <b>giữ nguyên</b>.</p>
+ </div>
+
+ <h2 id="ch14-7"><small>14.7 <i>· bài 80–81</i></small>Rút hàng theo đoạn và theo điều kiện</h2>
+ <h3><code>drain(range)</code>: rút cả một đoạn</h3>
+ <p><code>drain</code> xóa một đoạn và trả về <b>iterator</b> các phần tử bị rút. Bỏ qua iterator thì vẫn xóa. Capacity giữ nguyên.</p>
+<pre><code>let mut v = vec![1, 2, 3, 4, 5];
+v.drain(1..3);                       // [1, 4, 5]
+v_new.extend(v.drain(1..3));         // chuyển một đoạn sang Vec khác
+for e in queue.drain(..) { … }       // lấy TẤT CẢ theo thứ tự đầu → cuối, queue rỗng</code></pre>
+<pre class="term"><code>[1] drain(1..3) → [1, 4, 5] (len 3, cap 5 → 5)
+[2] v = [1, 4, 5], v_new = [2, 3]
+[3] a [3] b [3] c → queue rỗng: []</code></pre>
+ <p class="cap"><code>drain(..)</code> lấy <b>từ đầu</b>, còn <code>while let Some(x) = v.pop()</code> lấy <b>từ cuối</b>.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Buffer nhận UART: có '\n' là rút một frame</div>
+<pre><code>let mut rx: Vec&lt;u8&gt; = b"AT+OK\r\nAT+RDY\r\nAT".to_vec();
+while let Some(pos) = rx.iter().position(|&amp;b| b == b'\n') {
+    let frame: Vec&lt;u8&gt; = rx.drain(..=pos).collect();   // lấy cả '\n'
+    println!("[7] frame: {:?} · còn trong buffer: {:?}",
+             String::from_utf8_lossy(&amp;frame).trim_end(), String::from_utf8_lossy(&amp;rx));
+}</code></pre>
+<pre class="term"><code>[7] frame: "AT+OK" · còn trong buffer: "AT+RDY\r\nAT"
+[7] frame: "AT+RDY" · còn trong buffer: "AT"</code></pre>
+  <p>Frame chưa nhận xong (<code>"AT"</code>) vẫn nằm trong buffer chờ thêm byte.</p>
+ </div>
+
+ <h3><code>extract_if</code>: rút những món thỏa điều kiện</h3>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Bài giảng dùng API nightly cũ</div>
+  <p>Bài giảng viết <code>#![feature(extract_if)]</code> và <code>numbers.extract_if(greater_than_5)</code>. Trên Rust 1.100 stable, cách viết đó báo:</p>
+<pre class="err"><code><span class="e">error[E0554]</span>: `#![feature]` may not be used on the stable release channel
+warning: the feature `extract_if` has been stable since 1.87.0 and no longer requires an attribute to enable
+<span class="e">error[E0061]</span>: this method takes 2 arguments but 1 argument was supplied</code></pre>
+  <p>Từ <b>Rust 1.87</b>, <code>extract_if</code> đã stable và nhận <b>2 tham số</b>: <code>extract_if(RANGE, điều_kiện)</code>. Bỏ dòng <code>#![feature]</code>.</p>
+ </div>
+<pre><code>fn greater_than_5(e: &amp;mut i32) -&gt; bool { *e &gt; 5 }
+
+let c1: Vec&lt;i32&gt; = numbers.extract_if(.., greater_than_5).collect();   // hàm có tên
+let c2: Vec&lt;i32&gt; = numbers.extract_if(.., |e| *e &gt; 5).collect();       // closure
+let c3: Vec&lt;i32&gt; = numbers.extract_if(2.., |e| *e &gt; 5).collect();      // chỉ xét từ index 2</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_80_vec_drain
+[4] extract_if(.., greater_than_5) → lấy ra [7, 9, 6], còn lại [1, 3, 2]
+[4] closure |e| *e &gt; 5      → lấy ra [7, 9, 6], còn lại [1, 3, 2]
+[4] extract_if(2.., ..)     → lấy ra [9, 6], còn lại [1, 7, 3, 2]
+[6] split_off(3): s = [1, 2, 3], tail = [4, 5]</code></pre>
+ <ul class="notes">
+  <li><b>Closure</b> <code>|e| *e &gt; 5</code> = hàm ẩn danh viết tại chỗ (Chương 19). <code>e</code> có kiểu <code>&amp;mut i32</code> nên phải <code>*e</code>.</li>
+  <li><code>.collect()</code> gom các phần tử iterator thành <code>Vec</code>.</li>
+ </ul>
+
+ <h3><code>retain</code> và <code>retain_mut</code>: lọc tại chỗ</h3>
+ <p><code>retain(f)</code> duyệt từng phần tử, <b>cho mượn <code>&amp;T</code></b> vào <code>f</code>: trả <code>true</code> thì giữ, <code>false</code> thì bỏ. Giữ thứ tự, O(n), capacity giữ nguyên.</p>
+<pre><code>fn retain_positive(x: &amp;i32) -&gt; bool { *x &gt; 0 }
+fn modify_positives(x: &amp;mut i32) -&gt; bool { if *x &gt; 0 { *x += 10; true } else { false } }
+
+numbers.retain(retain_positive);       // [-3, 1, -2, 2, 0, 3] → [1, 2, 3]
+numbers.retain(|x| *x &gt; 0);            // x là &amp;i32 → *x
+numbers.retain(|&amp;x| x &gt; 0);            // pattern &amp;x bóc tham chiếu
+numbers.retain_mut(modify_positives);  // vừa lọc vừa SỬA → [11, 12, 13]</code></pre>
+ <p>Hai bài tập của giảng viên:</p>
+<pre><code>// (a) Vec&lt;&amp;str&gt;: giữ phần tử có độ dài &lt; 6
+words.retain(|w| w.len() &lt; 6);
+// (b) Vec&lt;String&gt;: giữ phần tử dài &gt; 6 và nối thêm ":&lt;len&gt;"
+animals.retain_mut(|w| {
+    if w.len() &gt; 6 {
+        let len = w.len();
+        w.push_str(&amp;format!(":{len}"));
+        true
+    } else {
+        false
+    }
+});</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_81_vec_retain
+[1] retain(retain_positive) → [1, 2, 3] (len 3, cap 6 → 6)
+[3] retain_mut(modify_positives) → [11, 12, 13]
+[4a] Vec&lt;&amp;str&gt;, giữ len &lt; 6 → ["cat", "dog", "ant"]
+[4b] Vec&lt;String&gt;, giữ len &gt; 6 và thêm ":len" → ["elephant:8", "giraffe:7", "kangaroo:8"]
+[5] filter().collect() → Vec MỚI [5, 8], original vẫn còn [5, -1, 8, -7]
+[6] ADC hợp lệ: [512, 498, 530, 505]
+[6] tick 1: pending = [(1, 1), (3, 0)]
+[6] tick 2: pending = [(1, 0)]
+[6] tick 3: pending = []</code></pre>
+ <p>Chọn công cụ nào?</p>
+ <div class="scroll"><table>
+  <tr><th>Cách</th><th>Vec gốc</th><th>Phần bị loại</th><th>Dùng khi</th></tr>
+  <tr><td><code>drain(range)</code></td><td>mất một <b>đoạn</b></td><td>trả iterator</td><td>xóa / chuyển theo vị trí</td></tr>
+  <tr><td><code>extract_if(range, f)</code></td><td>sửa tại chỗ</td><td><b>trả về</b></td><td>cần cả phần bị lấy ra</td></tr>
+  <tr><td><code>retain(f)</code></td><td>sửa tại chỗ</td><td>bỏ đi</td><td>chỉ cần giữ phần tốt</td></tr>
+  <tr><td><code>retain_mut(f)</code></td><td>sửa tại chỗ + <b>sửa phần tử</b></td><td>bỏ đi</td><td>lọc và cập nhật cùng lúc</td></tr>
+  <tr><td><code>iter().filter(f).collect()</code></td><td><b>không đổi</b></td><td>(Vec mới chỉ chứa phần giữ)</td><td>cần giữ bản gốc</td></tr>
+  <tr><td><code>split_off(i)</code> / <code>truncate(n)</code></td><td>mất đuôi</td><td>Vec mới / bỏ đi</td><td>cắt theo vị trí</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Lọc mẫu hỏng và danh sách thử lại</div>
+  <p><code>adc.retain(|&amp;s| (100..4000).contains(&amp;s));</code> bỏ mẫu bão hòa (4095) hay mất kết nối (0). Danh sách <code>(id, số lượt còn lại)</code>: mỗi tick <code>retain_mut</code> trừ một lượt, hết lượt thì tự rơi khỏi danh sách (dòng <code>[6] tick</code> ở trên). Không cấp phát Vec mới: rất hợp RAM nhỏ.</p>
+ </div>
+
+ <h2 id="ch14-8"><small>14.8 <i>· bài 82</i></small>Chia kệ: <code>split</code> và họ hàng</h2>
+ <p><code>split_at(i)</code> trả <b>hai slice mượn</b> từ cùng một kệ, không copy. <code>split(điều_kiện)</code> thì cắt tại mỗi phần tử thỏa điều kiện và <b>bỏ luôn phần tử đó</b>:</p>
+<pre><code>let v = vec![1, 2, 3, 7, 11, 4, 3, 67, 8, 2];
+let (left, right) = v.split_at(3);                                 // [1, 2, 3] | [7, 11, 4, 3, 67, 8, 2]
+let vec_of_ss: Vec&lt;&amp;[i32]&gt; = v.split(|e| e % 2 == 0).collect();     // cắt ở số chẵn</code></pre>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 170" role="img" aria-label="Mỗi số chẵn là vách ngăn, tạo 5 rổ: [1], [3,7,11], [3,67], rỗng, rỗng">
+   <g font-size="16" font-weight="600" text-anchor="middle">
+    <rect x="20" y="30" width="56" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="48" y="56">1</text>
+    <rect x="76" y="30" width="56" height="40" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/><text x="104" y="56" style="fill:var(--acc)">2</text>
+    <rect x="132" y="30" width="56" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="160" y="56">3</text>
+    <rect x="188" y="30" width="56" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="216" y="56">7</text>
+    <rect x="244" y="30" width="56" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="272" y="56">11</text>
+    <rect x="300" y="30" width="56" height="40" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/><text x="328" y="56" style="fill:var(--acc)">4</text>
+    <rect x="356" y="30" width="56" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="384" y="56">3</text>
+    <rect x="412" y="30" width="56" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="440" y="56">67</text>
+    <rect x="468" y="30" width="56" height="40" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/><text x="496" y="56" style="fill:var(--acc)">8</text>
+    <rect x="524" y="30" width="56" height="40" fill="var(--tint)" stroke="var(--acc)" stroke-width="3"/><text x="552" y="56" style="fill:var(--acc)">2</text>
+   </g>
+   <text x="20" y="20" font-size="12" style="fill:var(--acc)">ô cam = vách ngăn (số chẵn), bị bỏ</text>
+   <g fill="none" stroke="var(--blue)" stroke-width="2"><path d="M22 82v10h52v-10"/><path d="M134 82v10h164v-10"/><path d="M358 82v10h108v-10"/><path d="M522 82v10h4v-10"/><path d="M578 82v10h40v-10"/></g>
+   <g font-size="14" text-anchor="middle" style="fill:var(--blue)">
+    <text x="48" y="114">rổ 0</text><text x="48" y="134">[1]</text>
+    <text x="216" y="114">rổ 1</text><text x="216" y="134">[3, 7, 11]</text>
+    <text x="412" y="114">rổ 2</text><text x="412" y="134">[3, 67]</text>
+    <text x="524" y="114">rổ 3</text><text x="524" y="134">[]</text>
+    <text x="598" y="114">rổ 4</text><text x="598" y="134">[]</text>
+   </g>
+   <text x="20" y="162" font-size="12" style="fill:var(--mute)">giữa 8 và 2 không có gì → []; sau 2 (phần tử cuối là vách) cũng không có gì → []</text>
+  </svg></div>
+  <figcaption><b>Hình 14-4.</b> Mỗi số chẵn là một vách ngăn, phần giữa hai vách là một rổ. Output thật: <code>[[1], [3, 7, 11], [3, 67], [], []]</code>.</figcaption>
+ </figure>
+ <p>Trong closure, <code>e</code> có kiểu <code>&amp;i32</code>, nhưng <code>e % 2</code> chạy được mà không cần <code>*e</code> vì phép <code>%</code> có sẵn cho <code>&amp;i32</code> (trait <code>Rem</code>).</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_82_vec_split
+[3] splitn(2, chẵn) → [[1], [3, 7, 11, 4, 3, 67, 8, 2]]
+[3] rsplit(chẵn)    → [[], [], [3, 67], [3, 7, 11], [1]]
+[3] rsplitn(2, chẵn) → [[], [1, 2, 3, 7, 11, 4, 3, 67, 8]]
+<span class="hl">[4] split_off(2): a = [10, 20] @ 0x250cfd2c630, b = [30, 40, 50] @ 0x250cfd2c7d0 (2 buffer khác nhau)</span>
+[5] double buffer: [AA, AA, AA, AA, 55, 55, 55, 55]
+[6] split_first → 1 | [2, 3, 7, 11, 4, 3, 67, 8, 2]
+[6] split_last  → 2 | [1, 2, 3, 7, 11, 4, 3, 67, 8]
+[6] split_first trên Vec rỗng → None</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>split_at</code></th><th><code>split_off</code></th></tr>
+  <tr><td>Kết quả</td><td>2 slice <code>&amp;[T]</code> (mượn)</td><td>Vec gốc bị cắt + <b>Vec mới</b></td></tr>
+  <tr><td>Cấp phát</td><td>không</td><td>có (kệ mới cho phần sau)</td></tr>
+  <tr><td>Có trên slice?</td><td>có</td><td><b>không</b>, chỉ <code>Vec</code> (phải đổi len và cấp phát)</td></tr>
+ </table></div>
+ <h3><code>split_at_mut</code>: hai vùng <code>&amp;mut</code> không chồng nhau</h3>
+<pre class="err"><code>let x = &amp;mut buf[..4];
+let y = &amp;mut buf[4..];
+<span class="e">error[E0499]</span>: cannot borrow `buf` as mutable more than once at a time
+   help: use `.split_at_mut(position)` to obtain two mutable non-overlapping sub-slices</code></pre>
+ <p>Borrow checker không "nhìn ra" <code>[..4]</code> và <code>[4..]</code> không chồng nhau; nó chỉ thấy hai lần mượn <code>&amp;mut buf</code>. <code>split_at_mut(4)</code> <b>đảm bảo</b> điều đó nên được phép.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Double buffering, tách dòng UART, header/payload</div>
+<pre><code>let (front, back) = buf.split_at_mut(4);
+front.fill(0xAA);    // DMA ghi nửa đầu
+back.fill(0x55);     // CPU xử lý nửa sau
+for line in rx.split(|&amp;b| b == b'\n').filter(|l| !l.is_empty()) { … }   // "TEMP=25", "HUM=60", "PRES=1013"
+let (header, payload) = packet.split_at(2);                              // [A5, 03] | [10, 20, 30]</code></pre>
+ </div>
+
+ <h2 id="ch14-9"><small>14.9 <i>· bài 83</i></small>Nhập thêm hàng: <code>splice</code>, <code>append</code>, <code>extend</code></h2>
+ <p>Ví dụ bài giảng: mẫu nhiệt độ lỗi (<code>-99.0</code>) ở vị trí <code>3..6</code> được thay bằng dữ liệu dự phòng.</p>
+ <div class="lcap">Listing 14-4 <span>trích từ projects/s14_83_vec_splice_append_extend/src/main.rs</span></div>
+<pre><code>let mut temps = vec![25.1, 25.3, 25.2, -99.0, -99.0, -99.0, 25.4, 25.6];
+let backup_readings = vec![25.2, 25.3, 25.3];
+temps.splice(3..6, backup_readings);           // backup_readings bị MOVE
+
+let removed: Vec&lt;i32&gt; = t2.splice(3..=6, backup.iter().copied()).collect();  // backup còn dùng được
+t3.splice(3..6, [4, 5]);                       // xóa 3, chèn 2: không cần bằng nhau
+
+vec1.append(&amp;mut vec2);                        // rút HẾT vec2, vec2 rỗng nhưng còn sống
+
+v.extend(4..=6);          // range
+v.extend([7, 8, 9]);      // array
+v.extend(&amp;arr[0..2]);     // slice &amp;i32 → copy (i32 là Copy)
+v.extend(vec_a.iter());   // mượn → vec_a còn nguyên
+v.extend(vec_a);          // MOVE cả Vec
+names.extend_from_slice(&amp;more);   // clone từng String, more còn nguyên</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_83_vec_splice_append_extend
+[1] splice(3..6, backup) → [25.1, 25.3, 25.2, 25.2, 25.3, 25.3, 25.4, 25.6]
+[1] splice(3..=6, 3 phần tử) → [1, 2, 3, 4, 5, 6, 8], đã xóa [0, 0, 0, 0], backup còn [4, 5, 6]
+[1] splice(3..6, [4, 5]) → [1, 2, 3, 4, 5, 7]
+<span class="hl">[2] append → vec1 = [1, 2, 3, 4, 5, 6], vec2 = [] (len 0, cap 3 → 3)</span>
+[3] extend range/array/slice → [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+[3] extend(vec_a.iter()) → vec_a vẫn còn: [100, 200]
+[3] sau extend(vec_a): len = 15
+[4] extend_from_slice → ["UART", "SPI", "I2C"], more vẫn còn: ["SPI", "I2C"]
+[5] accumulator = [1, 2, 3, 4, 5, 6, 7, 8]
+[5] outgoing = ["PKT1", "PKT2"], batch dùng lại = ["PKT3"]</code></pre>
+ <p><code>splice</code> trả về iterator <b>các phần tử bị xóa</b>; việc thay thế hoàn tất khi iterator đó bị drop (kể cả khi bạn bỏ qua nó). Dùng <code>vec_a</code> sau <code>v.extend(vec_a)</code> thì gặp <code>error[E0382]: borrow of moved value: `vec_a`</code>.</p>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Ai bị move?</div>
+  <div class="scroll"><table>
+   <tr><th>Thao tác</th><th>Nguồn sau khi gọi</th><th>Vị trí</th><th>Ghi chú</th></tr>
+   <tr><td><code>v.splice(r, src)</code></td><td><code>src</code> bị move (nếu là Vec)</td><td><b>thay</b> đoạn <code>r</code></td><td>trả iterator phần bị xóa</td></tr>
+   <tr><td><code>v.append(&amp;mut src)</code></td><td><code>src</code> <b>rỗng</b>, vẫn sống</td><td>cuối</td><td>chỉ nhận Vec, chép một khối</td></tr>
+   <tr><td><code>v.extend(src_vec)</code></td><td><b>bị move</b> (E0382)</td><td>cuối</td><td></td></tr>
+   <tr><td><code>v.extend(src.iter())</code> / <code>(&amp;src[..])</code></td><td>còn nguyên</td><td>cuối</td><td>cần <code>T: Copy</code></td></tr>
+   <tr><td><code>v.extend_from_slice(&amp;src)</code></td><td>còn nguyên</td><td>cuối</td><td><code>T: Clone</code></td></tr>
+   <tr><td><code>v.insert(i, x)</code></td><td><code>x</code> bị move</td><td>vị trí <code>i</code></td><td>O(n)</td></tr>
+  </table></div>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Vá mẫu, gom DMA, gửi theo lô</div>
+  <p><code>splice</code> vá đoạn mẫu hỏng; <code>extend_from_slice</code> gom các nửa buffer DMA vào bộ tích lũy; <code>append</code> gửi gói theo lô: <code>batch</code> rỗng sau đó nhưng <b>giữ capacity</b>, lượt sau không cần cấp phát lại.</p>
+ </div>
+
+ <h2 id="ch14-10"><small>14.10 <i>· bài 84</i></small>So sánh Vec và chèn lên đầu</h2>
+ <p><code>Vec&lt;T&gt;</code> có <code>==</code> khi <code>T: PartialEq</code>, và có <code>&lt; &gt; &lt;= &gt;=</code> khi <code>T: PartialOrd</code>. So theo <b>thứ tự từ điển</b>, từng phần tử một (giống tuple):</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_84_vec_compare_prepend
+[1] [1, 2] == [1, 2] ? true
+[1] [1, 2] &lt;  [1, 2, 3] ? true (tiền tố ngắn hơn → nhỏ hơn)
+[1] [4, 0] &gt;  [1, 9, 9] ? true (quyết định ở phần tử 0)
+[2] vec1 == vec2 ? false
+[2] vec1 &lt;  vec2 ? true (so name trước: "Alice" &lt; "Bob")
+[2] đổi thứ tự field (age trước): p1 &lt; p2 ? false (40 &gt; 20)
+[3] sort_by(partial_cmp) → [-1.0, 0.5, 2.5, 9.75]
+[3] sort_by(total_cmp) với NaN → [-1.0, 2.5, NaN]
+[4] insert(0, 1) → [1, 2, 3, 4]
+[4] insert(len, 5) → [1, 2, 3, 4, 5]
+[5] splice(0..0, header) → [1, 2, 3, 4, 5, 6]</code></pre>
+ <p>Vec chứa struct tự viết thì struct phải biết so sánh:</p>
+<pre class="err"><code>struct Person { name: String, age: u32 }
+vec1 == vec2
+<span class="e">error[E0369]</span>: binary operation `==` cannot be applied to type `Vec&lt;Person&gt;`
+   help: consider annotating `Person` with `#[derive(PartialEq)]`</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t"><code>derive(PartialOrd)</code> so field theo THỨ TỰ KHAI BÁO</div>
+<pre><code>#[derive(Debug, PartialEq, PartialOrd)]
+struct Person { name: String, age: u32 }        // so name trước: Alice 40 &lt; Bob 20
+#[derive(Debug, PartialEq, PartialOrd)]
+struct PersonByAge { age: u32, name: String }   // so age trước: 40 &lt; 20 là false</code></pre>
+  <p>Đảo thứ tự field là đảo luôn cách sắp xếp. Không ai báo lỗi cho bạn đâu.</p>
+ </div>
+ <h3><code>Vec&lt;f64&gt;</code> không <code>sort()</code> được (bổ sung)</h3>
+<pre class="err"><code>f.sort();
+<span class="e">error[E0277]</span>: the trait bound `{float}: Ord` is not satisfied</code></pre>
+ <p>Số thực chỉ có <code>PartialOrd</code>, vì <b>NaN</b> không so được với gì. Dùng <code>f.sort_by(|a, b| a.partial_cmp(b).unwrap())</code> (panic nếu gặp NaN), hoặc <code>f.sort_by(|a, b| a.total_cmp(b))</code> (NaN cũng có chỗ, không panic).</p>
+ <h3>Chèn lên đầu: <code>insert(0, x)</code> là O(n)</h3>
+ <p>Vec chỉ lớn lên <b>ở cuối</b>. Chèn vào đầu là phải dịch <b>tất cả</b> hàng sang phải một ô, như xếp thêm một thùng vào đầu dãy kệ đã kín. Chèn ở vị trí <code>i</code> thì dịch <code>len - i</code> phần tử; chèn ở cuối (<code>insert(len, x)</code>) không dịch gì, giống <code>push</code>. Muốn chèn cả một Vec lên đầu: <code>data.splice(0..0, header);</code> (khoảng rỗng ở đầu).</p>
+ <p>Chèn đầu thường xuyên (hàng đợi) thì Vec <b>không phải</b> công cụ đúng. Mời <code>VecDeque</code>.</p>
+
+ <h2 id="ch14-11"><small>14.11 <i>· bài 85</i></small>VecDeque: băng chuyền tròn</h2>
+ <p><code>VecDeque</code> (double-ended queue, hàng đợi hai đầu) là một <b>ring buffer tự lớn lên</b>. Thêm/lấy ở <b>cả hai đầu</b> đều O(1). Không có trong prelude: <code>use std::collections::VecDeque;</code>.</p>
+ <p>Bí quyết: <code>push_front</code> không dịch phần tử nào, nó chỉ <b>lùi chỉ số head</b> và quay vòng về cuối buffer. Xem từng bước (bố cục ô vật lý suy ra từ <code>as_slices()</code> thật):</p>
+</section>
+
+<div class="sim" id="ch14-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const ring=(vals,head,hl)=>{let s='';for(let i=0;i<6;i++){const v=vals[i];const x=150+i*66;const isH=hl!=null&&hl.includes(i);s+=rect(x,70,60,50,{fill:v==null?'var(--tint)':(isH?hlfill('var(--acc)'):'var(--bg)'),stroke:v==null?'var(--mute)':(isH?'var(--acc)':'var(--ink)'),sw:isH?3:2,dash:v==null});if(v!=null)s+=txt(x+30,102,String(v),{a:'middle',fs:18,w:600});s+=txt(x+30,140,'['+i+']',{a:'middle',fs:12,c:'var(--mute)'});}
+ if(head!=null){const hx=150+head*66+30;s+=line(hx,34,hx,64,'var(--acc)')+txt(hx,28,'head',{a:'middle',fs:13,w:600,c:'var(--acc)'});}
+ s+='<path d="M546 120 C590 170 120 190 140 120" fill="none" stroke="var(--rule)" stroke-width="2" stroke-dasharray="6 5"/>'+txt(330,196,'vòng: sau ô [5] là ô [0]',{a:'middle',fs:12,c:'var(--mute)'});return s;};
+const logic=(arr,sl)=>txt(20,236,'thứ tự logic:',{fs:13,c:'var(--mute)'})+txt(130,236,arr,{fs:15,w:600,c:'var(--blue)'})+txt(20,266,'as_slices():',{fs:13,c:'var(--mute)'})+txt(130,266,sl,{fs:15,w:600});
+SIM.mount('ch14-sim2',{
+ title:'Mô phỏng 14-2 · VecDeque là ring buffer',sub:'push_front chỉ lùi head, không dịch phần tử',
+ W:640,H:290,
+ code:['let mut vd = VecDeque::with_capacity(6);','vd.push_back(1);','vd.push_back(2);','vd.push_back(3);','vd.push_front(4);','vd.push_front(5);','vd[3]          // index LOGIC'],
+ bg:()=>txt(20,100,'buffer',{fs:13,c:'var(--mute)',cls:'lab'})+txt(20,118,'(heap, cap 6)',{fs:12,c:'var(--mute)'}),
+ steps:[
+  {l:1,t:'Băng chuyền trống',x:'with_capacity(6): 6 ô trên heap, head ở ô 0, len 0.',d:()=>ring([],0)+logic('[]','([], [])')},
+  {l:2,t:'push_back(1)',x:'Thêm vào đuôi: ô (head + len) % 6 = ô 0.',d:()=>ring([1],0,[0])+logic('[1]','([1], [])')},
+  {l:[3,4],t:'push_back(2), push_back(3)',x:'Tiếp tục vào ô 1, 2. Dữ liệu nằm liền một đoạn, đoạn sau của as_slices rỗng.',out:'[1] push_back 1,2,3 → [1, 2, 3] · as_slices = ([1, 2, 3], [])',d:()=>ring([1,2,3],0,[1,2])+logic('[1, 2, 3]','([1, 2, 3], [])')},
+  {l:5,t:'push_front(4): head vòng về cuối',x:'head lùi 1: (0 - 1) quay vòng thành ô 5. Ghi 4 vào ô 5. Không phần tử nào bị dịch, nên O(1). Vec::insert(0, x) thì phải dịch cả dãy.',d:()=>ring([1,2,3,null,null,4],5,[5])+logic('[4, 1, 2, 3]','([4], [1, 2, 3])')},
+  {l:6,t:'push_front(5)',x:'head lùi tiếp về ô 4. Dữ liệu giờ nằm thành HAI đoạn trong bộ nhớ: ô 4–5 và ô 0–2.',out:'[1] push_front 4,5   → [5, 4, 1, 2, 3] · as_slices = ([5, 4], [1, 2, 3]) · cap = 6',d:()=>ring([1,2,3,null,5,4],4,[4])+logic('[5, 4, 1, 2, 3]','([5, 4], [1, 2, 3])')},
+  {l:7,t:'Index theo thứ tự logic',x:'vd[3] = phần tử logic thứ 3: ô vật lý (head + 3) % 6 = (4 + 3) % 6 = 1, giá trị 2. Vì dữ liệu có thể bị chia hai đoạn, &vd[0..2] không tạo được một slice liên tục.',out:'[2] vd[3] = 2 (index LOGIC)',d:()=>ring([1,2,3,null,5,4],4,[1])+logic('[5, 4, 1, 2, 3]','([5, 4], [1, 2, 3])')+txt(380,236,'(4 + 3) % 6 = 1',{fs:14,w:600,c:'var(--acc)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+<pre class="err"><code>let s = &amp;vd[0..2];
+<span class="e">error[E0308]</span>: mismatched types — expected `usize`, found `Range&lt;{integer}&gt;`</code></pre>
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Vì sao là E0308 chứ không phải E0277?</div>
+  <p>Vec cài đặt <code>Index</code> cho cả <code>usize</code> lẫn range, nên lỗi index sai kiểu ở Vec thường là E0277. <code>VecDeque</code> chỉ cài <code>Index&lt;usize&gt;</code>, nên compiler đơn giản thấy "cần <code>usize</code>, gặp <code>Range</code>": E0308. Muốn đọc một đoạn: <code>vd.range(1..3)</code> (iterator), <code>as_slices()</code>, hoặc <code>make_contiguous()</code>. <code>vd.get(10)</code> trả <code>None</code>; <code>vd[10]</code> vượt biên thì panic (giảng viên gặp đúng lỗi này khi demo).</p>
+ </div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_85_vecdeque
+[2] vd.get(10) = None (an toàn)
+[2] range(1..3) = [4, 1]
+[3] sau 4 push_back nữa: [5, 4, 1, 2, 3, 6, 7, 8, 9] · len 9 · cap 12
+[4] pop_front = Some(5), pop_back = Some(9) → [4, 1, 2, 3, 6, 7, 8]
+[5] trước: [2, 3, 4, 5] · as_slices = ([2, 3, 4], [5])
+<span class="hl">[5] make_contiguous() → [2, 3, 4, 5]</span>
+[5] sau:   as_slices = ([2, 3, 4, 5], [])
+[6] rotate_left(2) → ['C', 'D', 'E', 'A', 'B']
+[6] drain(..2) = ['C', 'D'], còn ['E', 'A', 'B']</code></pre>
+ <ul class="notes">
+  <li>Vượt capacity thì tự lớn lên (cap 6 → 12), không ghi đè dữ liệu cũ.</li>
+  <li><code>make_contiguous()</code> dồn dữ liệu về <b>một đoạn liền</b> và trả <code>&amp;mut [T]</code>: lúc cần đưa cho hàm nhận slice.</li>
+ </ul>
+ <div class="scroll"><table>
+  <tr><th>Thao tác</th><th><code>Vec</code></th><th><code>VecDeque</code></th></tr>
+  <tr><td>thêm / lấy ở <b>cuối</b></td><td>O(1)</td><td>O(1)</td></tr>
+  <tr><td>thêm / lấy ở <b>đầu</b></td><td><b>O(n)</b></td><td><b>O(1)</b></td></tr>
+  <tr><td>index <code>v[i]</code></td><td>O(1)</td><td>O(1)</td></tr>
+  <tr><td>chèn / xóa ở giữa</td><td>O(n)</td><td>O(n) (dịch phía gần hơn)</td></tr>
+  <tr><td>slice liên tục <code>&amp;v[a..b]</code></td><td>có</td><td>không (<code>as_slices</code> / <code>make_contiguous</code>)</td></tr>
+ </table></div>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Chính là ring buffer bạn viết cho UART</div>
+<pre><code>uint8_t buf[SIZE]; size_t head, tail;
+buf[tail] = x; tail = (tail + 1) % SIZE;     /* push_back */
+x = buf[head]; head = (head + 1) % SIZE;     /* pop_front */</code></pre>
+  <p>Khác biệt: <code>VecDeque</code> tự lớn khi đầy (không ghi đè dữ liệu cũ), và không thể "đọc khi rỗng": <code>pop_front</code> trả <code>None</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">FIFO nhận UART và cửa sổ trượt</div>
+<pre><code>for &amp;b in b"AT\r\n" { rx_fifo.push_back(b); }        // "ISR"
+while let Some(b) = rx_fifo.pop_front() { print!(" {b:#04X}"); }   // main loop
+
+window.push_back(sample);
+if window.len() &gt; 3 { window.pop_front(); }        // giữ 3 mẫu gần nhất</code></pre>
+<pre class="term"><code>[7] main loop đọc FIFO: 0x41 0x54 0x0D 0x0A
+[7] mẫu 100 → window [100], trung bình 100
+[7] mẫu 110 → window [100, 110], trung bình 105
+[7] mẫu 120 → window [100, 110, 120], trung bình 110
+[7] mẫu 200 → window [110, 120, 200], trung bình 143
+[7] mẫu 210 → window [120, 200, 210], trung bình 176</code></pre>
+  <p>Trên <code>no_std</code>: <code>heapless::Deque&lt;T, N&gt;</code> (capacity cố định, không heap). Chia sẻ thật giữa ISR và main loop cần đồng bộ (critical section) hoặc <code>heapless::spsc::Queue</code>: để dành cho phần concurrency.</p>
+ </div>
+
+ <h2 id="ch14-12"><small>14.12 <i>· bài 86</i></small>HashMap: cuốn sổ tra cứu của nhà kho</h2>
+ <p><code>HashMap&lt;K, V&gt;</code> lưu các cặp <b>key → value</b>. Đưa key vào, nhận value ra trong thời gian <b>trung bình O(1)</b>, khỏi đi dò từng kệ. Mỗi key là <b>duy nhất</b>: insert lại cùng key là <b>ghi đè</b>.</p>
+ <figure>
+  <div class="figwrap"><svg viewBox="0 0 640 190" role="img" aria-label="Key apple qua hàm hash ra ô 2 trong mảng 5 bucket">
+   <rect x="20" y="30" width="110" height="40" rx="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="75" y="56" font-size="15" text-anchor="middle" font-weight="600">"apple"</text>
+   <path d="M130 50 H190" stroke="var(--acc)" stroke-width="3"/><path d="M184 43 196 50 184 57Z" fill="var(--acc)"/>
+   <rect x="198" y="26" width="150" height="48" rx="24" fill="var(--tint)" stroke="var(--ink)" stroke-width="2"/><text x="273" y="56" font-size="14" text-anchor="middle">hash(key) % 5</text>
+   <path d="M348 50 C400 50 330 112 300 118" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M308 110 296 120 310 124Z" fill="var(--acc)"/>
+   <g font-size="13" text-anchor="middle">
+    <rect x="20" y="124" width="110" height="40" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/>
+    <rect x="130" y="124" width="110" height="40" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/>
+    <rect x="240" y="124" width="130" height="40" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="305" y="149">"apple" 1.20</text>
+    <rect x="370" y="124" width="110" height="40" fill="var(--tint)" stroke="var(--rule)" stroke-width="2"/>
+    <rect x="480" y="124" width="140" height="40" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="550" y="149">"cherry" 2.50</text>
+    <g style="fill:var(--mute)"><text x="75" y="182">0</text><text x="185" y="182">1</text><text x="305" y="182">2</text><text x="425" y="182">3</text><text x="550" y="182">4</text></g>
+   </g>
+   <text x="430" y="56" font-size="12" style="fill:var(--mute)">vị trí ô = minh họa; thứ tự ô</text>
+   <text x="430" y="72" font-size="12" style="fill:var(--mute)">≠ thứ tự insert</text>
+  </svg></div>
+  <figcaption><b>Hình 14-5.</b> Tính hash của key → ra ô (bucket) → đến thẳng ô đó. Nhanh, nhưng các món nằm theo thứ tự của hash, không theo thứ tự bạn insert.</figcaption>
+ </figure>
+ <div class="lcap">Listing 14-5 <span>trích từ projects/s14_86_hashmap/src/main.rs</span></div>
+<pre><code>use std::collections::HashMap;          // bắt buộc: HashMap KHÔNG có trong prelude
+
+let mut fruit_prices = HashMap::new();  // kiểu chưa biết...
+fruit_prices.insert("apple", 1.20);     // ...tới đây: HashMap&lt;&amp;str, f64&gt;
+fruit_prices.insert("banana", 0.50);
+fruit_prices.insert("cherry", 2.50);
+let old = fruit_prices.insert("apple", 1.30);   // ghi đè → trả giá trị CŨ
+let none = fruit_prices.insert("kiwi", 3.00);   // key mới → None
+
+let apple_price = fruit_prices.get("apple").unwrap_or(&amp;0.0);         // get → Option&lt;&amp;f64&gt;
+let orange = fruit_prices.get("orange").copied().unwrap_or(0.0);    // Option&lt;&amp;f64&gt; → Option&lt;f64&gt;
+match fruit_prices.get("orange") {
+    Some(price) =&gt; println!("[2] Price of an orange: ${price}"),
+    None =&gt; println!("[2] Orange price doesnt exist"),
+}
+for (fruit, price) in &amp;fruit_prices {   // mượn → map vẫn dùng được sau vòng lặp
+    println!("[3] {fruit}: ${price}");
+}</code></pre>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_86_hashmap
+[1] 3 phần tử, kiểu: std::collections::hash::map::HashMap&lt;&amp;str, f64&gt;
+<span class="hl">[1] insert(apple, 1.30) → Some(1.2), insert(kiwi, 3.00) → None</span>
+[2] get("apple")  = 1.3
+[2] get("orange") → None → unwrap_or(0.0) = 0
+[2] Orange price doesnt exist
+[2] fruit_prices["banana"] = 0.5
+[2] contains_key("cherry") = true
+[3] apple: $1.3
+[3] cherry: $2.5
+[3] banana: $0.5
+[3] kiwi: $3
+[3] keys đã sort: ["apple", "banana", "cherry", "kiwi"]
+[3] BTreeMap: {"apple": 1.3, "banana": 0.5, "cherry": 2.5, "kiwi": 3.0}
+[4] remove("kiwi") → Some(3.0), len = 3, remove lần 2 → None</code></pre>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Lỗi thường gặp với HashMap</div>
+  <div class="scroll"><table>
+   <tr><th>Code</th><th>Kết quả</th></tr>
+   <tr><td>quên <code>use std::collections::HashMap;</code></td><td><code>error[E0433]: cannot find type `HashMap` in this scope</code></td></tr>
+   <tr><td><code>fruit_prices.insert("kiwi", 3);</code></td><td><code>E0308</code>: expected floating-point number, found integer (phải <code>3.0</code>)</td></tr>
+   <tr><td><code>fruit_prices.insert(5, 2.0);</code></td><td><code>E0308</code>: expected `&amp;str`, found integer</td></tr>
+   <tr><td><code>fruit_prices["orange"]</code> (không có key)</td><td>panic: <code>no entry found for key</code></td></tr>
+  </table></div>
+  <p>Kiểu <code>K</code>, <code>V</code> suy ra từ lần insert đầu; các lần sau phải cùng kiểu. Chỉ dùng <code>map[key]</code> khi <b>chắc chắn</b> key có, còn lại dùng <code>get</code> (y như <code>v[i]</code> và <code>v.get(i)</code>).</p>
+ </div>
+ <h3>Thứ tự duyệt KHÔNG xác định</h3>
+ <p>Chạy cùng chương trình hai lần liên tiếp (output thật):</p>
+<pre class="term"><code>Lần 1:                       Lần 2:
+[3] apple: $1.3              [3] apple: $1.3
+[3] cherry: $2.5             [3] banana: $0.5
+[3] banana: $0.5             [3] kiwi: $3
+[3] kiwi: $3                 [3] cherry: $2.5</code></pre>
+ <p>HashMap của <code>std</code> dùng hàm hash có <b>khóa ngẫu nhiên</b> (<code>RandomState</code>, tạo mới mỗi lần chạy) để chống tấn công <b>HashDoS</b> (kẻ xấu cố tình gửi nhiều key va chạm cho server chậm lại). Ô thay đổi mỗi lần chạy, nên thứ tự duyệt cũng đổi. Muốn ổn định: sort key (<code>let mut keys: Vec&lt;_&gt; = map.keys().collect(); keys.sort();</code>) hoặc dùng <b><code>BTreeMap</code></b>, luôn sắp theo key.</p>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th>Tác dụng</th></tr>
+  <tr><td><code>insert(k, v)</code></td><td>thêm / ghi đè → <code>Option&lt;V&gt;</code> cũ</td></tr>
+  <tr><td><code>get(&amp;k)</code> / <code>get_mut(&amp;k)</code></td><td><code>Option&lt;&amp;V&gt;</code> / <code>Option&lt;&amp;mut V&gt;</code></td></tr>
+  <tr><td><code>contains_key(&amp;k)</code></td><td><code>bool</code></td></tr>
+  <tr><td><code>remove(&amp;k)</code></td><td><code>Option&lt;V&gt;</code> (giá trị vừa xóa)</td></tr>
+  <tr><td><code>len()</code> / <code>is_empty()</code> / <code>clear()</code></td><td>số cặp / rỗng? / xóa hết</td></tr>
+  <tr><td><code>keys()</code> / <code>values()</code></td><td>duyệt riêng key / value (mượn)</td></tr>
+  <tr><td><code>entry(k)</code></td><td>lấy "ô" của key để sửa hoặc chèn (mục sau)</td></tr>
+ </table></div>
+ <h3>HashMap lồng nhau: bảng điểm</h3>
+ <p>Đề bài (slide trang 73): lưu và in điểm học sinh theo từng môn. Kiểu: <code>HashMap&lt;&amp;str, HashMap&lt;&amp;str, u32&gt;&gt;</code> (slide dùng <code>HashMap&lt;String, HashMap&lt;String, i32&gt;&gt;</code>).</p>
+<pre><code>let mut students_scores: HashMap&lt;&amp;str, HashMap&lt;&amp;str, u32&gt;&gt; = HashMap::new();
+let mut alice = HashMap::new();
+alice.insert("Math", 90);
+alice.insert("English", 85);
+students_scores.insert("Alice", alice);     // alice bị MOVE vào map ngoài
+// ... tương tự cho Bob
+
+fn print_score_table(scores: &amp;HashMap&lt;&amp;str, HashMap&lt;&amp;str, u32&gt;&gt;) {
+    let mut students: Vec&lt;_&gt; = scores.keys().collect();
+    students.sort();                          // sort cả 2 tầng → bảng luôn cùng thứ tự
+    for student in students {
+        let subjects = &amp;scores[student];      // chắc chắn có key → dùng [] được
+        let mut names: Vec&lt;_&gt; = subjects.keys().collect();
+        names.sort();
+        for subject in names {
+            println!("[5] {:&lt;10}{:&lt;10}{}", student, subject, subjects[subject]);
+        }
+    }
+}</code></pre>
+<pre class="term"><code>[5] Student   Subject   Score
+[5] -------------------------
+[5] Alice     English   85
+[5] Alice     Math      90
+[5] Bob       English   93
+[5] Bob       Math      78</code></pre>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C chuẩn không có hash table</div>
+  <p>Muốn có thì tự viết (hàm hash, mảng bucket, xử lý va chạm, <code>malloc</code>), hoặc dùng uthash, <code>hsearch</code> của POSIX. Trong embedded C, thường thay bằng <b>mảng tra cứu</b> (lookup table) hay <code>switch</code>.</p>
+ </div>
+
+ <h2 id="ch14-13"><small>14.13 <i>· bài 86</i></small>Entry API: có rồi thì sửa, chưa có thì thêm</h2>
+ <p>Bài toán kinh điển: đếm số lần xuất hiện. Cách dài (slide trang 76) tra sổ <b>hai lần</b>:</p>
+<pre><code>if fruits.contains_key("apple") {
+    let count = fruits.get_mut("apple").unwrap();   // &amp;mut u32
+    *count += 1;
+} else {
+    fruits.insert("apple", 1);
+}</code></pre>
+ <p>Cách ngắn (slide trang 77) chỉ tra <b>một lần</b>: <code>*counts.entry("apple").or_insert(0) += 1;</code>. Bấm từng bước để xem nó làm gì (vị trí ô là minh họa):</p>
+</section>
+
+<div class="sim" id="ch14-sim3"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const B=(m,hl)=>{let s='';for(let i=0;i<6;i++){const x=40+i*96;const e=m[i];const on=hl===i;s+=rect(x,150,90,56,{fill:e?(on?hlfill('var(--acc)'):'var(--bg)'):'var(--tint)',stroke:on?'var(--acc)':(e?'var(--ink)':'var(--rule)'),sw:on?3:2});s+=txt(x+45,226,String(i),{a:'middle',fs:12,c:'var(--mute)'});if(e){s+=txt(x+45,172,e[0],{a:'middle',fs:13});s+=txt(x+45,196,String(e[1]),{a:'middle',fs:18,w:600,c:'var(--acc)'});}}return s;};
+const key=(k,b,st)=>rect(40,40,130,40,{fill:'var(--bg)',stroke:'var(--acc)',sw:3})+txt(105,66,k,{a:'middle',fs:15,w:600})+line(170,60,230,60,'var(--acc)')+txt(240,66,'hash % 6 → ô '+b,{fs:14})+(st?txt(420,66,st,{fs:15,w:600,c:st==='Vacant'?'var(--blue)':'var(--ok)'}):'')+line(40+b*96+45,84,40+b*96+45,144,'var(--acc)',{dash:1});
+SIM.mount('ch14-sim3',{
+ title:'Mô phỏng 14-3 · entry().or_insert(0) += 1',sub:'tra sổ một lần, sửa tại chỗ',
+ W:620,H:250,
+ code:['let mut counts: HashMap<&str, u32> = HashMap::new();','*counts.entry("apple").or_insert(0) += 1;','*counts.entry("apple").or_insert(0) += 1;','match counts.entry("mango") {','    Entry::Occupied(e) => println!(..),','    Entry::Vacant(_)   => println!(..),','}'],
+ bg:()=>txt(40,136,'buckets (minh họa)',{fs:13,cls:'lab'}),
+ steps:[
+  {l:1,t:'Sổ trống',x:'HashMap::new(): chưa có cặp nào. (HashMap thật cũng chưa cấp phát heap cho tới lần insert đầu.)',d:()=>B({})},
+  {l:2,t:'entry("apple"): tìm ô',x:'Hash "apple" ra một ô. Ô trống nên Entry là Vacant. Entry là enum: Occupied (có rồi) hoặc Vacant (chưa có).',d:()=>key('"apple"',2,'Vacant')+B({},2)},
+  {l:2,t:'or_insert(0): chèn mặc định',x:'Vacant → chèn ("apple", 0) và trả về &mut u32 trỏ vào value vừa chèn.',d:()=>key('"apple"',2,'Vacant')+B({2:['"apple"',0]},2)+txt(330,110,'trả &mut u32 ↓',{fs:13,c:'var(--acc)'})},
+  {l:2,t:'*… += 1: sửa tại chỗ',x:'Deref &mut rồi cộng 1 ngay trong ô. Không có lần tra thứ hai.',out:'[6] entry lần 1: {"apple": 1}',d:()=>B({2:['"apple"',1]},2)},
+  {l:3,t:'Lần 2: Occupied',x:'Cùng key ra cùng ô, lần này ô đã có hàng: Occupied. or_insert(0) KHÔNG ghi đè, chỉ trả &mut tới value 1 đang có.',d:()=>key('"apple"',2,'Occupied')+B({2:['"apple"',1]},2)},
+  {l:3,t:'+= 1 → 2',x:'Cộng tại chỗ: apple thành 2.',out:'[6] entry lần 1: {"apple": 1}\n[6] entry lần 2: {"apple": 2}',d:()=>B({2:['"apple"',2]},2)},
+  {l:[4,5,6],t:'match trực tiếp trên Entry',x:'Code mẫu match entry cho "apple" rồi "mango": apple ra Occupied (đọc được e.get()), mango ra Vacant. Chỉ match thôi thì không chèn gì.',out:'[6] apple: Occupied, giá trị = 2\n[6] mango: Vacant',d:()=>key('"mango"',4,'Vacant')+B({2:['"apple"',2]},4)}
+ ]
+});
+}</script>
+
+<section class="body">
+ <p>Ngoài <code>or_insert</code>, Entry còn có <code>or_insert_with</code>, <code>or_default</code> và <code>and_modify</code> (mục sau).</p>
+ <h3><code>or_insert</code> (eager) và <code>or_insert_with</code> (lazy)</h3>
+<pre><code>fn expensive_computation() -&gt; i32 {
+    println!("      → expensive_computation called!");
+    42
+}
+data.insert("key", 10);
+data.entry("key").or_insert(expensive_computation());          // ① key ĐÃ CÓ
+data.entry("key").or_insert_with(|| expensive_computation());  // ② key ĐÃ CÓ
+data.entry("new_key").or_insert_with(expensive_computation);   // ③ key MỚI</code></pre>
+<pre class="term"><code>[7] or_insert(expensive_computation()) với key ĐÃ CÓ:
+<span class="hl">      → expensive_computation called!</span>
+[7] or_insert_with(|| ...) với key ĐÃ CÓ:
+[7] or_insert_with(|| ...) với key MỚI:
+      → expensive_computation called!
+[7] HashMap contents: [("key", 10), ("new_key", 42)]</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>or_insert(f())</code></th><th><code>or_insert_with(|| f())</code></th></tr>
+  <tr><td>Đối số</td><td><b>giá trị</b>: <code>f()</code> chạy <b>trước</b> khi gọi</td><td><b>closure</b>: một "công thức", chưa chạy</td></tr>
+  <tr><td>Key đã có</td><td><code>f()</code> vẫn chạy (phí công), kết quả bị bỏ</td><td><b>không chạy</b></td></tr>
+  <tr><td>Dùng khi</td><td>giá trị rẻ (<code>0</code>, <code>1</code>)</td><td>giá trị <b>đắt</b>: <code>Vec::new()</code>, đọc cảm biến, tính nặng</td></tr>
+ </table></div>
+ <p class="cap">Clippy (<code>redundant_closure</code>) khuyên viết gọn <code>or_insert_with(expensive_computation)</code>: truyền thẳng tên hàm.</p>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Eager là mặc định của C</div>
+  <p>C tính đối số <b>trước</b> khi gọi hàm, giống <code>or_insert</code>. Muốn "chỉ tính khi cần" thì phải truyền <b>con trỏ hàm</b>: <code>get_or_insert(map, key, compute_fn)</code>. <code>or_insert_with</code> chính là ý đó, nhưng an toàn kiểu.</p>
+ </div>
+ <h3>Ownership và key là struct (bổ sung)</h3>
+<pre class="err"><code>let name = String::from("ESP32");
+boards.insert(name, 240);
+println!("{name}");
+<span class="e">error[E0382]</span>: borrow of moved value: `name`</code></pre>
+ <p>Map <b>sở hữu</b> key và value của nó. Với kiểu <code>Copy</code> (<code>i32</code>, <code>&amp;str</code>…) thì chỉ là copy. Key phải có <b><code>Eq + Hash</code></b>; struct tự viết thì <code>derive</code>:</p>
+<pre><code>#[derive(PartialEq, Eq, Hash)]      // bỏ dòng này:
+struct I2cAddr { bus: u8, addr: u8 }
+//   error[E0277]: the trait bound `I2cAddr: Eq` is not satisfied
+//   error[E0277]: the trait bound `I2cAddr: Hash` is not satisfied
+
+devices.insert(I2cAddr { bus: 0, addr: 0x76 }, "BME280");
+devices.get(&amp;I2cAddr { bus: 0, addr: 0x76 })   // Some("BME280")</code></pre>
+<pre class="term"><code>[8] boards = {"ESP32": 240}
+[9] thiết bị tại bus 0 addr 0x76: Some("BME280")</code></pre>
+ <p class="cap"><code>f64</code> không làm key được: không có <code>Eq</code> vì <code>NaN != NaN</code>.</p>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">HashMap trên MCU</div>
+  <div class="scroll"><table>
+   <tr><th>Môi trường</th><th>Dùng gì</th><th>Lý do</th></tr>
+   <tr><td>ESP32 + <code>std</code> (esp-idf)</td><td><code>std::collections::HashMap</code></td><td>có heap, có RTOS: registry thiết bị, cache cấu hình</td></tr>
+   <tr><td>MCU <code>no_std</code></td><td><b>không có</b> <code>std::HashMap</code></td><td>cần heap và nguồn ngẫu nhiên cho hasher</td></tr>
+   <tr><td>→ thay bằng</td><td>mảng tra cứu <code>[T; N]</code>, <code>match</code>, <code>heapless::FnvIndexMap&lt;K, V, N&gt;</code></td><td>bộ nhớ biết trước lúc compile</td></tr>
+  </table></div>
+  <p>Mã lỗi là số nhỏ liên tiếp <code>0..=3</code>? Đếm bằng <code>let mut counts = [0u32; 4]; counts[code as usize] += 1;</code> là xong (xem Thử sức 14-5).</p>
+ </div>
+
+ <h2 id="ch14-14"><small>14.14 <i>· bài 87</i></small><code>and_modify</code> và bài toán đếm từ</h2>
+ <p><code>and_modify(closure)</code>: nếu entry <b>Occupied</b> thì gọi closure với <code>&amp;mut V</code> để sửa tại chỗ; nếu <b>Vacant</b> thì bỏ qua. Thường nối tiếp với <code>or_insert</code>:</p>
+<pre><code>fruits.insert("apple", 1);
+fruits.entry("apple")
+      .and_modify(|value| *value += 1)   // Occupied → value: &amp;mut i32 → +1
+      .or_insert(1);                     // Vacant → chèn 1</code></pre>
+<pre class="term"><code>[1] [("apple", 3), ("banana", 1)]</code></pre>
+ <p class="cap">apple 1 → 2 → 3 sau hai lần gọi; banana chưa có nên được chèn 1.</p>
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Dấu chấm phẩy lạc chỗ trong bài giảng</div>
+  <p>Giảng viên lỡ đặt <code>;</code> <b>trước</b> <code>.or_insert</code>:</p>
+<pre class="err"><code>fruits.entry("apple").and_modify(|value| *value += 1);
+    .or_insert(1);
+<span class="e">error</span>: expected expression, found `.`</code></pre>
+  <p><code>;</code> kết thúc câu lệnh, dòng sau bắt đầu bằng <code>.</code> là sai cú pháp. Còn nếu <b>xóa hẳn</b> dòng <code>.or_insert(1);</code> thì code compile êm, không cảnh báo, nhưng key chưa có <b>không bao giờ được thêm</b> (đã chạy thử). Bug logic âm thầm, nguy hiểm hơn lỗi cú pháp.</p>
+ </div>
+ <h3>Đếm từ</h3>
+ <div class="lcap">Listing 14-6 <span>trích từ projects/s14_87_hashmap_word_count/src/main.rs</span></div>
+<pre><code>fn count_word(text: &amp;str) -&gt; HashMap&lt;String, u32&gt; {
+    let mut word_count = HashMap::new();
+    for word in text.split_whitespace() {          // word: &amp;str, một đoạn của text
+        word_count
+            .entry(word.to_string())                // map cần String
+            .and_modify(|count| *count += 1)
+            .or_insert(1);
+    }
+    word_count
+}
+
+fn clean_text(text: &amp;str) -&gt; String {             // giữ chữ/số và khoảng trắng
+    text.chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect()
+}</code></pre>
+ <p><code>split_whitespace()</code> trả iterator các <code>&amp;str</code>, mỗi cái là một đoạn con của <code>text</code> (tách theo khoảng trắng, tab, xuống dòng), không copy chuỗi.</p>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Lỗi giảng viên gặp: quên <code>to_string()</code></div>
+<pre class="err"><code>word_count.entry(word).and_modify(|count| *count += 1).or_insert(1);
+<span class="e">error[E0308]</span>: mismatched types
+   expected `HashMap&lt;String, u32&gt;`, found `HashMap&lt;&amp;str, {integer}&gt;`</code></pre>
+  <p>Kiểu trả về ghi <code>HashMap&lt;String, u32&gt;</code>, nhưng <code>word</code> là <code>&amp;str</code> nên compiler suy ra <code>HashMap&lt;&amp;str, …&gt;</code>. Sửa: <code>word.to_string()</code>. Bản slide (trang 85) dùng <code>HashMap&lt;&amp;str, u32&gt;</code> cũng compile được: key mượn từ <code>text</code> (không cấp phát), nhưng map không được sống lâu hơn <code>text</code> (lifetime, Chương 17).</p>
+ </div>
+ <p>Dấu câu làm <code>"Hello,"</code> khác <code>"Hello"</code>. Lọc bằng <code>chars().filter(...).collect()</code>, và giảng viên vấp đúng cái bẫy: <code>is_alphanumeric()</code> loại luôn cả khoảng trắng.</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s14_87_hashmap_word_count
+[2] text = "Hello, world! Hello Rust. Rust is fun, isn't it? rust"
+[2] count_word (thô): [("Hello", 1), ("Hello,", 1), ("Rust", 1), ("Rust.", 1), ("fun,", 1), ("is", 1), ("isn't", 1), ("it?", 1), ("rust", 1), ("world!", 1)]
+<span class="hl">[3] chỉ is_alphanumeric (BUG: mất khoảng trắng): "HelloworldHelloRustRustisfunisntitrust"</span>
+[3] + is_whitespace (đúng): "Hello world Hello Rust Rust is fun isnt it rust"
+[3] count_word(clean): [("Hello", 2), ("Rust", 2), ("fun", 1), ("is", 1), ("isnt", 1), ("it", 1), ("rust", 1), ("world", 1)]
+[4] top theo số lần (giảm dần, bằng nhau thì theo chữ cái):
+[4]   rust   3
+[4]   hello  2
+[4]   fun    1
+[4]   is     1
+[4]   isnt   1
+[4]   it     1
+[4]   world  1
+[5] and_modify+or_insert == or_insert(0)+=1 == or_default()+=1 ? true
+[6] mã lỗi xuất hiện nhiều nhất:
+[6]   E01 × 3
+[6]   OK × 3</code></pre>
+ <ul class="notes">
+  <li><b>Bổ sung:</b> chuẩn hóa thêm bằng <code>to_lowercase()</code> để "Rust" và "rust" gộp làm một (dòng <code>[4]</code>). Sắp xếp: <code>v.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));</code> (số lần giảm, từ tăng).</li>
+  <li>Ba cách viết tương đương (dòng <code>[5]</code>): <code>.and_modify(|n| *n += 1).or_insert(1)</code> · <code>*e.or_insert(0) += 1</code> · <code>*e.or_default() += 1</code>. <code>and_modify</code> đáng giá khi giá trị ban đầu không phải "mặc định + phép cộng", vd lưu <code>(min, max)</code> hay timestamp lần đầu.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Lọc ký tự trong C</div>
+  <p>Tự viết vòng <code>for</code> + <code>isalnum()</code>/<code>isspace()</code> từ <code>&lt;ctype.h&gt;</code>, chép từng ký tự sang buffer mới, nhớ thêm <code>'\0'</code>, lo buffer đủ lớn. Rust: một chuỗi <code>chars().filter().collect()</code>.</p>
+ </div>
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Đếm mã lỗi trong log</div>
+  <p>Có <code>std</code> (ESP32): <code>count_word</code> chạy y nguyên trên log <code>"E01 OK E03 E01 OK OK E07 E01"</code> (dòng <code>[6]</code>). Histogram ADC trên MCU <code>no_std</code> thì bucket là số nhỏ liên tiếp: dùng mảng <code>[u32; N]</code>, nhanh hơn, không heap, kích thước biết trước.</p>
+ </div>
+
+ <h2 id="ch14-15"><small>14.15</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 14-1: 1000 mẫu ADC, không dọn kho lần nào</div>
+  <p style="margin:6px 0 0">Lưu 1000 mẫu <code>u16</code> sao cho Vec <b>không</b> cấp phát lại lần nào, và kiểm chứng bằng <code>as_ptr()</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut samples: Vec&lt;u16&gt; = Vec::with_capacity(1000);
+let p = samples.as_ptr();
+for i in 0..1000 { samples.push(i); }
+println!("[T1] len = {}, cap = {}, địa chỉ không đổi? {}", samples.len(), samples.capacity(), p == samples.as_ptr());</code></pre>
+<pre class="term"><code>[T1] len = 1000, cap = 1000, địa chỉ không đổi? true</code></pre>
+  <p style="margin:6px 0 0">Heap = 1000 × 2 = 2000 byte, xin đúng một lần lúc đầu.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 14-2: Tách số lớn sang Vec khác</div>
+  <p style="margin:6px 0 0">Từ <code>vec![3, 8, 1, 12, 7, 20]</code>, tách các số ≥ 10 sang Vec khác, giữ phần còn lại.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut v = vec![3, 8, 1, 12, 7, 20];
+let big: Vec&lt;i32&gt; = v.extract_if(.., |x| *x &gt;= 10).collect();
+println!("[T2] big = {big:?}, v = {v:?}");</code></pre>
+<pre class="term"><code>[T2] big = [12, 20], v = [3, 8, 1, 7]</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 14-3: Ngoặc cân bằng bằng Vec làm stack</div>
+  <p style="margin:6px 0 0">Viết <code>fn balanced(s: &amp;str) -&gt; bool</code> kiểm tra <code>()</code>, <code>[]</code>, <code>{}</code> có đóng mở đúng cặp.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn balanced(s: &amp;str) -&gt; bool {
+    let mut st = Vec::new();
+    for c in s.chars() {
+        match c {
+            '(' | '[' | '{' =&gt; st.push(c),
+            ')' =&gt; if st.pop() != Some('(') { return false; },
+            ']' =&gt; if st.pop() != Some('[') { return false; },
+            '}' =&gt; if st.pop() != Some('{') { return false; },
+            _ =&gt; {}
+        }
+    }
+    st.is_empty()
+}</code></pre>
+<pre class="term"><code>[T3] balanced("{[()]}") = true
+[T3] balanced("{[(])}") = false
+[T3] balanced("((") = false</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 14-4: Register map của MPU6050</div>
+  <p style="margin:6px 0 0">Tạo bảng <code>"PWR_MGMT_1" → 0x6B</code>, <code>"WHO_AM_I" → 0x75</code>, <code>"ACCEL_XOUT_H" → 0x3B</code>. Viết <code>fn reg_addr(map: &amp;HashMap&lt;&amp;str, u8&gt;, name: &amp;str) -&gt; Option&lt;u8&gt;</code>, tra <code>"WHO_AM_I"</code> và <code>"GYRO_CONFIG"</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn reg_addr(map: &amp;HashMap&lt;&amp;str, u8&gt;, name: &amp;str) -&gt; Option&lt;u8&gt; {
+    map.get(name).copied()          // Option&lt;&amp;u8&gt; → Option&lt;u8&gt;
+}
+for name in ["WHO_AM_I", "GYRO_CONFIG"] {
+    match reg_addr(&amp;mpu6050, name) {
+        Some(a) =&gt; println!("[T4] {name} = {a:#04X}"),
+        None =&gt; println!("[T4] {name}: không có trong bảng"),
+    }
+}</code></pre>
+<pre class="term"><code>[T4] WHO_AM_I = 0x75
+[T4] GYRO_CONFIG: không có trong bảng</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 14-5: Đếm sự kiện, có heap và không heap</div>
+  <p style="margin:6px 0 0">(a) Đếm <code>["TIMEOUT", "CRC_ERR", "OK", "TIMEOUT", "OK", "OK"]</code> bằng <code>entry</code>, in theo thứ tự tên. (b) Làm lại cho MCU <code>no_std</code>: mã lỗi <code>0..=3</code> (OK, TIMEOUT, CRC_ERR, NACK), đếm bằng <code>[u32; 4]</code>, mã lạ (9) thì bỏ qua.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let mut counts: HashMap&lt;&amp;str, u32&gt; = HashMap::new();
+for e in events { *counts.entry(e).or_insert(0) += 1; }
+let mut sorted: Vec&lt;_&gt; = counts.into_iter().collect();   // into_iter tiêu thụ map
+sorted.sort();
+
+fn histogram_no_heap(codes: &amp;[u8]) -&gt; [u32; 4] {
+    let mut counts = [0u32; 4];
+    for &amp;c in codes {
+        if let Some(slot) = counts.get_mut(c as usize) {    // mã 9 → None, không panic
+            *slot += 1;
+        }
+    }
+    counts
+}</code></pre>
+<pre class="term"><code>[T5] CRC_ERR  1
+[T5] OK       3
+[T5] TIMEOUT  2
+[T5] no_std OK       1
+[T5] no_std TIMEOUT  1
+[T5] no_std CRC_ERR  3
+[T5] no_std NACK     1</code></pre>
+  <p style="margin:6px 0 0">Bản mảng: không heap, không hash, chạy trên mọi MCU. Codes dùng: <code>[0, 2, 2, 1, 3, 2, 9]</code>.</p>
+ </div>
+
+ <h2 id="ch14-16"><small>14.16</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>size_of::&lt;Vec&lt;String&gt;&gt;()</code> trên PC 64-bit? <span class="o">A. 8 · B. 24 · C. tùy số phần tử</span></li>
+  <li><code>Vec::new()</code> có cấp phát heap ngay không? <span class="o">A. Có · B. Không, capacity 0</span></li>
+  <li>Giữ <code>&amp;v[0]</code>, rồi <code>v.push(x)</code>, rồi dùng tham chiếu đó? <span class="o">A. Chạy được · B. E0502</span></li>
+  <li><code>let s = v[0];</code> với <code>v: Vec&lt;String&gt;</code>? <span class="o">A. OK · B. E0507, phải mượn</span></li>
+  <li>Sau <code>pop()</code> hoặc <code>clear()</code>, capacity thế nào? <span class="o">A. Giảm theo · B. Giữ nguyên</span></li>
+  <li><code>extract_if</code> trên Rust stable hiện tại viết sao? <span class="o">A. <code>extract_if(f)</code> + <code>#![feature]</code> · B. <code>extract_if(.., f)</code></span></li>
+  <li>Sau <code>v1.append(&amp;mut v2)</code>, <code>v2</code> thế nào? <span class="o">A. Bị move · B. Rỗng nhưng vẫn dùng được</span></li>
+  <li><code>push_front</code> của VecDeque tốn bao nhiêu? <span class="o">A. O(1) · B. O(n)</span></li>
+  <li>Duyệt <code>for (k, v) in &amp;map</code> hai lần chạy có cùng thứ tự? <span class="o">A. Luôn giống · B. Không đảm bảo, muốn ổn định thì sort hoặc BTreeMap</span></li>
+  <li>Key đã có, <code>or_insert(f())</code> có gọi <code>f()</code> không? <span class="o">A. Có (eager) · B. Không</span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>3 word (ptr, len, cap), không phụ thuộc <code>T</code></td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>push đầu tiên mới xin kệ</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>push có thể dọn kệ; Rust chặn use-after-free</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>không được khuân ra khỏi ô; dùng <code>&amp;v[0]</code>, <code>mem::take</code>, <code>remove</code></td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>chỉ <code>shrink_to_fit</code> mới trả bớt</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>stable từ 1.87, 2 tham số</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>đo thật: len 0, cap giữ nguyên</td></tr>
+  <tr><td>8</td><td><b>A</b></td><td>chỉ lùi head trên vòng</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>hasher ngẫu nhiên chống HashDoS</td></tr>
+  <tr><td>10</td><td><b>A</b></td><td>đối số tính trước; dùng <code>or_insert_with</code> để lười</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li><code>Vec&lt;T&gt;</code> = mảng động trên heap; stack chỉ giữ <code>{ptr, len, cap}</code>. Tạo: <code>Vec::new()</code>, <code>vec![..]</code>, <code>with_capacity(n)</code>, <code>to_vec()</code>.</li>
+   <li>Đầy thì cấp phát lại và chép sang (địa chỉ đổi). <code>with_capacity</code> để tránh, <code>shrink_to_fit</code> để trả bớt. Giữ <code>&amp;v[0]</code>/slice qua <code>push</code> → <b>E0502</b>.</li>
+   <li><code>v[i]</code> panic nếu sai, <code>get(i)</code> trả <code>Option</code>. Phần tử không Copy thì mượn <code>&amp;v[i]</code>.</li>
+   <li>Hàm nên nhận <code>&amp;[T]</code>. Đồ nghề: <code>drain</code>, <code>retain</code>/<code>retain_mut</code>, <code>extract_if(.., f)</code>, <code>split_at</code>/<code>split_off</code>/<code>split_at_mut</code>, <code>splice</code>, <code>append</code>, <code>extend</code>.</li>
+   <li><code>VecDeque</code> = ring buffer, hai đầu O(1), có thể chia hai đoạn (<code>as_slices</code>, <code>make_contiguous</code>).</li>
+   <li><code>HashMap</code>: <code>use</code> mới có, <code>get</code> → <code>Option</code>, thứ tự duyệt không cố định, key cần <code>Eq + Hash</code>. Mẫu chuẩn: <code>*map.entry(k).or_insert(0) += 1</code> hoặc <code>.and_modify(..).or_insert(..)</code>.</li>
+   <li>Embedded: <code>Vec</code>/<code>HashMap</code> cần heap → <code>no_std</code> dùng mảng, <code>heapless::Vec/Deque/FnvIndexMap</code>; không cấp phát lại trong đường real-time.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 14</span><span>Tiếp theo: Xử lý lỗi · Udemy bài 89</span></div>
+</div></div>
+</section>

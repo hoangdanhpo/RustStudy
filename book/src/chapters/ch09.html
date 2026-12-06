@@ -1,0 +1,784 @@
+<section class="chapter" id="ch09" data-title="Ownership: mỗi giá trị một chủ">
+<div class="band"><div class="page">
+<div class="head"><span>Phần II · Mượn, sở hữu và điều khiển luồng</span><span>Udemy bài 48–49</span></div>
+
+<section class="opener">
+ <div>
+  <div class="num">Chương 9</div>
+  <h1>Ownership: Nhà nào cũng chỉ có một sổ đỏ</h1>
+  <p class="orig">Ownership · Move, Copy semantics · Call by value and Call by reference</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Ba quy tắc ownership, và vì sao Rust không cần <code>free</code></li>
+    <li><b>Move</b>, <b>Copy</b> và <b>Clone</b>: chép cái gì, chủ cũ còn dùng được không</li>
+    <li>Vì sao <code>array[1]</code> với mảng <code>String</code> bị cấm, và vòng <code>for</code> "ăn mất" mảng</li>
+    <li><code>&amp;T</code> được Copy nhưng <code>&amp;mut T</code> thì Move</li>
+    <li>Call by value và call by reference, tham chiếu nhiều cấp, so sánh tham chiếu</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Sổ đỏ s1 đã sang tên, sổ đỏ s2 trên stack trỏ tới căn nhà hello trên heap">
+   <text x="20" y="26" font-size="14" class="lab">NGĂN KÉO (STACK)</text>
+   <text x="262" y="26" font-size="14" class="lab">KHU ĐẤT (HEAP)</text>
+   <rect x="20" y="40" width="200" height="240" fill="var(--tint)" stroke="var(--rule)"/>
+   <rect x="262" y="40" width="180" height="240" fill="var(--tint)" stroke="var(--rule)"/>
+   <g opacity=".45"><rect x="40" y="62" width="160" height="84" rx="6" fill="var(--bg)" stroke="var(--mute)" stroke-width="2"/><text x="54" y="88" font-size="13" style="fill:var(--mute)">SỔ ĐỎ · chủ: s1</text><text x="54" y="118" font-size="14" style="fill:var(--mute)">đã sang tên</text><path d="M48 70 192 138" stroke="var(--mute)" stroke-width="2"/></g>
+   <rect x="40" y="172" width="160" height="84" rx="6" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+   <text x="54" y="198" font-size="13" style="fill:var(--mute)">SỔ ĐỎ · chủ: s2</text>
+   <text x="54" y="222" font-size="14" font-weight="600" style="fill:var(--acc)">ptr · len 5</text>
+   <text x="54" y="242" font-size="14">cap 5</text>
+   <path d="M300 150 352 108 404 150Z" fill="var(--acc)"/>
+   <rect x="310" y="150" width="84" height="74" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>
+   <text x="352" y="194" font-size="18" font-weight="600" text-anchor="middle">hello</text>
+   <path d="M200 214 C250 214 270 190 304 190" fill="none" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 5"/>
+   <path d="M296 183 310 190 296 197Z" fill="var(--acc)"/>
+   <text x="352" y="252" font-size="12" text-anchor="middle" style="fill:var(--mute)">nhà đứng yên</text>
+  </svg>
+  <figcaption><b>Hình 9-1.</b> Move giống sang tên sổ đỏ: căn nhà (dữ liệu trên heap) đứng yên, chỉ tờ giấy chủ quyền (phần đầu trên stack) đổi chủ. Sổ cũ hết giá trị.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trong C, một vùng nhớ <code>malloc</code> ra có thể bị ba bốn con trỏ cùng cầm. Ai <code>free</code>? Free lúc nào? Free rồi ai còn dùng không? Không ai trả lời chắc được, và đó là lý do bạn có những đêm ngồi đọc dump HardFault. Rust giải bài toán này bằng một luật rất "đời": <b>mỗi giá trị chỉ có đúng một chủ</b>.</p>
+ <p>Chương này dùng một hình ảnh xuyên suốt: <b>sổ đỏ</b>. Dữ liệu trên heap là căn nhà, biến trên stack là cuốn sổ đỏ ghi tên chủ. Nhà nào cũng chỉ có một sổ. Bán nhà là <b>sang tên</b> (move), không ai photo sổ đỏ để hai người cùng làm chủ. Còn mấy thứ nhỏ như tờ danh thiếp thì cứ photo thoải mái (copy).</p>
+
+ <h2 id="ch09-1"><small>9.1 <i>· bài 48</i></small>Ai giữ, người đó dọn</h2>
+ <p><b>Ownership</b> (quyền sở hữu) gói gọn trong ba ý:</p>
+ <ol class="plain">
+  <li><b>Mỗi giá trị có đúng một owner</b> (chủ sở hữu). Owner quyết định giá trị sống bao lâu.</li>
+  <li>Tại một thời điểm chỉ có <b>một</b> owner. Muốn đổi chủ thì phải chuyển quyền (move).</li>
+  <li>Owner <b>ra khỏi scope</b> (phạm vi, tức cặp <code>{ }</code> chứa nó) thì compiler <b>tự chèn lời gọi <code>drop()</code></b> để dọn tài nguyên.</li>
+ </ol>
+ <p>Rust không có <code>free</code> hay <code>delete</code>. Cũng không có garbage collector chạy ngầm. Mọi thứ được tính xong <b>lúc compile</b>, nên lúc chạy không tốn thêm chút CPU nào.</p>
+ <p>Có một ngoại lệ bạn sẽ gặp sau: <code>Rc</code>/<code>Arc</code> (đếm tham chiếu) cho phép <b>nhiều chủ</b> cùng giữ một giá trị. Tạm thời cứ coi như luật "một chủ" là tuyệt đối.</p>
+
+ <p>Muốn tận mắt thấy <code>drop</code> chạy lúc nào? Gắn cho một struct hàm <code>drop</code> in ra màn hình (phần bổ sung, không có trong bài giảng):</p>
+ <div class="lcap">Listing 9-1 <span>trích từ projects/s09_48_ownership_move_copy/src/main.rs</span></div>
+<pre><code>struct Noisy(&amp;'static str);
+
+impl Drop for Noisy {
+    fn drop(&amp;mut self) {
+        println!("[7] 🧹 drop {}", self.0);
+    }
+}
+
+{
+    let _guard = Noisy("buffer A");
+    let b = Noisy("buffer B");
+    let _c = b; // move: chỉ drop MỘT lần (không double free)
+    println!("[7] sắp ra khỏi scope...");
+} // ← compiler tự chèn drop() ở đây, theo thứ tự ngược
+println!("[7] đã ra khỏi scope");</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s09_48_ownership_move_copy
+…
+[7] sắp ra khỏi scope...
+<span class="hl">[7] 🧹 drop buffer B</span>
+<span class="hl">[7] 🧹 drop buffer A</span>
+[7] đã ra khỏi scope</code></pre>
+ <p><b>Chương trình chạy thế nào?</b></p>
+ <ul class="notes">
+  <li>Có ba biến (<code>_guard</code>, <code>b</code>, <code>_c</code>) nhưng chỉ <b>hai</b> dòng drop. Vì <code>b</code> đã sang tên cho <code>_c</code>, sổ của <code>b</code> hết giá trị, không ai dọn hai lần.</li>
+  <li>Thứ tự dọn <b>ngược</b> với thứ tự tạo: tạo A trước thì dọn A sau, giống tháo đồ chồng lên nhau.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C, C++ và Rust dọn rác thế nào</div>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>C++</th><th>Rust</th></tr>
+   <tr><td>Giải phóng</td><td>tự gọi <code>free()</code></td><td><code>delete</code> hoặc RAII (<code>unique_ptr</code>)</td><td><b>tự động</b> khi owner ra khỏi scope</td></tr>
+   <tr><td>Quên giải phóng</td><td>leak</td><td>leak (nếu dùng con trỏ thô)</td><td>không thể (trừ khi cố ý)</td></tr>
+   <tr><td>Giải phóng 2 lần</td><td>double free (UB)</td><td>double free (UB)</td><td><b>không thể</b>: mỗi giá trị một owner</td></tr>
+   <tr><td>Dùng sau khi giải phóng</td><td>use-after-free (UB)</td><td>UB</td><td><b>lỗi compile</b></td></tr>
+  </table></div>
+  <p>Nếu bạn quen <code>std::unique_ptr</code> trong C++ thì ownership của Rust là <code>unique_ptr</code> áp dụng cho <i>mọi thứ</i>, và compiler bắt lỗi thay vì để chương trình crash.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">drop không chỉ để trả RAM</div>
+  <p>Hàm <code>drop</code> chạy <b>chắc chắn</b> khi hết scope, nên nó hợp để làm mọi việc "dọn dẹp": nhả mutex, tắt chân CS của SPI, trả buffer DMA về pool. Trong FreeRTOS bạn hay quên <code>xSemaphoreGive</code> ở một nhánh <code>return</code> sớm. Với kiểu "guard" có <code>Drop</code>, nhánh nào thoát ra cũng tự nhả.</p>
+  <p>Hệ sinh thái embedded Rust còn dùng ownership để quản lý phần cứng: <code>Peripherals::take()</code> chỉ trả về bộ ngoại vi <b>một lần</b>, nên hai task không thể cùng "làm chủ" một UART (bổ sung, sẽ gặp khi làm HAL).</p>
+ </div>
+
+ <h2 id="ch09-2"><small>9.2 <i>· bài 48</i></small>Move: sang tên sổ đỏ</h2>
+ <p><b>Move</b> (di chuyển) là chuyển quyền sở hữu từ chủ cũ sang chủ mới. Sau khi move, <b>chủ cũ không dùng được nữa</b>. Đây là cách Rust chặn lỗi use-after-free ngay từ lúc compile.</p>
+ <p>Move xảy ra ở ba chỗ:</p>
+ <ul class="notes">
+  <li>Gán biến: <code>let s2 = s1;</code></li>
+  <li>Truyền vào hàm: <code>takes(s1);</code></li>
+  <li>Trả về từ hàm: <code>let s2 = gives();</code></li>
+ </ul>
+ <p>Nó áp dụng cho các kiểu có dữ liệu trên heap và <b>không</b> implement trait <code>Copy</code>: <code>String</code>, <code>Vec</code>, <code>Box</code>, struct chứa <code>String</code>…</p>
+ <div class="lcap">Listing 9-2 <span>trích từ projects/s09_48_ownership_move_copy/src/main.rs</span></div>
+<pre><code>let s1 = String::from("hello");
+let s2 = s1; // MOVE: quyền sở hữu heap chuyển sang s2, s1 bị vô hiệu
+println!("[1] s2 = {s2}");</code></pre>
+<pre class="term"><code>[1] s2 = hello</code></pre>
+ <p>Thêm một dòng <code>println!("{s1}");</code> sau phép gán, compiler chặn ngay và chỉ rõ từng bước:</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `s1`
+ --&gt; e2.rs:4:16
+  |
+2 |     let s1 = String::from("hello");
+  |         -- move occurs because `s1` has type `String`, which does not implement the `Copy` trait
+3 |     let s2 = s1;
+  |              -- value moved here
+4 |     println!("{s1}");
+  |                ^^ value borrowed here after move
+  |
+help: consider cloning the value if the performance cost is acceptable
+  |
+3 |     let s2 = s1.clone();
+  |                ++++++++</code></pre>
+ <p>Đọc lỗi như đọc truyện: dòng 2 tạo <code>s1</code> (kiểu <code>String</code>, không Copy), dòng 3 "value moved here", dòng 4 bạn lại dùng nó. Gợi ý cuối: muốn có bản riêng thì <code>.clone()</code>.</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 640 250" role="img" aria-label="Trước và sau let s2 = s1: chỉ 3 word trên stack được chép, heap không bị chép">
+  <text x="20" y="22" font-size="13" class="lab">TRƯỚC: let s1 = …</text>
+  <text x="340" y="22" font-size="13" class="lab">SAU: let s2 = s1;</text>
+  <rect x="20" y="40" width="120" height="88" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="30" y="60" font-size="13" style="fill:var(--mute)">s1 (stack)</text>
+  <text x="30" y="82" font-size="14" style="fill:var(--acc)">ptr</text>
+  <text x="30" y="102" font-size="14">len = 5</text>
+  <text x="30" y="120" font-size="14">cap = 5</text>
+  <rect x="190" y="62" width="110" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+  <text x="245" y="88" font-size="16" text-anchor="middle">hello</text>
+  <text x="190" y="120" font-size="12" style="fill:var(--mute)">heap</text>
+  <path d="M70 78 C130 78 150 82 184 82" fill="none" stroke="var(--acc)" stroke-width="3"/>
+  <path d="M176 75 190 82 176 89Z" fill="var(--acc)"/>
+  <line x1="320" y1="20" x2="320" y2="240" stroke="var(--rule)" stroke-width="2"/>
+  <g opacity=".45"><rect x="340" y="40" width="120" height="88" fill="var(--bg)" stroke="var(--mute)" stroke-width="2"/><text x="350" y="60" font-size="13" style="fill:var(--mute)">s1 ✝ vô hiệu</text><text x="350" y="100" font-size="12" style="fill:var(--mute)">không bị drop</text><path d="M346 46 454 122" stroke="var(--mute)" stroke-width="2"/></g>
+  <rect x="340" y="146" width="120" height="88" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/>
+  <text x="350" y="166" font-size="13" style="fill:var(--mute)">s2 (stack)</text>
+  <text x="350" y="188" font-size="14" style="fill:var(--acc)">ptr</text>
+  <text x="350" y="208" font-size="14">len = 5</text>
+  <text x="350" y="226" font-size="14">cap = 5</text>
+  <rect x="510" y="100" width="110" height="40" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+  <text x="565" y="126" font-size="16" text-anchor="middle">hello</text>
+  <text x="510" y="94" font-size="12" style="fill:var(--mute)">heap KHÔNG bị chép</text>
+  <path d="M390 184 C460 184 470 120 504 120" fill="none" stroke="var(--acc)" stroke-width="3"/>
+  <path d="M496 113 510 120 496 127Z" fill="var(--acc)"/>
+  <text x="480" y="236" font-size="12" style="fill:var(--mute)">chỉ chép 3 word trên stack</text>
+ </svg></div><figcaption><b>Hình 9-2.</b> <code>let s2 = s1;</code> chép đúng 3 word (<code>ptr</code>, <code>len</code>, <code>cap</code>): 24 byte trên PC 64-bit, 12 byte trên MCU 32-bit. Căn nhà "hello" không nhúc nhích.</figcaption></figure>
+
+ <h2 id="ch09-3"><small>9.3 <i>· bài 48</i></small>Copy và Clone: photo danh thiếp, xây nhà thứ hai</h2>
+ <p><b>Copy</b> (sao chép) tạo một <b>bản sao hoàn chỉnh</b>: cả biến cũ lẫn biến mới đều dùng được. Kiểu nào implement trait <code>Copy</code> thì được chép <b>tự động</b> khi gán, truyền vào hàm hay trả về.</p>
+ <ul class="notes">
+  <li>Kiểu đơn giản: <code>i32</code>, <code>u8</code>, <code>f64</code>, <code>bool</code>, <code>char</code>…</li>
+  <li>Kiểu ghép mà mọi thành phần đều Copy: tuple <code>(i32, bool)</code>, mảng <code>[i32; 4]</code>, struct có <code>#[derive(Clone, Copy)]</code>.</li>
+ </ul>
+ <div class="lcap">Listing 9-3 <span>trích từ projects/s09_48_ownership_move_copy/src/main.rs</span></div>
+<pre><code>let num1 = 36;
+let num2 = num1; // COPY: i32 implement Copy → tạo bản sao trên stack
+println!("[1] num1 = {num1}, num2 = {num2}  (cả hai đều dùng được)");
+
+#[derive(Debug, Clone, Copy)]
+struct Point {
+    x: i32,
+    ok: bool,
+}
+
+let p1 = Point { x: 1, ok: true }; // chỉ gồm i32 + bool → derive(Copy) được
+let p2 = p1; // COPY
+println!(
+    "[3] p1 = {p1:?}, p2 = {p2:?}  (p1.x = {}, p1.ok = {})",
+    p1.x, p1.ok
+);</code></pre>
+<pre class="term"><code>[1] num1 = 36, num2 = 36  (cả hai đều dùng được)
+[3] p1 = Point { x: 1, ok: true }, p2 = Point { x: 1, ok: true }  (p1.x = 1, p1.ok = true)</code></pre>
+ <p>Struct có một field <code>String</code> thì đừng mơ <code>Copy</code>:</p>
+<pre><code>#[derive(Clone, Copy)]
+struct Named { name: String }</code></pre>
+<pre class="err"><code><span class="e">error[E0204]</span>: the trait `Copy` cannot be implemented for this type
+ --&gt; e4.rs:2:8
+  |
+1 | #[derive(Clone, Copy)]
+  |                 ---- in this derive macro expansion
+2 | struct Named { name: String }
+  |        ^^^^^   ------------ this field does not implement `Copy`</code></pre>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Vì sao String không Copy?</div>
+  <p>Copy chỉ chép các byte trên stack. Với <code>String</code>, chép <code>ptr</code> nghĩa là <b>hai biến trỏ cùng một căn nhà</b>. Rồi cả hai cùng <code>drop</code>: đó là double free. Rust thà cấm còn hơn.</p>
+  <p>Muốn có bản sao thật thì gọi <code>.clone()</code>: <b>deep copy</b> (chép sâu), xin vùng heap mới và chép từng byte. Tốn chi phí, nhưng bạn <b>nhìn thấy</b> chi phí đó ngay trong code, không có chuyện chép ngầm.</p>
+ </div>
+ <p>Chạy thử <code>clone</code> và in địa chỉ heap của hai chuỗi (chạy lẻ, địa chỉ khác nhau mỗi lần):</p>
+<pre><code>let s1 = String::from("hello");
+let s2 = s1.clone();
+println!("s1 = {s1}, s2 = {s2}");
+println!("s1 heap = {:p}, s2 heap = {:p}", s1.as_ptr(), s2.as_ptr());</code></pre>
+<pre class="term"><code>s1 = hello, s2 = hello
+s1 heap = <span class="hl">0x2cbf01a48b0</span>, s2 heap = <span class="hl">0x2cbf01a48d0</span></code></pre>
+ <p class="cap">Hai địa chỉ khác nhau: clone đã xây căn nhà thứ hai. Cả <code>s1</code> và <code>s2</code> đều là chủ, mỗi người một căn.</p>
+
+ <div class="scroll"><table>
+  <tr><th></th><th>Move</th><th>Copy</th><th>Clone</th></tr>
+  <tr><td>Ví dụ kiểu</td><td><code>String</code>, <code>Vec&lt;T&gt;</code>, <code>Box&lt;T&gt;</code>, <code>[String; N]</code>, struct có <code>String</code></td><td><code>i32</code>, <code>f64</code>, <code>bool</code>, <code>char</code>, <code>[i32; N]</code>, <code>(i32, bool)</code>, <code>&amp;T</code></td><td>mọi kiểu implement <code>Clone</code></td></tr>
+  <tr><td>Chép gì</td><td>chỉ phần đầu trên stack</td><td>toàn bộ (vì nhỏ)</td><td>toàn bộ, kể cả heap</td></tr>
+  <tr><td>Biến cũ</td><td>vô hiệu</td><td>vẫn dùng được</td><td>vẫn dùng được</td></tr>
+  <tr><td>Viết thế nào</td><td>ngầm định</td><td>ngầm định</td><td>phải gọi <code>.clone()</code></td></tr>
+ </table></div>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">"Copy dành cho kiểu nằm trên stack": nói cho chính xác</div>
+  <p>Bài giảng tóm tắt Copy là "kiểu đơn giản nằm trên stack". Câu đó đúng với ví dụ, nhưng tiêu chí thật không phải chỗ nằm. Phần đầu 24 byte của <code>String</code> cũng nằm trên stack mà vẫn không Copy. Còn <code>&amp;T</code> trỏ đi chỗ khác mà lại là Copy. Tiêu chí đúng: <b>chép từng bit có an toàn không</b>. Chép mà gây ra hai chủ cùng dọn một tài nguyên (String, Vec, Box) thì không được Copy.</p>
+ </div>
+
+ <h2 id="ch09-4"><small>9.4 <i>· bài 48</i></small>Xem Move, Copy và Clone chạy từng bước</h2>
+ <p>Bấm <b>Bước tiếp</b> để thấy ba kiểu "chép" khác nhau ra sao trong bộ nhớ. Địa chỉ heap rút gọn lấy từ một lần chạy thật trên PC.</p>
+</section>
+
+<div class="sim" id="ch09-sim1"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const heapS=(y,addr,val,o={})=>cell(380,y,190,54,addr,val,{c:'var(--blue)',hl:o.hl,vfs:18,dead:o.dead,deadText:'đã free'});
+const sCell=(y,name,o={})=>cell(30,y,230,58,name,o.val||'ptr …'+(o.a||'4890')+' · len 5 · cap 5',{hl:o.hl,dead:o.dead,deadText:o.deadText||'(đã move, vô hiệu)',vfs:14});
+SIM.mount('ch09-sim1',{
+ title:'Mô phỏng 9-1 · Move, Copy, Clone',sub:'i32 thì photo, String thì sang tên hoặc xây thêm nhà',
+ W:600,H:330,
+ code:['fn main() {','    let num1 = 36;','    let num2 = num1;          // Copy','    let s1 = String::from("hello");','    let s2 = s1;              // Move','    let s3 = s2.clone();      // Clone','    println!("{num1} {num2} {s2} {s3}");','}   // drop s3, rồi s2'],
+ bg:()=>region(20,30,250,290,'STACK')+region(360,30,220,290,'HEAP'),
+ steps:[
+  {l:2,t:'Một con số trên stack',x:'num1 = 36 là i32, 4 byte, nằm gọn trên stack. Không có gì trên heap.',
+   d:()=>cell(30,42,110,54,'num1: i32','36',{hl:1})},
+  {l:3,t:'Copy: photo danh thiếp',x:'i32 implement Copy nên num2 nhận một bản sao riêng. Cả num1 và num2 đều dùng được.',
+   d:()=>cell(30,42,110,54,'num1: i32','36')+cell(150,42,110,54,'num2: i32','36',{hl:1})+txt(205,114,'bản sao độc lập',{a:'middle',fs:12,c:'var(--mute)'})},
+  {l:4,t:'String: sổ đỏ + căn nhà',x:'s1 giữ 3 word trên stack (ptr, len, cap). Chuỗi "hello" nằm trên heap ở …4890.',
+   d:()=>cell(30,42,110,54,'num1: i32','36')+cell(150,42,110,54,'num2: i32','36')+sCell(126,'s1: String',{hl:1})+heapS(130,'…4890 · 5 byte','hello')+arrow(260,155,380,157,'var(--blue)')},
+  {l:5,t:'Move: sang tên',x:'let s2 = s1 chỉ chép 3 word sang s2. Căn nhà ở …4890 đứng yên. s1 bị vô hiệu, dùng lại là E0382.',
+   d:()=>cell(30,42,110,54,'num1: i32','36')+cell(150,42,110,54,'num2: i32','36')+sCell(126,'s1: String',{dead:1})+sCell(196,'s2: String',{hl:1})+heapS(130,'…4890 · 5 byte','hello')+arrow(260,225,380,157,'var(--blue)')},
+  {l:6,t:'Clone: xây căn nhà thứ hai',x:'s2.clone() xin vùng heap MỚI ở …48b0 và chép từng byte. s3 là chủ căn mới, s2 vẫn giữ căn cũ.',
+   d:()=>cell(30,42,110,54,'num1: i32','36')+cell(150,42,110,54,'num2: i32','36')+sCell(126,'s1: String',{dead:1})+sCell(196,'s2: String')+sCell(258,'s3: String',{hl:1,a:'48b0'})+heapS(130,'…4890 · 5 byte','hello')+heapS(240,'…48b0 · 5 byte','hello',{hl:1})+arrow(260,225,380,157,'var(--blue)')+arrow(260,287,380,267,'var(--acc)')},
+  {l:7,t:'In ra',x:'num1, num2, s2, s3 đều hợp lệ. Output thật của chương trình này:',out:'36 36 hello hello',
+   d:()=>cell(30,42,110,54,'num1: i32','36',{hl:1})+cell(150,42,110,54,'num2: i32','36',{hl:1})+sCell(126,'s1: String',{dead:1})+sCell(196,'s2: String',{hl:1})+sCell(258,'s3: String',{hl:1,a:'48b0'})+heapS(130,'…4890 · 5 byte','hello')+heapS(240,'…48b0 · 5 byte','hello')+arrow(260,225,380,157,'var(--blue)')+arrow(260,287,380,267,'var(--acc)')},
+  {l:8,t:'Hết scope: tự dọn',x:'Compiler chèn drop theo thứ tự ngược: s3 trước, rồi s2. Mỗi căn nhà được trả đúng một lần. s1 đã sang tên nên không bị drop. Hai số i32 chỉ biến mất cùng stack frame.',out:'36 36 hello hello',
+   d:()=>txt(145,170,'(stack frame của main đã xong)',{a:'middle',fs:13,c:'var(--mute)'})+heapS(130,'…4890','hello',{dead:1})+heapS(240,'…48b0','hello',{dead:1})+txt(475,214,'drop s2: trả …4890',{a:'middle',fs:12,c:'var(--mute)'})+txt(475,312,'drop s3 (trước): trả …48b0',{a:'middle',fs:12,c:'var(--mute)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <h2 id="ch09-5"><small>9.5 <i>· bài 48</i></small>Đưa quyền sở hữu vào hàm, rồi lấy lại</h2>
+ <p>Truyền một <code>String</code> vào hàm cũng là sang tên. Hàm trở thành chủ. Nếu hàm trả nó về thì quyền sở hữu lại chạy ra ngoài cho biến nhận kết quả. Đây là ví dụ trong bài giảng:</p>
+ <div class="lcap">Listing 9-4 <span>trích từ projects/s09_48_ownership_move_copy/src/main.rs</span></div>
+<pre><code>let s1 = String::from("hello");
+let s2 = takes_and_gives_back(s1); // s1 move VÀO hàm, kết quả move RA cho s2
+// println!("{s1}");
+//     ⛔ error[E0382]: borrow of moved value: `s1`
+println!("[2] s2 = {s2}");
+
+fn takes_and_gives_back(mut s: String) -&gt; String {
+    println!("[2] trong hàm: {s}");
+    s.push_str(" world"); // s là chủ sở hữu (mut) → được sửa
+    s // move ra ngoài
+}</code></pre>
+<pre class="term"><code>[2] trong hàm: hello
+[2] s2 = hello world</code></pre>
+ <p>Để ý chữ <code>mut</code> nằm ở <b>tham số</b> <code>mut s</code>. Chủ mới có quyền quyết định căn nhà có được sửa hay không, dù chủ cũ <code>s1</code> khai báo không có <code>mut</code>.</p>
+</section>
+
+<div class="sim" id="ch09-sim2"></div>
+<script>{
+const {rect,txt,arrow,line,region,cell,hlfill}=SIM;
+const house=(v,meta,o={})=>cell(370,120,200,58,meta,v,{c:'var(--blue)',hl:o.hl,vfs:17,dead:o.dead,deadText:'đã free'});
+const fnFrame=()=>region(20,196,250,124,'STACK · takes_and_gives_back()');
+SIM.mount('ch09-sim2',{
+ title:'Mô phỏng 9-2 · Chuỗi đi vào hàm và quay về',sub:'stack frame của hàm sinh ra rồi biến mất, căn nhà vẫn còn',
+ W:600,H:330,
+ code:['fn main() {','    let s1 = String::from("hello");','    let s2 = takes_and_gives_back(s1);','    println!("[2] s2 = {s2}");','}','','fn takes_and_gives_back(mut s: String) -> String {','    println!("[2] trong hàm: {s}");','    s.push_str(" world");','    s','}'],
+ bg:()=>region(20,30,250,140,'STACK · main()')+region(350,30,230,290,'HEAP'),
+ steps:[
+  {l:2,t:'main tạo s1',x:'s1 là chủ của chuỗi "hello" trên heap: len 5, cap 5. Địa chỉ trong mô phỏng là minh họa.',
+   d:()=>cell(30,44,230,56,'s1: String','ptr · len 5 · cap 5',{hl:1,vfs:14})+house('hello','heap · 5 byte')+arrow(260,72,370,149,'var(--blue)')},
+  {l:[3,7],t:'Gọi hàm = sang tên',x:'s1 move vào tham số s. Một stack frame mới cho hàm được dựng. Từ giờ s1 vô hiệu, căn nhà thuộc về s.',
+   d:()=>fnFrame()+cell(30,44,230,56,'s1: String','',{dead:1,deadText:'(đã move vào hàm)'})+cell(30,214,230,56,'s: String (mut)','ptr · len 5 · cap 5',{hl:1,vfs:14})+house('hello','heap · 5 byte')+arrow(260,242,370,149,'var(--blue)')},
+  {l:8,t:'Hàm đọc chuỗi',x:'Chủ mới in chuỗi ra.',out:'[2] trong hàm: hello',
+   d:()=>fnFrame()+cell(30,44,230,56,'s1: String','',{dead:1,deadText:'(đã move vào hàm)'})+cell(30,214,230,56,'s: String (mut)','ptr · len 5 · cap 5',{vfs:14})+house('hello','heap · 5 byte',{hl:1})+arrow(260,242,370,149,'var(--blue)')},
+  {l:9,t:'Chủ mới sửa nhà',x:'push_str cần 11 byte, cap 5 không đủ nên String xin chỗ rộng hơn. Lần chạy thật: cap 5 → 11, địa chỉ vẫn giữ nguyên vì bộ cấp phát nới được tại chỗ (máy khác có thể đổi địa chỉ).',out:'[2] trong hàm: hello',
+   d:()=>fnFrame()+cell(30,44,230,56,'s1: String','',{dead:1,deadText:'(đã move vào hàm)'})+cell(30,214,230,56,'s: String (mut)','ptr · len 11 · cap 11',{hl:1,vfs:14})+house('hello world','heap · 11 byte',{hl:1})+arrow(260,242,370,149,'var(--blue)')},
+  {l:10,t:'Trả về = sang tên lần nữa',x:'Biểu thức cuối s move RA ngoài. Quyền sở hữu chạy về main, vào s2.',out:'[2] trong hàm: hello',
+   d:()=>fnFrame()+cell(30,44,110,56,'s1','',{dead:1,deadText:'(moved)'})+cell(150,44,110,56,'s2: String','← s',{hl:1,vfs:14})+cell(30,214,230,56,'s: String','',{dead:1,deadText:'(đã move ra ngoài)'})+house('hello world','heap · 11 byte')+arrow(260,72,370,149,'var(--blue)')+line(145,214,200,104,'var(--acc)',{dash:1})},
+  {l:4,t:'Frame của hàm đã biến mất',x:'Hàm kết thúc, stack frame của nó bị hủy. Nhưng căn nhà không bị drop vì chủ của nó giờ là s2.',out:'[2] trong hàm: hello\n[2] s2 = hello world',
+   d:()=>cell(30,44,110,56,'s1','',{dead:1,deadText:'(moved)'})+cell(150,44,110,56,'s2: String','len 11',{hl:1,vfs:14})+house('hello world','heap · 11 byte',{hl:1})+arrow(260,72,370,149,'var(--blue)')+txt(145,250,'(frame của hàm đã hủy)',{a:'middle',fs:13,c:'var(--mute)'})},
+  {l:5,t:'main kết thúc',x:'s2 ra khỏi scope, drop chạy và trả 11 byte heap. Dọn đúng một lần, không cần free.',out:'[2] trong hàm: hello\n[2] s2 = hello world',
+   d:()=>txt(145,110,'(frame của main đã hủy)',{a:'middle',fs:13,c:'var(--mute)'})+house('hello world','heap',{dead:1})}
+ ]
+});
+}</script>
+
+<section class="body">
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Trong C, "ai free?" là chuyện quy ước</div>
+<pre><code>char *takes_and_gives_back(char *s);   /* hàm có free s không? có realloc không?
+                                          người gọi còn dùng s được không?
+                                          chỉ có comment mới trả lời được */</code></pre>
+  <p>Trong Rust, chữ ký <code>fn f(s: String) -&gt; String</code> đã nói hết: hàm <b>lấy</b> quyền sở hữu và <b>trả</b> quyền sở hữu. Không cần đọc comment, không cần đoán.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-tip"/></svg>Mẹo</div>
+ <div class="box tip"><div class="t">Đưa vào rồi trả ra thì hơi vòng vèo</div>
+  <p>Nếu hàm chỉ cần đọc hoặc sửa, cho nó <b>mượn</b> (<code>&amp;s</code>, <code>&amp;mut s</code>, Chương 6) thay vì sang tên đi rồi đòi lại. Mục 9.9 sẽ tổng kết khi nào nên dùng kiểu nào.</p>
+ </div>
+
+ <h2 id="ch09-6"><small>9.6 <i>· bài 48</i></small>Index vào mảng String: lỗi E0508</h2>
+ <p>Với mảng số, lấy một phần tử ra là chép ra, không sao cả:</p>
+<pre><code>let array1 = [5, 6, 7, 8]; // [i32; 4] → phần tử Copy
+let item = array1[1]; // copy số 6 ra
+println!("[4] item = {item}, array1 vẫn nguyên: {array1:?}");</code></pre>
+<pre class="term"><code>[4] item = 6, array1 vẫn nguyên: [5, 6, 7, 8]</code></pre>
+ <p>Nhưng với mảng <code>String</code>, <code>array2[1]</code> sẽ là một cú move. Compiler không cho:</p>
+<pre><code>let array2 = [String::from("foo"), String::from("bar"), String::from("bat")];
+let str_item = array2[1];</code></pre>
+<pre class="err"><code><span class="e">error[E0508]</span>: cannot move out of type `[String; 3]`, a non-copy array
+ --&gt; e3.rs:3:20
+  |
+3 |     let str_item = array2[1];
+  |                    ^^^^^^^^^
+  |                    |
+  |                    cannot move out of here
+  |                    move occurs because `array2[_]` has type `String`, which does not implement the `Copy` trait
+  |
+help: consider borrowing here
+  |
+3 |     let str_item = &amp;array2[1];
+  |                    +
+help: consider cloning the value if the performance cost is acceptable
+  |
+3 |     let str_item = array2[1].clone();
+  |                             ++++++++</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 150" role="img" aria-label="Mảng array2 có lỗ hổng ở giữa nếu cho move phần tử 1 ra">
+  <text x="20" y="24" font-size="13" class="lab">NẾU RUST CHO MOVE array2[1] RA</text>
+  <rect x="20" y="40" width="130" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="85" y="74" font-size="16" text-anchor="middle">"foo"</text>
+  <rect x="150" y="40" width="130" height="56" fill="var(--tint)" stroke="#d13b1a" stroke-width="3" stroke-dasharray="6 5"/>
+  <text x="215" y="74" font-size="16" text-anchor="middle" style="fill:#d13b1a">✝ ??</text>
+  <rect x="280" y="40" width="130" height="56" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>
+  <text x="345" y="74" font-size="16" text-anchor="middle">"bat"</text>
+  <text x="430" y="62" font-size="13" style="fill:var(--mute)">lỗ hổng giữa mảng:</text>
+  <text x="430" y="82" font-size="13" style="fill:var(--mute)">lúc drop mảng, ô 1</text>
+  <text x="430" y="102" font-size="13" style="fill:var(--mute)">có dọn hay không?</text>
+  <text x="20" y="132" font-size="13" style="fill:var(--mute)">Rust chỉ cho: &amp;array2[1] (mượn) hoặc array2[1].clone() (bản riêng)</text>
+ </svg></div><figcaption><b>Hình 9-3.</b> Cho move một phần tử ra thì mảng có "lỗ thủng". Rust sẽ phải theo dõi từng ô lúc chạy xem ô nào còn sống. Thay vào đó, nó cấm luôn.</figcaption></figure>
+ <p>Cách sửa đúng như compiler gợi ý: <b>mượn</b>.</p>
+<pre><code>let str_item = &amp;array2[1]; // ✅ MƯỢN thay vì lấy quyền sở hữu — str_item: &amp;String
+println!("[4] str_item = {str_item}");</code></pre>
+<pre class="term"><code>[4] str_item = bar</code></pre>
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Index vào đồ có heap thì mượn</div>
+  <p>Mảng <code>String</code>, <code>Vec&lt;String&gt;</code>, mảng struct… index vào thì viết <code>&amp;arr[i]</code>. Cần bản riêng thì <code>arr[i].clone()</code>.</p>
+ </div>
+
+ <h2 id="ch09-7"><small>9.7 <i>· bài 48</i></small>Vòng for "ăn" mất mảng</h2>
+ <p><code>for s in words</code> lấy <b>từng phần tử theo giá trị</b>: mỗi <code>String</code> bị move vào <code>s</code>, nên sau vòng lặp mảng bị tiêu thụ sạch. Muốn giữ mảng, lặp qua <code>&amp;words</code>.</p>
+ <div class="lcap">Listing 9-5 <span>trích từ projects/s09_48_ownership_move_copy/src/main.rs</span></div>
+<pre><code>let words = [String::from("foo"), String::from("bar")];
+for s in &amp;words {
+    // s: &amp;String — chỉ mượn
+    print!("[5] {s} ");
+}
+println!("→ sau vòng lặp words vẫn dùng được: {words:?}");
+for s in words {
+    // s: String — mỗi phần tử bị MOVE vào s, mảng bị "tiêu thụ"
+    print!("[5] {s} ");
+}
+println!();</code></pre>
+<pre class="term"><code>[5] foo [5] bar → sau vòng lặp words vẫn dùng được: ["foo", "bar"]
+[5] foo [5] bar </code></pre>
+ <p>Thêm <code>println!("{:?}", words);</code> sau vòng lặp thứ hai, lỗi E0382 xuất hiện. Compiler còn giải thích luôn <i>vì sao</i> vòng <code>for</code> lại move:</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `words`
+   --&gt; e6.rs:4:22
+    |
+  2 |     let words = [String::from("foo"), String::from("bar")];
+    |         ----- move occurs because `words` has type `[String; 2]`, which does not implement the `Copy` trait
+  3 |     for s in words { print!("{s} "); }
+    |              ----- `words` moved due to this implicit call to `.into_iter()`
+  4 |     println!("{:?}", words);
+    |                      ^^^^^ value borrowed here after move
+    |
+note: the `for` loop is desugared into a call to `std::iter::IntoIterator::into_iter`, which takes ownership of the receiver `self`, which moves `words`
+…
+help: consider iterating over a slice of the `[String; 2]`'s content to avoid moving into the `for` loop
+    |
+  3 |     for s in &amp;words { print!("{s} "); }
+    |              +</code></pre>
+ <div class="scroll"><table>
+  <tr><th>Viết</th><th>Kiểu của phần tử</th><th>Sau vòng lặp</th></tr>
+  <tr><td><code>for x in arr</code></td><td><code>String</code> (move)</td><td>mảng bị tiêu thụ</td></tr>
+  <tr><td><code>for x in &amp;arr</code></td><td><code>&amp;String</code> (mượn đọc)</td><td>mảng còn nguyên</td></tr>
+  <tr><td><code>for x in &amp;mut arr</code></td><td><code>&amp;mut String</code> (mượn để sửa)</td><td>mảng còn, có thể đã bị sửa</td></tr>
+ </table></div>
+ <p>Trong vòng lặp, <code>println!("{s}")</code> hay <code>println!("{}", *s)</code> đều được, vì <code>println!</code> tự dereference.</p>
+
+ <h2 id="ch09-8"><small>9.8 <i>· bài 48</i></small>Tham chiếu đọc thì Copy, tham chiếu ghi thì Move</h2>
+ <p>Tham chiếu cũng là một giá trị, nên nó cũng phải chọn phe Copy hoặc Move. Và hai loại tham chiếu chọn hai phe khác nhau:</p>
+ <div class="lcap">Listing 9-6 <span>trích từ projects/s09_48_ownership_move_copy/src/main.rs</span></div>
+<pre><code>let message = String::from("hi");
+let ref1 = &amp;message;
+let ref2 = ref1; // COPY tham chiếu bất biến: cả hai vẫn dùng được
+println!(
+    "[6] ref1 = {ref1}, ref2 = {ref2}, ref1 == ref2? {}",
+    ref1 == ref2
+);
+
+let mut message = String::from("hi");
+let ref1 = &amp;mut message;
+let ref2 = ref1; // MOVE tham chiếu khả biến: ref1 hết hiệu lực
+ref2.push('!');
+println!("[6] ref2 = {ref2}");</code></pre>
+<pre class="term"><code>[6] ref1 = hi, ref2 = hi, ref1 == ref2? true
+[6] ref2 = hi!</code></pre>
+ <p>Thử dùng lại <code>ref1</code> sau khi nó đã chuyển cho <code>ref2</code>:</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `ref1`
+ --&gt; e7.rs:5:16
+  |
+3 |     let ref1 = &amp;mut message;
+  |         ---- move occurs because `ref1` has type `&amp;mut String`, which does not implement the `Copy` trait
+4 |     let ref2 = ref1;
+  |                ---- value moved here
+5 |     println!("{ref1}");
+  |                ^^^^ value borrowed here after move</code></pre>
+ <p>Vì sao lại lệch nhau như thế? Đây chính là luật <b>"nhiều người đọc HOẶC một người ghi"</b> của Chương 6:</p>
+ <ul class="notes">
+  <li>Nhân bản <code>&amp;T</code> chỉ là thêm một người đọc: vô hại, nên cho Copy.</li>
+  <li>Nếu <code>&amp;mut T</code> được Copy, sẽ có <b>hai người ghi cùng lúc</b> (data race). Nên nó phải Move: chìa khóa phòng chỉ có một chiếc, đưa cho người khác là mình hết giữ.</li>
+ </ul>
+ <p>Tài liệu chuẩn <code>std::primitive.reference</code> (slide trang 212) liệt kê: <code>&amp;T</code> implement <code>Copy</code>, <code>Clone</code>…, còn <code>&amp;mut T</code> <b>không có</b> <code>Copy</code>.</p>
+
+ <h2 id="ch09-9"><small>9.9 <i>· bài 49</i></small>Call by value và call by reference</h2>
+ <p>Bài 49 đem ownership vào chuyện truyền tham số. Có hai cách:</p>
+ <div class="scroll"><table>
+  <tr><th></th><th>Call by value</th><th>Call by reference</th></tr>
+  <tr><td>Truyền gì</td><td><b>giá trị</b> (copy, hoặc move nếu không Copy)</td><td><b>tham chiếu</b> <code>&amp;x</code> / <code>&amp;mut x</code></td></tr>
+  <tr><td>Sửa trong hàm có ảnh hưởng bản gốc?</td><td>không (sửa bản copy)</td><td><code>&amp;</code>: chỉ đọc · <code>&amp;mut</code>: <b>sửa được bản gốc</b></td></tr>
+  <tr><td>Ownership</td><td>Copy: giữ nguyên · không Copy: <b>move vào hàm</b></td><td><b>không</b> lấy quyền sở hữu, chỉ mượn</td></tr>
+  <tr><td>Chi phí</td><td>chép toàn bộ dữ liệu vào stack frame của hàm</td><td>chỉ một con trỏ (hoặc fat pointer)</td></tr>
+  <tr><td>C tương đương</td><td><code>void f(struct S s)</code></td><td><code>void f(const S *s)</code> / <code>void f(S *s)</code></td></tr>
+ </table></div>
+ <p>Ví dụ trên slide, cũng là bài tập giảng viên giao: tìm giá trị lớn nhất theo hai cách.</p>
+ <div class="lcap">Listing 9-7 <span>trích từ projects/s09_49_call_by_value_reference/src/main.rs</span></div>
+<pre><code>let arr = [10, 20, 30, 40, 50];
+
+// Call by value: CẢ MẢNG được copy vào tham số (mảng i32 là Copy)
+let max_value = find_greatest_value_by_value(arr);
+println!("[1] Maximum value by value: {max_value}");
+
+// Call by reference: chỉ truyền tham chiếu (fat pointer 16 byte), không copy dữ liệu
+let max_value = find_greatest_value_by_reference(&amp;arr);
+println!("[1] Maximum value by reference: {max_value}");
+println!("[1] arr sau 2 lời gọi: {arr:?}  (không đổi)");
+println!(
+    "[1] Kích thước truyền vào: by value = {} byte, by reference = {} byte",
+    size_of::&lt;[i32; 5]&gt;(),
+    size_of::&lt;&amp;[i32]&gt;()
+);
+
+/// Nhận NGUYÊN MẢNG (bản copy) — bài tập của giảng viên
+fn find_greatest_value_by_value(arr: [i32; 5]) -&gt; i32 {
+    let mut max = arr[0];
+    for n in arr {
+        if n &gt; max {
+            max = n;
+        }
+    }
+    max
+}
+
+/// Nhận THAM CHIẾU tới mảng (slice) — dùng được cho mảng mọi độ dài
+fn find_greatest_value_by_reference(arr: &amp;[i32]) -&gt; i32 {
+    let mut max = arr[0];
+    for &amp;n in arr {
+        // pattern &amp;n: lấy luôn giá trị i32 (Bài 30)
+        if n &gt; max {
+            max = n;
+        }
+    }
+    max
+}</code></pre>
+ <p class="run">Chạy thử:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s09_49_call_by_value_reference
+[1] Maximum value by value: 50
+[1] Maximum value by reference: 50
+[1] arr sau 2 lời gọi: [10, 20, 30, 40, 50]  (không đổi)
+<span class="hl">[1] Kích thước truyền vào: by value = 20 byte, by reference = 16 byte</span></code></pre>
+ <p>Trong thực tế, <code>arr.iter().max()</code> làm việc này trong một dòng (trả về <code>Option</code>, Bài 31).</p>
+
+ <figure><div class="figwrap"><svg viewBox="0 0 640 220" role="img" aria-label="Call by value chép cả mảng vào frame của hàm; call by reference chỉ truyền ptr và len">
+  <text x="20" y="22" font-size="13" class="lab">CALL BY VALUE</text>
+  <text x="340" y="22" font-size="13" class="lab">CALL BY REFERENCE</text>
+  <text x="20" y="54" font-size="13" style="fill:var(--mute)">main()</text>
+  <g font-size="14"><rect x="80" y="36" width="200" height="28" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="180" y="55" text-anchor="middle">10 | 20 | 30 | 40 | 50</text></g>
+  <path d="M180 66 L180 120" stroke="var(--acc)" stroke-width="3"/><path d="M173 110 180 124 187 110Z" fill="var(--acc)"/>
+  <text x="190" y="98" font-size="12" style="fill:var(--acc)">chép 20 byte</text>
+  <text x="20" y="146" font-size="13" style="fill:var(--mute)">f()</text>
+  <rect x="80" y="128" width="200" height="28" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="180" y="147" font-size="14" text-anchor="middle">10 | 20 | 30 | 40 | 50</text>
+  <text x="80" y="180" font-size="12" style="fill:var(--mute)">bản riêng, sửa không ảnh hưởng main</text>
+  <line x1="320" y1="20" x2="320" y2="210" stroke="var(--rule)" stroke-width="2"/>
+  <text x="340" y="54" font-size="13" style="fill:var(--mute)">main()</text>
+  <rect x="400" y="36" width="200" height="28" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="500" y="55" font-size="14" text-anchor="middle">10 | 20 | 30 | 40 | 50</text>
+  <text x="340" y="146" font-size="13" style="fill:var(--mute)">f()</text>
+  <rect x="400" y="128" width="140" height="28" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/><text x="470" y="147" font-size="14" text-anchor="middle">ptr | len = 5</text>
+  <path d="M440 126 C440 96 460 90 460 70" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M453 78 460 64 467 78Z" fill="var(--blue)"/>
+  <text x="400" y="180" font-size="12" style="fill:var(--mute)">&amp;[i32]: fat pointer 16 byte (8 trên MCU 32-bit)</text>
+ </svg></div><figcaption><b>Hình 9-4.</b> Trái: cả mảng được chép vào stack frame của hàm. Phải: hàm chỉ nhận một fat pointer trỏ về mảng gốc của <code>main</code>.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Buffer 1 KB truyền by value = tự bắn vào chân</div>
+  <p>Với mảng 5 số, 20 byte hay 16 byte gần như ngang nhau. Nhưng nếu là buffer 1 KB, call by value nghĩa là <b>chép 1024 byte lên stack</b> mỗi lần gọi hàm. Task FreeRTOS cấu hình 2 KB stack sẽ tràn rất nhanh, và lỗi thường chỉ lộ ra khi có ngắt chen vào đúng lúc. Buffer lớn: luôn truyền <code>&amp;[u8]</code> hoặc <code>&amp;mut [u8]</code>.</p>
+ </div>
+
+ <p>Hàm muốn <b>sửa</b> mảng của người gọi thì phải nhận <code>&amp;mut</code>. Nhận by value thì chỉ sửa bản copy:</p>
+<pre><code>let mut data = [1, 2, 3];
+zero_by_value(data);
+println!("[2] sau zero_by_value:     {data:?}");
+zero_by_mut_reference(&amp;mut data);
+println!("[2] sau zero_by_mut_reference: {data:?}");
+
+fn zero_by_value(mut arr: [i32; 3]) {
+    arr[0] = 0; // sửa BẢN COPY
+    println!("[2]   trong zero_by_value: {arr:?}");
+}
+
+fn zero_by_mut_reference(arr: &amp;mut [i32]) {
+    arr[0] = 0; // sửa MẢNG GỐC qua tham chiếu
+}</code></pre>
+<pre class="term"><code>[2]   trong zero_by_value: [0, 2, 3]
+[2] sau zero_by_value:     <span class="hl">[1, 2, 3]</span>
+[2] sau zero_by_mut_reference: <span class="hl">[0, 2, 3]</span></code></pre>
+ <p>Với <code>String</code> (không Copy), call by value là <b>move</b>: hàm thành chủ và drop chuỗi khi hàm kết thúc.</p>
+<pre><code>let s = String::from("firmware v1");
+print_len_by_ref(&amp;s); // mượn
+println!("[2] s vẫn dùng được: {s}");
+consume(s); // move
+// println!("{s}");
+//     ⛔ error[E0382]: borrow of moved value: `s`
+
+fn print_len_by_ref(s: &amp;str) {
+    println!("[2] độ dài (mượn): {}", s.len());
+}
+
+fn consume(s: String) {
+    println!("[2] consume nhận quyền sở hữu: {s} → drop khi hàm kết thúc");
+}</code></pre>
+<pre class="term"><code>[2] độ dài (mượn): 11
+[2] s vẫn dùng được: firmware v1
+[2] consume nhận quyền sở hữu: firmware v1 → drop khi hàm kết thúc</code></pre>
+
+ <div class="rail"><svg><use href="#i-pin"/></svg>Ghi nhớ</div>
+ <div class="box r"><div class="t">Chọn kiểu tham số thế nào (bổ sung)</div>
+  <div class="scroll"><table>
+   <tr><th>Hàm cần</th><th>Kiểu tham số</th></tr>
+   <tr><td>Chỉ đọc</td><td><code>&amp;T</code> (<code>&amp;str</code>, <code>&amp;[T]</code>)</td></tr>
+   <tr><td>Sửa dữ liệu của người gọi</td><td><code>&amp;mut T</code></td></tr>
+   <tr><td>Giữ lại hoặc tiêu thụ dữ liệu</td><td><code>T</code> (nhận quyền sở hữu)</td></tr>
+   <tr><td>Kiểu nhỏ, là Copy (<code>u32</code>, <code>bool</code>, struct cấu hình nhỏ)</td><td><code>T</code></td></tr>
+  </table></div>
+ </div>
+
+ <h2 id="ch09-10"><small>9.10 <i>· bài 49</i></small>Tham chiếu tới tham chiếu</h2>
+ <p>Một tham chiếu cũng là giá trị, nên bạn có thể mượn tiếp nó: <code>&amp;&amp;i32</code>, <code>&amp;&amp;&amp;i32</code>…</p>
+<pre><code>let a = 42;
+let ref1 = &amp;a; // &amp;i32
+let ref2 = &amp;ref1; // &amp;&amp;i32
+let ref3 = &amp;ref2; // &amp;&amp;&amp;i32
+println!("[3] {ref1} {ref2} {ref3}  (println! tự dereference mọi cấp)");
+println!("[3] {} {} {}", *ref1, **ref2, ***ref3); // dereference tường minh
+println!(
+    "[3] kiểu: {}, {}, {}",
+    std::any::type_name_of_val(&amp;ref1),
+    std::any::type_name_of_val(&amp;ref2),
+    std::any::type_name_of_val(&amp;ref3)
+);
+println!("[3] địa chỉ a = {:p}, ref2 trỏ tới ref1 ở {:p}", ref1, ref2);</code></pre>
+<pre class="term"><code>[3] 42 42 42  (println! tự dereference mọi cấp)
+[3] 42 42 42
+[3] kiểu: &amp;i32, &amp;&amp;i32, &amp;&amp;&amp;i32
+[3] địa chỉ a = 0xc14b9ff76c, ref2 trỏ tới ref1 ở 0xc14b9ff770</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 600 110" role="img" aria-label="ref3 trỏ tới ref2, ref2 trỏ tới ref1, ref1 trỏ tới a bằng 42">
+  <g font-size="15">
+   <rect x="20" y="30" width="110" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="75" y="58" text-anchor="middle">ref3</text>
+   <rect x="170" y="30" width="110" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="225" y="58" text-anchor="middle">ref2</text>
+   <rect x="320" y="30" width="110" height="44" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><text x="375" y="58" text-anchor="middle">ref1</text>
+   <rect x="470" y="30" width="110" height="44" fill="var(--bg)" stroke="var(--acc)" stroke-width="3"/><text x="525" y="58" text-anchor="middle" font-weight="600">a = 42</text>
+  </g>
+  <path d="M130 52 L164 52" stroke="var(--acc)" stroke-width="3"/><path d="M158 46 170 52 158 58Z" fill="var(--acc)"/>
+  <path d="M280 52 L314 52" stroke="var(--acc)" stroke-width="3"/><path d="M308 46 320 52 308 58Z" fill="var(--acc)"/>
+  <path d="M430 52 L464 52" stroke="var(--acc)" stroke-width="3"/><path d="M458 46 470 52 458 58Z" fill="var(--acc)"/>
+  <g font-size="13"><text x="75" y="96" text-anchor="middle" style="fill:var(--mute)">&amp;&amp;&amp;i32</text><text x="225" y="96" text-anchor="middle" style="fill:var(--mute)">&amp;&amp;i32</text><text x="375" y="96" text-anchor="middle" style="fill:var(--mute)">&amp;i32</text><text x="525" y="96" text-anchor="middle" style="fill:var(--mute)">i32</text></g>
+ </svg></div><figcaption><b>Hình 9-5.</b> Chuỗi tham chiếu. <code>***ref3</code> đi qua ba mũi tên để tới 42. <code>println!</code> tự đi hết cho bạn.</figcaption></figure>
+ <ul class="notes">
+  <li><code>println!("{ref3}")</code> in ra <b>42</b>, không in địa chỉ: <code>println!</code> tự dereference mọi cấp.</li>
+  <li>Muốn xem địa chỉ thì dùng <code>{:p}</code> (Chương 6). Địa chỉ khác nhau mỗi lần chạy.</li>
+ </ul>
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Giống int **pp, nhưng không bao giờ treo</div>
+  <p><code>&amp;&amp;i32</code> giống <code>int **pp</code> trong C. Khác biệt: tham chiếu Rust không bao giờ NULL và không bao giờ trỏ vào vùng đã giải phóng, nên <code>***ref3</code> luôn an toàn.</p>
+ </div>
+
+ <h2 id="ch09-11"><small>9.11 <i>· bài 49</i></small>So sánh tham chiếu là so giá trị</h2>
+<pre><code>let x = 42;
+let x_ref = &amp;x;
+let y = 42;
+let y_ref = &amp;y;
+if x_ref == y_ref {
+    // = *x_ref == *y_ref → 42 == 42
+    println!("[4] values are the same");
+}
+println!(
+    "[4] cùng địa chỉ? std::ptr::eq = {}",
+    std::ptr::eq(x_ref, y_ref)
+); // muốn so địa chỉ thì phải nói rõ
+
+let x_ref_2 = &amp;x_ref; // &amp;&amp;i32
+if x_ref == *x_ref_2 {
+    // &amp;i32 == &amp;i32 ✅
+    println!("[4] x_ref == *x_ref_2");
+}</code></pre>
+<pre class="term"><code>[4] values are the same
+[4] cùng địa chỉ? std::ptr::eq = false
+[4] x_ref == *x_ref_2</code></pre>
+ <p><code>x_ref == y_ref</code> so <b>42 với 42</b>, không so địa chỉ. Luật này áp dụng cho mọi toán tử <code>== != &lt; &gt; &lt;= &gt;=</code>.</p>
+ <div class="rail"><svg><use href="#i-warn"/></svg>Cảnh báo</div>
+ <div class="box w"><div class="t">Ngược hẳn với C!</div>
+  <p>Trong C, <code>if (px == py)</code> so <b>địa chỉ</b>. Trong Rust, <code>x_ref == y_ref</code> so <b>giá trị</b>. Muốn so địa chỉ phải viết rõ <code>std::ptr::eq(x_ref, y_ref)</code> (bổ sung; output ở trên là <code>false</code> vì <code>x</code>, <code>y</code> là hai biến khác nhau). Code C port sang mà giữ nguyên ý "so con trỏ" sẽ cho kết quả khác.</p>
+ </div>
+ <p>Hai vế phải <b>cùng số cấp</b> tham chiếu. Đem <code>&amp;i32</code> so với <code>&amp;&amp;i32</code> là bị chặn:</p>
+<pre class="err"><code><span class="e">error[E0277]</span>: can't compare `{integer}` with `&amp;{integer}`
+ --&gt; e5.rs:5:14
+  |
+5 |     if x_ref == x_ref_2 { }
+  |              ^^ no implementation for `{integer} == &amp;{integer}`
+  |
+  = help: the trait `PartialEq&lt;&amp;{integer}&gt;` is not implemented for `{integer}`
+  = note: required for `&amp;{integer}` to implement `PartialEq&lt;&amp;&amp;{integer}&gt;`
+help: consider dereferencing here
+  |
+5 |     if x_ref == *x_ref_2 { }
+  |                 +</code></pre>
+ <p>Sửa: thêm một dấu <code>*</code> cho vế "sâu" hơn, như compiler gợi ý.</p>
+
+ <h2 id="ch09-12"><small>9.12</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 9-1: Đoạn nào compile được?</div>
+<pre><code>// (a)
+let a = [1, 2, 3]; let b = a; println!("{a:?} {b:?}");
+// (b)
+let v = vec![1, 2, 3]; let w = v; println!("{v:?} {w:?}");
+// (c)
+let t = (5, 'x', true); let u = t; println!("{t:?} {u:?}");</code></pre>
+  <div class="sol">Lời giải</div>
+  <p>(a) được, vì <code>[i32; 3]</code> là Copy. (c) được, vì tuple gồm toàn kiểu Copy. Output của (a) và (c):</p>
+<pre class="term"><code>[1, 2, 3] [1, 2, 3]
+(5, 'x', true) (5, 'x', true)</code></pre>
+  <p>(b) lỗi, vì <code>Vec</code> giữ dữ liệu trên heap nên bị move:</p>
+<pre class="err"><code><span class="e">error[E0382]</span>: borrow of moved value: `v`
+ --&gt; e1.rs:2:50
+  |
+2 |     let v = vec![1, 2, 3]; let w = v; println!("{v:?} {w:?}");
+  |         -                          -             ^ value borrowed here after move
+  |         |                          |
+  |         |                          value moved here
+  |         move occurs because `v` has type `Vec&lt;i32&gt;`, which does not implement the `Copy` trait</code></pre>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 9-2: Cấu hình UART dùng nhiều lần (embedded)</div>
+  <p>Có <code>struct UartConfig { baud: u32, parity: bool, stop_bits: u8 }</code> và hàm <code>fn apply(cfg: UartConfig)</code>. Gọi <code>apply(cfg)</code> hai lần với cùng <code>cfg</code> thì lần hai bị E0382. Sửa thế nào?</p>
+  <div class="sol">Lời giải</div>
+  <p>Mọi field đều là Copy, nên thêm <code>#[derive(Clone, Copy)]</code>. Struct cấu hình nhỏ chỉ gồm số và bool thì Copy là hợp lý, giống truyền struct theo giá trị trong C. (Cách khác: đổi hàm thành <code>fn apply(cfg: &amp;UartConfig)</code>.)</p>
+<pre><code>#[derive(Debug, Clone, Copy)]
+struct UartConfig { baud: u32, parity: bool, stop_bits: u8 }
+
+fn apply(cfg: UartConfig) {
+    println!("apply: baud={} parity={} stop={}", cfg.baud, cfg.parity, cfg.stop_bits);
+}
+
+let cfg = UartConfig { baud: 115200, parity: false, stop_bits: 1 };
+apply(cfg);
+apply(cfg);</code></pre>
+<pre class="term"><code>apply: baud=115200 parity=false stop=1
+apply: baud=115200 parity=false stop=1</code></pre>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 9-3: Lấy phần tử đầu mà không phá mảng</div>
+  <p>Có <code>let names = [String::from("a"), String::from("b")];</code>. Lấy phần tử đầu sao cho <code>names</code> vẫn dùng được sau đó.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>let names = [String::from("a"), String::from("b")];
+let first = &amp;names[0];               // mượn
+let first_owned = names[0].clone();  // bản sao riêng
+println!("first = {first}, first_owned = {first_owned}, names = {names:?}");</code></pre>
+<pre class="term"><code>first = a, first_owned = a, names = ["a", "b"]</code></pre>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 9-4: Nhân đôi tại chỗ</div>
+  <p>Viết <code>fn double_all(arr: &amp;mut [i32])</code> nhân đôi mọi phần tử. Gọi với <code>[1, 2, 3]</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn double_all(arr: &amp;mut [i32]) {
+    for x in arr.iter_mut() { *x *= 2; }   // hoặc: for x in arr { *x *= 2; }
+}
+
+let mut arr = [1, 2, 3];
+double_all(&amp;mut arr);
+println!("{arr:?}");</code></pre>
+<pre class="term"><code>[2, 4, 6]</code></pre>
+ </div>
+
+ <div class="try"><div class="t">✎ Thử sức 9-5: Checksum frame UART (embedded)</div>
+  <p>Hàm tính checksum (tổng các byte, quay vòng) cho frame UART. Nên khai báo <code>fn checksum(frame: [u8; 256]) -&gt; u8</code> hay <code>fn checksum(frame: &amp;[u8]) -&gt; u8</code>?</p>
+  <div class="sol">Lời giải</div>
+  <p>Dùng <code>&amp;[u8]</code>: không chép 256 byte lên stack, và nhận được frame <b>mọi độ dài</b>.</p>
+<pre><code>fn checksum(frame: &amp;[u8]) -&gt; u8 {
+    let mut sum: u8 = 0;
+    for &amp;b in frame { sum = sum.wrapping_add(b); }   // wrapping: cố ý quay vòng (Bài 19)
+    sum
+}
+
+let frame = [0x10u8, 0x20, 0xF0, 0x05];
+println!("checksum = 0x{:02X}", checksum(&amp;frame));
+let big = [0xFFu8; 256];
+println!("checksum 256 byte 0xFF = 0x{:02X}", checksum(&amp;big));</code></pre>
+<pre class="term"><code>checksum = 0x25
+checksum 256 byte 0xFF = 0x00</code></pre>
+  <p>0x10 + 0x20 + 0xF0 + 0x05 = 0x125, bỏ phần tràn còn 0x25. Hàm nhận được cả mảng 4 byte lẫn 256 byte.</p>
+ </div>
+
+ <h2 id="ch09-13"><small>9.13</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>let n2 = n1;</code> với <code>n1: i32</code>: chuyện gì xảy ra? <span class="o">A. Move · B. Copy</span></li>
+  <li>Vì sao <code>String</code> không implement <code>Copy</code>? <span class="o">A. Thư viện quên implement · B. Chép stack thì hai biến trỏ cùng heap, rồi double free</span></li>
+  <li><code>let x = array_of_strings[0];</code> báo lỗi gì? <span class="o">A. E0382 · B. E0508 cannot move out of … a non-copy array</span></li>
+  <li>Sau <code>for s in words { }</code> (<code>words: [String; 3]</code>), <code>words</code> thế nào? <span class="o">A. Vẫn dùng được · B. Bị tiêu thụ, dùng nữa là E0382</span></li>
+  <li><code>let r2 = r1;</code> với <code>r1: &amp;mut String</code>? <span class="o">A. Copy · B. Move</span></li>
+  <li>Struct <code>{ id: u32, name: String }</code> có <code>derive(Copy)</code> được không? <span class="o">A. Được · B. Không, E0204</span></li>
+  <li><code>fn f(mut a: [i32; 3]) { a[0] = 9; }</code>. Sau <code>f(arr)</code>, <code>arr[0]</code> có thành 9 không? <span class="o">A. Có · B. Không, hàm sửa bản copy</span></li>
+  <li><code>let r = &amp;&amp;&amp;5; println!("{r}");</code> in ra gì? <span class="o">A. Một địa chỉ · B. <code>5</code></span></li>
+  <li><code>x_ref == y_ref</code> với hai <code>&amp;i32</code> trỏ tới hai biến khác nhau cùng giá trị 42? <span class="o">A. <code>false</code> vì khác địa chỉ · B. <code>true</code> vì so giá trị</span></li>
+  <li>Muốn hàm <b>sửa được</b> mảng của người gọi thì tham số kiểu gì? <span class="o">A. <code>[i32; N]</code> · B. <code>&amp;[i32]</code> · C. <code>&amp;mut [i32]</code></span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td><code>i32</code> implement Copy</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Muốn bản sao thật phải <code>.clone()</code> tường minh</td></tr>
+  <tr><td>3</td><td><b>B</b></td><td>Phải mượn <code>&amp;array[0]</code> hoặc <code>.clone()</code></td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>Dùng <code>for s in &amp;words</code> để chỉ mượn</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Đảm bảo chỉ có một người ghi</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td>Field <code>String</code> không phải Copy</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Call by value, mảng <code>i32</code> là Copy</td></tr>
+  <tr><td>8</td><td><b>B</b></td><td><code>println!</code> tự dereference mọi cấp</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td>Khác C! So địa chỉ thì dùng <code>std::ptr::eq</code></td></tr>
+  <tr><td>10</td><td><b>C</b></td><td><code>&amp;[i32]</code> chỉ đọc được</td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Mỗi giá trị <b>một owner</b>. Owner ra khỏi scope thì compiler tự chèn <code>drop</code>. (<code>Rc</code>/<code>Arc</code> là ngoại lệ, học sau.)</li>
+   <li><b>Move</b>: kiểu có heap, không Copy (<code>String</code>, <code>Vec</code>, <code>[String; N]</code>). Gán, truyền hàm, return đều sang tên. Dùng chủ cũ là <code>E0382</code>.</li>
+   <li><b>Copy</b>: <code>i32</code>, <code>bool</code>, <code>char</code>, <code>f64</code>, mảng/tuple/struct toàn Copy (<code>#[derive(Clone, Copy)]</code>). Struct có <code>String</code> không Copy được (<code>E0204</code>).</li>
+   <li><b>Clone</b>: deep copy tường minh, chi phí nhìn thấy được.</li>
+   <li>Mảng không Copy: <code>arr[i]</code> là <code>E0508</code>, dùng <code>&amp;arr[i]</code>. <code>for x in arr</code> tiêu thụ, <code>for x in &amp;arr</code> chỉ mượn.</li>
+   <li><code>&amp;T</code> Copy, <code>&amp;mut T</code> Move. So sánh tham chiếu là so <b>giá trị</b>, phải cùng số cấp.</li>
+   <li>Đọc thì <code>&amp;T</code>, sửa thì <code>&amp;mut T</code>, giữ thì <code>T</code>. Buffer lớn đừng truyền by value.</li>
+   <li>Double free, use-after-free, leak do quên <code>free</code>: không thể xảy ra trong safe Rust.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 9</span><span>Tiếp theo: Vòng lặp · Udemy bài 50</span></div>
+</div></div>
+</section>

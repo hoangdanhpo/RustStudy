@@ -1,0 +1,740 @@
+<section class="chapter" id="ch16" data-title="Generics: một khuôn, nhiều kiểu">
+<div class="band"><div class="page">
+<div class="head"><span>Phần IV · Viết code chắc chắn</span><span>Udemy bài 105–108</span></div>
+<section class="opener">
+ <div>
+  <div class="num">Chương 16</div>
+  <h1>Generics: một cái khuôn, bao nhiêu bánh cũng đúc</h1>
+  <p class="orig">Generics</p>
+  <div class="inchap"><b>Trong chương này</b>
+   <ul>
+    <li>Biến hàm chỉ nhận <code>&amp;[i32]</code> thành hàm nhận mọi <code>&amp;[T]</code>, đi theo từng lỗi compiler</li>
+    <li><b>Trait bound</b>: "nguyên liệu phải đạt chuẩn" <code>T: PartialOrd + Copy</code> và mệnh đề <code>where</code></li>
+    <li><b>Monomorphization</b>: vì sao generic chạy nhanh như code viết tay, và vì sao flash lại phình</li>
+    <li>Nhiều tham số kiểu <code>&lt;T, U&gt;</code>, turbofish <code>::&lt;&gt;</code></li>
+    <li>Struct, enum generic, <code>impl&lt;T&gt;</code> có điều kiện, const generics cho MCU không heap</li>
+    <li>Bài tập DIY-13: tự viết <code>Stack&lt;T&gt;</code> và máy tính RPN</li>
+   </ul>
+  </div>
+ </div>
+ <figure>
+  <svg viewBox="0 0 460 300" role="img" aria-label="Một khuôn bánh có chữ T đúc ra ba chiếc bánh i32, f32, char">
+   <text x="20" y="26" class="lab" font-size="14">KHUÔN (bạn viết 1 lần)</text>
+   <text x="300" y="26" class="lab" font-size="14">BÁNH (compiler đúc)</text>
+   <rect x="30" y="90" width="150" height="120" rx="18" fill="var(--tint)" stroke="var(--ink)" stroke-width="3"/>
+   <rect x="52" y="112" width="106" height="76" rx="12" fill="var(--bg)" stroke="var(--acc)" stroke-width="3" stroke-dasharray="7 5"/>
+   <text x="105" y="160" text-anchor="middle" font-size="30" font-weight="600" style="fill:var(--acc)">&lt;T&gt;</text>
+   <text x="105" y="236" text-anchor="middle" font-size="13" style="fill:var(--mute)">fn find_max&lt;T&gt;</text>
+   <g fill="none" stroke="var(--acc)" stroke-width="3"><path d="M182 130 C240 130 250 70 300 70"/><path d="M182 150 C240 150 250 150 300 150"/><path d="M182 170 C240 170 250 230 300 230"/></g>
+   <g fill="var(--acc)"><path d="M300 63 312 70 300 77Z"/><path d="M300 143 312 150 300 157Z"/><path d="M300 223 312 230 300 237Z"/></g>
+   <g stroke="var(--ink)" stroke-width="2"><circle cx="370" cy="70" r="40" fill="var(--bg)"/><circle cx="370" cy="150" r="40" fill="var(--bg)"/><circle cx="370" cy="230" r="40" fill="var(--bg)"/></g>
+   <g stroke="var(--rule)" stroke-width="2" fill="none"><circle cx="370" cy="70" r="30"/><circle cx="370" cy="150" r="30"/><circle cx="370" cy="230" r="30"/></g>
+   <text x="370" y="76" text-anchor="middle" font-size="17" font-weight="600">i32</text>
+   <text x="370" y="156" text-anchor="middle" font-size="17" font-weight="600">f32</text>
+   <text x="370" y="236" text-anchor="middle" font-size="17" font-weight="600">char</text>
+  </svg>
+  <figcaption><b>Hình 16-1.</b> Hàm generic là một cái khuôn. Bạn khắc khuôn một lần, compiler đúc ra một chiếc bánh riêng cho mỗi loại nhân (kiểu) mà bạn thật sự dùng.</figcaption>
+ </figure>
+</section>
+
+<section class="body">
+ <p class="drop">Trong C, muốn tìm số lớn nhất trong mảng <code>int</code> bạn viết <code>max_int</code>. Hôm sau cần cho <code>float</code>, bạn chép ra <code>max_float</code>. Tuần sau thêm <code>uint16_t</code> cho buffer ADC... Mười kiểu là mười bản sao, sửa một bug phải sửa mười chỗ. Hoặc bạn dùng <code>void*</code> và cầu trời không truyền nhầm kiểu. Rust có cách thứ ba: <b>generics</b>.</p>
+ <p>Hình ảnh xuyên suốt chương này là <b>khuôn bánh trung thu</b>. Hàm generic là cái khuôn có chữ <code>&lt;T&gt;</code> ở giữa. <b>Trait bound</b> là tờ giấy dán trên khuôn ghi "nhân phải đạt chuẩn": ví dụ phải so sánh được. Còn <b>monomorphization</b> là lúc compiler đem khuôn đi đúc thật, mỗi loại nhân ra một chiếc bánh riêng.</p>
+
+ <h2 id="ch16-1"><small>16.1 <i>· bài 105</i></small>Generics là gì, và bài toán "chép hàm"</h2>
+ <p><b>Generics</b> (lập trình tổng quát) cho phép bạn viết code <b>một lần</b>, dùng cho <b>nhiều kiểu</b>, mà compiler vẫn kiểm tra kiểu đầy đủ. Dùng được cho hàm, struct, enum, trait, closure và method. Thật ra bạn đã dùng generics từ lâu: <code>Vec&lt;T&gt;</code>, <code>Option&lt;T&gt;</code>, <code>Result&lt;T, E&gt;</code>, <code>HashMap&lt;K, V&gt;</code>.</p>
+ <p>Bắt đầu từ một hàm "bình thường", chỉ chạy được với <code>i32</code>:</p>
+ <div class="lcap">Listing 16-1 <span>trích từ projects/s16_105_generic_functions/src/main.rs</span></div>
+<pre><code>fn find_max_i32(v: &amp;[i32]) -&gt; Option&lt;i32&gt; {
+    let mut max = v[0]; // ⚠️ slice rỗng → panic: index out of bounds
+    for n in v {
+        // n: &amp;i32 → phải *n
+        if *n &gt; max {
+            max = *n;
+        }
+    }
+    Some(max)
+}
+// find_max_i32(&amp;[1.5_f32, 2.5]);
+//     ⛔ error[E0308]: mismatched types — expected `&amp;[i32]`, found `&amp;[f32; 2]`</code></pre>
+ <p>Hàm chạy tốt cho <code>&amp;[3, 9, 2]</code> (ra <code>Some(9)</code>), nhưng đưa mảng <code>f32</code> vào là compiler từ chối ngay. Muốn dùng cho <code>f32</code> thì phải chép nguyên hàm, đổi <code>i32</code> thành <code>f32</code>. Đúng cái cảnh "mười kiểu mười bản sao".</p>
+
+ <h3>Dấu &amp; có hai nghĩa: pattern <code>&amp;n</code></h3>
+ <p>Trước khi sửa hàm, cần hiểu một chi tiết nhỏ hay làm người mới bối rối. Dấu <code>&amp;</code> mang nghĩa khác nhau tùy chỗ nó đứng:</p>
+ <div class="scroll"><table>
+  <tr><th>Vị trí</th><th><code>&amp;</code> nghĩa là</th><th>Ví dụ</th><th>Kết quả</th></tr>
+  <tr><td>Trong <b>biểu thức</b></td><td><b>Mượn</b> (tạo tham chiếu)</td><td><code>let r = &amp;x;</code></td><td><code>r: &amp;i32</code></td></tr>
+  <tr><td>Trong <b>pattern</b></td><td><b>Mở</b> tham chiếu, lấy giá trị bên trong</td><td><code>for &amp;n in v</code></td><td><code>n: i32</code></td></tr>
+ </table></div>
+<pre><code>for n in v  { ... }    // n: &amp;i32 → phải viết *n
+for &amp;n in v { ... }    // n: i32  → dùng thẳng n</code></pre>
+ <p>Viết <code>if n &gt; max</code> khi <code>n: &amp;i32</code> còn <code>max: i32</code> thì compiler báo <code>error[E0308]: mismatched types</code> kèm gợi ý <i>consider dereferencing the borrow</i>. Đây chính là <code>for &amp;i in my_slice</code> bạn từng gặp ở bài 30.</p>
+
+ <h2 id="ch16-2"><small>16.2 <i>· bài 105</i></small>Khắc khuôn: đi theo lỗi của compiler</h2>
+ <p>Giờ thay <code>i32</code> bằng một chữ cái <code>T</code> ("kiểu nào đó"). Compiler sẽ không cho qua ngay; nó chặn bạn ở từng "cổng kiểm tra". Cách học hay nhất là đi theo từng lỗi một. Bấm <b>Bước tiếp</b> để xem.</p>
+</section>
+
+<div class="sim" id="ch16-sim1"></div>
+<script>{
+const {rect,txt,hlfill}=SIM;
+const gate=(x,title,q,st)=>{const c=st==='ok'?'var(--ok)':st==='bad'?'var(--red)':'var(--rule)';return rect(x,40,180,96,{stroke:c,sw:st==='wait'?2:3,fill:st==='wait'?'var(--bg)':hlfill(c),rx:6})+txt(x+90,64,title,{a:'middle',fs:13,w:700})+txt(x+90,88,q,{a:'middle',fs:12,c:'var(--mute)'})+txt(x+90,120,st==='ok'?'✓ qua':st==='bad'?'✕ chặn':'…',{a:'middle',fs:16,w:700,c:st==='wait'?'var(--mute)':c})};
+const gates=(a,b,c)=>gate(15,'Cổng 1','T là kiểu gì?',a)+gate(210,'Cổng 2','T dùng được > ?',b)+gate(405,'Cổng 3','chép v[0] ra được?',c);
+const msg=(code,l1,l2,ok)=>rect(15,165,570,110,{stroke:ok?'var(--ok)':'var(--red)',fill:ok?hlfill('var(--ok)'):hlfill('var(--red)'),rx:4})+txt(30,195,code,{fs:15,w:700,c:ok?'var(--ok)':'var(--red)'})+txt(30,225,l1,{fs:13})+txt(30,252,l2,{fs:13,c:'var(--mute)'});
+SIM.mount('ch16-sim1',{
+ title:'Mô phỏng 16-1 · Ba cổng kiểm tra của compiler', sub:'lỗi thật từ rustc 1.100',
+ W:600,H:290,
+ code:['// ① chưa khai báo T','fn find_max_element(v: &[T]) -> Option<T>','// ② khai báo <T>, chưa có bound','fn find_max_element<T>(v: &[T]) -> Option<T>','// ③ thêm PartialOrd','fn find_max_element<T: PartialOrd>(..)','// ④ thêm Copy','fn find_max_element<T: PartialOrd + Copy>(..)','','// thân hàm, giống nhau ở cả 4 bản:','    let mut max = v[0];','    for &n in v { if n > max { max = n; } }','','find_max_element(&names); // names: Vec<String>'],
+ steps:[
+  {l:[1,2],t:'Chưa khai báo T',x:'Compiler gặp chữ T nhưng chưa ai giới thiệu nó. Nó tưởng bạn gõ nhầm tên một kiểu nào đó.',d:()=>gates('bad','wait','wait')+msg('error[E0425]','cannot find type `T` in this scope','help: you might be missing a type parameter')},
+  {l:[3,4,11],t:'Có <T>, nhưng T là "bất kỳ"',x:'Giờ T đã được khai báo. Nhưng T có thể là bất kỳ kiểu gì, và không phải kiểu nào cũng so sánh được bằng >.',d:()=>gates('ok','bad','wait')+msg('error[E0369]','binary operation `>` cannot be applied to type `T`','help: consider restricting type parameter `T` with trait `PartialOrd`')},
+  {l:[5,6,10],t:'So sánh được rồi, nhưng chép ra thì sao?',x:'let mut max = v[0] và for &n in v đều CHÉP giá trị ra khỏi slice đang mượn. Với i32 thì được, nhưng T có thể là String, mà không ai được move dữ liệu ra khỏi chỗ đang mượn.',d:()=>gates('ok','ok','bad')+msg('error[E0508] + error[E0507]','cannot move out of type `[T]`, a non-copy slice','cannot move out of a shared reference')},
+  {l:[7,8],t:'Đủ chuẩn: PartialOrd + Copy',x:'Nối hai bound bằng dấu +. Cả ba cổng đều qua. Một hàm duy nhất giờ chạy cho &[i32], &[f32], &[char]...',d:()=>gates('ok','ok','ok')+msg('✓ biên dịch thành công','[2] ints   → Some(45)','[2] floats → Some(9.25)   [2] chars → Some(\'u\')',1)},
+  {l:14,t:'Bound được kiểm tra ở chỗ gọi',x:'Khuôn đã dán nhãn "nhân phải Copy". Đưa Vec<String> vào là compiler chặn ngay ở dòng gọi hàm, chứ không đợi đến lúc chạy.',d:()=>gates('ok','ok','ok')+msg('error[E0277]','the trait bound `String: Copy` is not satisfied','sửa: dùng bản find_max_ref trả về &T (mục 16.4)')}
+ ]
+});
+}</script>
+
+<section class="body">
+ <ul class="notes">
+  <li><b>Cổng 1:</b> phải liệt kê <code>&lt;T&gt;</code> ngay sau tên hàm. Đó là <b>generic type parameter list</b> (danh sách tham số kiểu): "giới thiệu" T với compiler.</li>
+  <li><b>Cổng 2:</b> phép <code>&gt;</code> đến từ trait <code>PartialOrd</code> (bài 36). Viết <code>T: PartialOrd</code> nghĩa là "chỉ nhận những T so sánh được". Đó là <b>trait bound</b> (ràng buộc trait).</li>
+  <li><b>Cổng 3:</b> lấy giá trị ra khỏi chỗ chỉ đang mượn là vi phạm ownership (bài 48), trừ khi kiểu đó <code>Copy</code>. Thêm <code>+ Copy</code>.</li>
+ </ul>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">Đính chính bài giảng</div>
+  <p>Bài giảng (rustc cũ) báo lỗi thiếu <code>&lt;T&gt;</code> là <code>E0412</code>. rustc 1.100 báo <code>E0425</code>, cùng nội dung "cannot find type <code>T</code>".</p>
+  <p>Giảng viên viết <code>use std::cmp;</code> trước khi dùng <code>PartialOrd</code>. Không cần: <code>PartialOrd</code> đã có sẵn trong <b>prelude</b> (bộ tên được import tự động).</p>
+ </div>
+
+ <h3>Mệnh đề where: khi bound dài quá</h3>
+ <p>Viết bound ngay trong <code>&lt;...&gt;</code> nhanh chóng thành một dòng dài ngoằng. Mệnh đề <code>where</code> tách nó xuống dưới cho dễ đọc. Bản hoàn chỉnh, có xử lý slice rỗng như trên slide:</p>
+ <div class="lcap">Listing 16-2 <span>projects/s16_105_generic_functions/src/main.rs</span></div>
+<pre><code>fn find_max_element&lt;T&gt;(v: &amp;[T]) -&gt; Option&lt;T&gt;
+where
+    T: PartialOrd + Copy, // T phải so sánh được VÀ copy được
+{
+    if v.is_empty() {
+        return None; // slide: xử lý slice rỗng trước
+    }
+    let mut max = v[0];
+    for &amp;n in v {
+        // pattern &amp;n: "mở" &amp;T → n: T
+        if n &gt; max {
+            max = n;
+        }
+    }
+    Some(max)
+}</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 170" role="img" aria-label="Giải phẫu chữ ký hàm generic">
+  <text x="20" y="40" font-size="14" font-weight="600">fn find_max_element<tspan style="fill:var(--acc)">&lt;T&gt;</tspan>(v: <tspan style="fill:var(--blue)">&amp;[T]</tspan>) -&gt; <tspan style="fill:var(--ok)">Option&lt;T&gt;</tspan> where <tspan style="fill:var(--fix)">T: PartialOrd + Copy</tspan></text>
+  <g stroke-width="2" fill="none"><path d="M193 50v40" stroke="var(--acc)"/><path d="M255 50v70" stroke="var(--blue)"/><path d="M352 50v40" stroke="var(--ok)"/><path d="M532 50v70" stroke="var(--fix)"/></g>
+  <text x="193" y="108" text-anchor="middle" font-size="13" style="fill:var(--acc)">khai báo tham số kiểu</text>
+  <text x="255" y="138" text-anchor="middle" font-size="13" style="fill:var(--blue)">slice của T</text>
+  <text x="352" y="108" text-anchor="middle" font-size="13" style="fill:var(--ok)">trả về Option của T</text>
+  <text x="630" y="138" text-anchor="end" font-size="13" style="fill:var(--fix)">trait bound: so sánh được VÀ copy được</text>
+ </svg></div><figcaption><b>Hình 16-2.</b> Đọc một chữ ký hàm generic từ trái sang phải.</figcaption></figure>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">C dùng void*, C++ dùng template, Rust dùng bound</div>
+<pre><code>/* C: qsort/bsearch kiểu void* + kích thước + con trỏ hàm */
+void qsort(void *base, size_t n, size_t size, int (*cmp)(const void*, const void*));
+/* hoặc macro, kèm bẫy tính a hai lần: MAX(i++, j) */
+#define MAX(a, b) ((a) &gt; (b) ? (a) : (b))</code></pre>
+  <div class="scroll"><table>
+   <tr><th></th><th>C</th><th>C++ template</th><th>Rust generics</th></tr>
+   <tr><td>Cách làm</td><td><code>void*</code> + callback, hoặc macro</td><td><code>template&lt;typename T&gt;</code></td><td><code>fn f&lt;T: Bound&gt;</code></td></tr>
+   <tr><td>An toàn kiểu</td><td>không (mất thông tin kiểu)</td><td>có</td><td>có</td></tr>
+   <tr><td>Kiểm tra lúc nào</td><td>không kiểm tra</td><td>khi <b>dùng</b> template với kiểu cụ thể, lỗi dài khó đọc</td><td>ngay khi <b>viết</b> hàm: thân hàm chỉ dùng được những gì bound cho phép</td></tr>
+   <tr><td>Chi phí lúc chạy</td><td>gọi qua con trỏ hàm</td><td>0</td><td>0</td></tr>
+  </table></div>
+ </div>
+
+ <h2 id="ch16-3"><small>16.3 <i>· bài 105</i></small>Đem khuôn đi đúc: monomorphization</h2>
+ <p>Thường bạn không cần nói <code>T</code> là gì: compiler <b>suy ra</b> từ đối số. <code>find_max_element(&amp;ints)</code> thì <code>T = i32</code>. Gọi với <code>&amp;["apple", "banana"]</code> thì <code>T = &amp;str</code>. Muốn ghi rõ thì dùng <b>turbofish</b> <code>::&lt;&gt;</code> (gọi vậy vì trông như con cá đang bơi):</p>
+<pre><code>find_max_element::&lt;f32&gt;(&amp;floats)</code></pre>
+ <p>Quy ước đặt tên: một chữ in hoa <code>T</code>, <code>U</code>, <code>V</code>; <code>E</code> cho kiểu lỗi; <code>K</code>, <code>V</code> cho key/value.</p>
+ <p>Còn chuyện "đúc bánh" diễn ra lúc compile. Rust sinh <b>riêng một bản hàm cho mỗi kiểu cụ thể</b> bạn dùng. Quá trình đó tên là <b>monomorphization</b> (đơn hình hóa: biến một hàm "nhiều hình" thành nhiều hàm "một hình"). Ta dùng một hàm nhỏ in ra chính kiểu của <code>T</code> để thấy tận mắt:</p>
+</section>
+
+<div class="sim" id="ch16-sim2"></div>
+<script>{
+const {rect,txt,arrow,region,cell,hlfill}=SIM;
+const mold=(hl)=>rect(20,40,170,92,{stroke:'var(--acc)',sw:3,dash:1,fill:hl?hlfill('var(--acc)'):'var(--bg)',rx:10})+txt(105,74,'show_type<T>',{a:'middle',fs:15,w:700,c:'var(--acc)'})+txt(105,98,'T: Display',{a:'middle',fs:12,c:'var(--mute)'})+txt(105,118,'(khuôn, chưa là code máy)',{a:'middle',fs:12,c:'var(--mute)'});
+const copy=(i,ty,sz,hl)=>cell(290,30+i*80,290,64,'show_type::<'+ty+'>','tham số '+sz+' byte',{hl,c:'var(--blue)'});
+const all=(n,hl)=>{let s='';const d=[['u8',1],['f64',8],['&str',16]];for(let k=0;k<n;k++){s+=copy(k,d[k][0],d[k][1],hl===k)+arrow(190,86,290,62+k*80,hl===k?'var(--acc)':'var(--rule)')}return s};
+SIM.mount('ch16-sim2',{
+ title:'Mô phỏng 16-2 · Monomorphization', sub:'1 khuôn → 3 bản code máy',
+ W:600,H:290,
+ code:['fn show_type<T: Display>(x: T) {','    println!("show_type::<{}>({x}) ...",','        type_name::<T>(), size_of::<T>());','}','','fn main() {','    show_type(42_u8);','    show_type(3.5_f64);','    show_type("hello");','}'],
+ bg:()=>txt(290,20,'CODE MÁY TRONG FLASH',{cls:'lab',fs:13})+txt(20,20,'BẠN VIẾT',{cls:'lab',fs:13}),
+ steps:[
+  {l:[1,2,3,4],t:'Chỉ có khuôn',x:'Bạn viết một hàm. Lúc này nó chưa phải code máy: compiler chưa biết T là gì nên chưa thể sinh lệnh.',d:()=>mold(1)},
+  {l:7,t:'Gặp T = u8',x:'Compiler thấy show_type(42_u8), đúc ra bản show_type::<u8>. Tham số chỉ 1 byte, lệnh máy tối ưu riêng cho u8.',out:'[4] show_type::<u8>(42)  (hàm này có 1 byte tham số)',d:()=>mold(0)+all(1,0)},
+  {l:8,t:'Gặp T = f64',x:'Thêm một bản nữa cho f64: tham số 8 byte, dùng thanh ghi số thực.',out:'[4] show_type::<u8>(42)  (hàm này có 1 byte tham số)\n[4] show_type::<f64>(3.5)  (hàm này có 8 byte tham số)',d:()=>mold(0)+all(2,1)},
+  {l:9,t:'Gặp T = &str',x:'Bản thứ ba cho &str: tham số là fat pointer 16 byte (con trỏ + độ dài).',out:'[4] show_type::<u8>(42)  (hàm này có 1 byte tham số)\n[4] show_type::<f64>(3.5)  (hàm này có 8 byte tham số)\n[4] show_type::<&str>(hello)  (hàm này có 16 byte tham số)',d:()=>mold(0)+all(3,2)},
+  {l:[7,8,9],t:'Kết quả: nhanh nhưng phình',x:'Mỗi lời gọi nhảy thẳng tới bản riêng của nó, không có kiểm tra kiểu lúc chạy. Đổi lại flash chứa 3 bản code thay vì 1.',out:'[4] show_type::<u8>(42)  (hàm này có 1 byte tham số)\n[4] show_type::<f64>(3.5)  (hàm này có 8 byte tham số)\n[4] show_type::<&str>(hello)  (hàm này có 16 byte tham số)',d:()=>rect(20,40,170,92,{stroke:'var(--rule)',dash:1})+txt(105,90,'(khuôn biến mất)',{a:'middle',fs:12,c:'var(--mute)'})+all(3)+rect(20,175,170,90,{fill:hlfill('var(--ok)'),stroke:'var(--ok)'})+txt(105,205,'0 chi phí',{a:'middle',fs:15,w:700,c:'var(--ok)'})+txt(105,228,'lúc chạy',{a:'middle',fs:13})+txt(105,252,'flash: ×3 bản',{a:'middle',fs:13,c:'var(--red)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+<p class="run">Chạy thử cả chương trình bài 105:</p>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s16_105_generic_functions
+[1] find_max_i32(&amp;[3, 9, 2]) = Some(9)
+[2] ints   → Some(45)
+[2] floats → Some(9.25)
+[2] chars  → Some('u')
+[2] empty  → None
+[2] turbofish find_max_element::&lt;f32&gt; → Some(9.25)
+[3] find_max_ref(&amp;Vec&lt;String&gt;) → Some("mango")
+<span class="hl">[4] show_type::&lt;u8&gt;(42)  (hàm này có 1 byte tham số)
+[4] show_type::&lt;f64&gt;(3.5)  (hàm này có 8 byte tham số)
+[4] show_type::&lt;&amp;str&gt;(hello)  (hàm này có 16 byte tham số)</span>
+[5] clamp: pwm = 100, temp = -40, volt = 3.3</code></pre>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Generic làm flash phình to</div>
+  <p>Trên MCU 64 KB flash, một hàm generic to dùng với 6 kiểu là 6 bản code. Khi flash chật, có lựa chọn khác là <code>dyn Trait</code>: chỉ một bản code, gọi qua vtable, giống hệt con trỏ hàm trong C. Chương 18 sẽ so sánh hai cách này.</p>
+  <p>Mẹo thực tế: nếu một hàm generic có phần lớn thân không phụ thuộc <code>T</code>, tách phần đó ra một hàm thường. Bản generic chỉ còn là lớp vỏ mỏng, mỗi kiểu chỉ tốn vài lệnh.</p>
+ </div>
+
+ <h2 id="ch16-4"><small>16.4 <i>· bài 105</i></small>Không cần Copy: trả về tham chiếu</h2>
+ <p>Bound <code>Copy</code> loại luôn <code>String</code>, <code>Vec</code> và mọi kiểu "có heap". Nếu bạn chỉ cần <b>xem</b> phần tử lớn nhất thì đừng chép nó ra, trả về <code>&amp;T</code> là đủ (bổ sung):</p>
+ <div class="lcap">Listing 16-3 <span>projects/s16_105_generic_functions/src/main.rs</span></div>
+<pre><code>fn find_max_ref&lt;T: PartialOrd&gt;(v: &amp;[T]) -&gt; Option&lt;&amp;T&gt; {
+    let mut max = v.first()?; // slice rỗng → return None ngay (Bài 91)
+    for n in v {
+        if n &gt; max {          // &amp;T so với &amp;T: so GIÁ TRỊ (Bài 49)
+            max = n;
+        }
+    }
+    Some(max)
+}</code></pre>
+ <p>Gọi với <code>vec!["apple", "kiwi", "mango"]</code> (dạng <code>String</code>) ra <code>Some("mango")</code>. Còn gọi bản cũ <code>find_max_element(&amp;names)</code> thì gặp lỗi bạn đã thấy ở bước cuối mô phỏng 16-1: <code>error[E0277]: the trait bound `String: Copy` is not satisfied</code>.</p>
+
+ <h3>Một hàm clamp cho mọi kiểu</h3>
+ <p>Ví dụ rất "embedded": giới hạn một giá trị trong khoảng cho phép. Trong C bạn sẽ có <code>clamp_u8</code>, <code>clamp_i16</code>, <code>clamp_f32</code> hoặc một macro. Rust chỉ cần một:</p>
+ <div class="lcap">Listing 16-4 <span>projects/s16_105_generic_functions/src/main.rs</span></div>
+<pre><code>fn clamp&lt;T: PartialOrd&gt;(x: T, lo: T, hi: T) -&gt; T {
+    if x &lt; lo {
+        lo
+    } else if x &gt; hi {
+        hi
+    } else {
+        x
+    }
+}
+let pwm: u8 = clamp(130, 0, 100);       // 100
+let temp: i16 = clamp(-55, -40, 125);   // -40
+let volt: f32 = clamp(3.47, 0.0, 3.3);  // 3.3</code></pre>
+ <p>Để ý: <code>clamp</code> không cần <code>Copy</code>. Ba đối số được truyền <b>theo giá trị</b>, hàm sở hữu chúng, nên trả về một trong ba chỉ là <b>move</b>. (Thư viện chuẩn có sẵn <code>Ord::clamp</code> và <code>f32::clamp</code>, ở đây ta tự viết để học.)</p>
+
+ <h2 id="ch16-5"><small>16.5 <i>· bài 106</i></small>Nhiều tham số kiểu: &lt;T, U&gt;</h2>
+ <p>Một chữ <code>T</code> dùng ở nhiều chỗ thì mọi chỗ đó phải <b>cùng một kiểu</b>. Giống một khuôn chỉ có một loại nhân:</p>
+ <div class="lcap">Listing 16-5 <span>projects/s16_106_multiple_type_params/src/main.rs</span></div>
+<pre><code>#[allow(clippy::vec_init_then_push)] // giữ y hệt slide; clippy khuyên vec![a, b]
+fn combine&lt;T&gt;(a: T, b: T) -&gt; Vec&lt;T&gt; {
+    let mut v = Vec::new();
+    v.push(a);
+    v.push(b);
+    v
+}
+// combine(3, 4.0);
+//     ⛔ error[E0308]: mismatched types — expected integer, found floating-point number</code></pre>
+ <p>Gặp <code>3</code> trước, compiler chốt <code>T</code> là số nguyên, nên <code>4.0</code> không khớp. Muốn hai đối số khác kiểu thì khai báo hai tham số kiểu:</p>
+ <div class="lcap">Listing 16-6 <span>projects/s16_106_multiple_type_params/src/main.rs</span></div>
+<pre><code>fn combine2&lt;T, U&gt;(a: T, b: U) -&gt; (T, U) {
+    (a, b)
+}
+let t1 = combine2(3, "three");             // T = i32,  U = &amp;str
+let t2 = combine2("two", 2.0);             // T = &amp;str, U = f64
+let t3 = combine2("one", "two".to_string());
+combine2(3, 4)                             // T = U = i32: vẫn được</code></pre>
+ <div class="scroll"><table>
+  <tr><th></th><th><code>&lt;T&gt;</code></th><th><code>&lt;T, U&gt;</code></th></tr>
+  <tr><td>Ý nghĩa</td><td>mọi chỗ dùng <code>T</code> là <b>cùng một</b> kiểu</td><td><code>T</code> và <code>U</code> <b>có thể</b> khác nhau</td></tr>
+  <tr><td>Hai đối số khác kiểu</td><td>lỗi E0308</td><td>được</td></tr>
+  <tr><td>Hai đối số cùng kiểu</td><td>được</td><td>được (T, U trùng nhau cũng không sao)</td></tr>
+ </table></div>
+
+ <h3>Bound riêng cho từng tham số</h3>
+<pre><code>fn print_pair&lt;T, U&gt;(a: T, b: U)
+where
+    T: Display, // a in bằng {}
+    U: Debug,   // b in bằng {:?}
+{
+    println!("[3] a = {a} (Display), b = {b:?} (Debug)");
+}
+print_pair("sensor", [1, 2, 3]); // mảng không có Display, nhưng có Debug → hợp vị trí U</code></pre>
+
+ <h3>Khi compiler không đoán được T</h3>
+ <p>Nếu <code>T</code> chỉ xuất hiện ở <b>kiểu trả về</b>, compiler không có đối số nào để suy ra:</p>
+<pre><code>fn make&lt;T: Default&gt;() -&gt; T {
+    T::default()
+}
+let x = make();                 // ⛔ error[E0283]: type annotations needed
+let x: u32 = make();            // ✅ ghi kiểu cho biến
+let y = make::&lt;String&gt;();       // ✅ turbofish</code></pre>
+ <p>Bạn đã gặp đúng tình huống này với <code>"42".parse::&lt;u32&gt;()</code> (bài 26) và <code>collect::&lt;Vec&lt;_&gt;&gt;()</code>.</p>
+
+ <h3>Xem trước: T và U liên quan nhau</h3>
+<pre><code>fn add&lt;T, U&gt;(a: T, b: U) -&gt; T
+where
+    T: Add&lt;U, Output = T&gt;, // "T cộng được với U và kết quả là T"
+{
+    a + b
+}</code></pre>
+ <p>Cú pháp <code>Output = T</code> là <b>associated type</b>, học ở chương 18.</p>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Trộn số ADC thô với hệ số</div>
+<pre><code>fn scale&lt;T, U&gt;(raw: T, factor: U) -&gt; f32
+where
+    T: Into&lt;f32&gt;,
+    U: Into&lt;f32&gt;,
+{
+    raw.into() * factor.into()
+}
+scale(2048_u16, 0.805_f32)  // 1648.64 mV (ADC 12-bit × mV/count)
+scale(100_u8, 2_u16)        // 200
+scale(5_i32, 1.0_f32);
+// ⛔ error[E0277]: the trait bound `f32: From&lt;i32&gt;` is not satisfied</code></pre>
+  <p>Vì sao <code>i32</code> không đổi sang <code>f32</code> được? <code>f32</code> chỉ có 24 bit mantissa, <code>i32</code> lớn có thể <b>mất chính xác</b>. Rust chỉ cài <code>From</code> cho các phép đổi không mất dữ liệu (<code>u8</code>, <code>u16</code>, <code>i8</code>, <code>i16</code> → <code>f32</code>). Muốn ép thì viết rõ <code>as f32</code> (bài 14).</p>
+ </div>
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s16_106_multiple_type_params
+[1] combine(3, 4) = [3, 4]
+[1] combine(String, String) = ["hello", "world"]
+[2] (3, "three")
+[2] ("two", 2.0)
+[2] ("one", "two")
+[2] combine2(3, 4) = (3, 4) (T = U = i32 vẫn được)
+[2] kiểu của t2: ("&amp;str", "f64")
+[2] swap((1, 'x')) = ('x', 1)
+[3] a = sensor (Display), b = [1, 2, 3] (Debug)
+[4] add(2, 3) = 5
+[4] add(1.5, 2.0) = 3.5
+[5] make::&lt;u32&gt;() = 0, make::&lt;String&gt;() = ""
+[6] scale(2048_u16, 0.805_f32) = 1648.64 mV
+[6] scale(100_u8, 2_u16) = 200</code></pre>
+
+ <h2 id="ch16-6"><small>16.6 <i>· bài 107</i></small>Struct và enum generic</h2>
+ <p>Khuôn không chỉ dành cho hàm. Struct cũng có thể có tham số kiểu:</p>
+ <div class="lcap">Listing 16-7 <span>projects/s16_107_generic_struct_enum/src/main.rs</span></div>
+<pre><code>#[derive(Debug)]
+struct Point&lt;T&gt; {
+    x: T,
+    y: T,
+}
+let p_int = Point { x: 5, y: 10 };       // Point&lt;i32&gt;
+let p_f = Point { x: 1.5, y: 4.0 };      // Point&lt;f64&gt;
+let p_u8 = Point::&lt;u8&gt; { x: 5, y: 10 };  // turbofish ép T = u8
+// Point { x: 5, y: 4.0 }
+//     ⛔ error[E0308]: mismatched types — x, y cùng là T nên phải cùng kiểu
+
+#[derive(Debug)]
+struct Pair2&lt;T, U&gt; {
+    first: T,
+    second: U,
+}</code></pre>
+ <p>Struct generic cũng được monomorphize: mỗi kiểu cụ thể là <b>một kiểu riêng, kích thước riêng</b>. Đo thật:</p>
+ <div class="bars" role="img" aria-label="Point u8 2 byte, Point i32 8 byte, Point f64 16 byte">
+  <div class="bar"><code>Point&lt;u8&gt;</code><div class="tr"><div class="fill" style="width:12.5%"></div></div><span class="v">2 B</span></div>
+  <div class="bar"><code>Point&lt;i32&gt;</code><div class="tr"><div class="fill" style="width:50%"></div></div><span class="v">8 B</span></div>
+  <div class="bar"><code>Point&lt;f64&gt;</code><div class="tr"><div class="fill b" style="width:100%"></div></div><span class="v">16 B</span></div>
+ </div>
+ <p class="cap"><b>Hình 16-3.</b> Output thật: <code>[1] size_of Point&lt;u8&gt; = 2, Point&lt;i32&gt; = 8, Point&lt;f64&gt; = 16</code>.</p>
+ <p>Một struct có thể trộn field generic với field cụ thể, như <code>struct Pair&lt;T&gt; { x: T, y: T, label: String }</code>.</p>
+
+ <h3>Method: impl&lt;T&gt;</h3>
+<pre><code>// impl Pair&lt;T&gt; { ... }
+//     ⛔ error[E0425]: cannot find type `T` in this scope  → phải viết impl&lt;T&gt;
+impl&lt;T&gt; Pair&lt;T&gt; {
+    fn new(x: T, y: T, label: &amp;str) -&gt; Self {
+        Pair { x, y, label: String::from(label) }
+    }
+    fn get_label(&amp;self) -&gt; &amp;str { &amp;self.label }
+    fn set_label(&amp;mut self, new_label: &amp;str) { self.label = String::from(new_label); }
+    fn first(&amp;self) -&gt; &amp;T { &amp;self.x } // trả &amp;T → KHÔNG cần T: Copy
+}</code></pre>
+ <p>Chữ <code>&lt;T&gt;</code> sau <code>impl</code> là để <b>khai báo</b> T cho cả khối, chữ <code>T</code> trong <code>Pair&lt;T&gt;</code> là để <b>dùng</b> nó. Đọc là: "cài các method này cho <code>Pair&lt;T&gt;</code>, với mọi T".</p>
+
+ <h2 id="ch16-7"><small>16.7 <i>· bài 107</i></small>Method có điều kiện và method cho riêng một kiểu</h2>
+ <p>Đây là chỗ generics của Rust trở nên rất "thông minh". Bạn có thể viết nhiều khối <code>impl</code>, mỗi khối có điều kiện riêng. Method trong khối nào chỉ tồn tại khi điều kiện khối đó thỏa:</p>
+ <div class="lcap">Listing 16-8 <span>projects/s16_107_generic_struct_enum/src/main.rs</span></div>
+<pre><code>impl&lt;T: Copy&gt; Pair&lt;T&gt; {
+    // không có bound Copy:
+    //     ⛔ error[E0507]: cannot move out of `self.x` which is behind a shared reference
+    fn get_first(&amp;self) -&gt; T { self.x }
+}
+impl&lt;T: Display&gt; Pair&lt;T&gt; {
+    fn show(&amp;self) -&gt; String {
+        format!("{}: ({}, {})", self.label, self.x, self.y) // chỉ có khi T: Display
+    }
+}
+impl Pair&lt;i32&gt; {
+    fn sum(&amp;self) -&gt; i32 { self.x + self.y } // chỉ có cho Pair&lt;i32&gt;
+}
+impl Pair&lt;String&gt; {
+    // fn get_first(self) -&gt; String  → ⛔ error[E0592]: duplicate definitions with name `get_first`
+    fn get_first_string(self) -&gt; String { self.x }
+}</code></pre>
+ <figure><div class="figwrap"><svg viewBox="0 0 640 250" role="img" aria-label="Bảng method có trên Pair i32 và Pair String">
+  <text x="20" y="24" class="lab" font-size="13">KHỐI IMPL</text>
+  <text x="380" y="24" class="lab" font-size="13">Pair&lt;i32&gt;</text>
+  <text x="510" y="24" class="lab" font-size="13">Pair&lt;String&gt;</text>
+  <g font-size="14">
+   <rect x="16" y="36" width="608" height="36" fill="var(--tint)" stroke="none"/>
+   <text x="24" y="59">impl&lt;T&gt;         new, first, ...</text><text x="410" y="59" style="fill:var(--ok)">✓</text><text x="550" y="59" style="fill:var(--ok)">✓</text>
+   <text x="24" y="99">impl&lt;T: Copy&gt;   get_first</text><text x="410" y="99" style="fill:var(--ok)">✓</text><text x="550" y="99" style="fill:var(--red)">✕ E0599</text>
+   <rect x="16" y="116" width="608" height="36" fill="var(--tint)" stroke="none"/>
+   <text x="24" y="139">impl&lt;T: Display&gt; show</text><text x="410" y="139" style="fill:var(--ok)">✓</text><text x="550" y="139" style="fill:var(--ok)">✓</text>
+   <text x="24" y="179">impl Pair&lt;i32&gt;   sum</text><text x="410" y="179" style="fill:var(--ok)">✓</text><text x="550" y="179" style="fill:var(--red)">✕</text>
+   <rect x="16" y="196" width="608" height="36" fill="var(--tint)" stroke="none"/>
+   <text x="24" y="219">impl Pair&lt;String&gt; get_first_string</text><text x="410" y="219" style="fill:var(--red)">✕</text><text x="550" y="219" style="fill:var(--ok)">✓</text>
+  </g>
+ </svg></div><figcaption><b>Hình 16-4.</b> Cùng là <code>Pair</code>, nhưng bộ method của <code>Pair&lt;i32&gt;</code> và <code>Pair&lt;String&gt;</code> khác nhau, tùy điều kiện của từng khối impl.</figcaption></figure>
+ <p>Gọi <code>ps.get_first()</code> trên <code>Pair&lt;String&gt;</code> thì compiler nói rõ method có tồn tại, nhưng điều kiện không thỏa:</p>
+<pre class="err"><code><span class="e">error[E0599]</span>: the method `get_first` exists for struct `Pair&lt;String&gt;`, but its trait bounds were not satisfied</code></pre>
+
+ <div class="rail"><svg><use href="#i-tech"/></svg>Chuyện kỹ thuật</div>
+ <div class="side"><div class="t">Vì sao E0592 cấm hai hàm get_first?</div>
+  <p>Hiện tại <code>String</code> <b>không</b> <code>Copy</code>, nên <code>impl&lt;T: Copy&gt;</code> và <code>impl Pair&lt;String&gt;</code> chưa thật sự đụng nhau. Nhưng compiler kèm một dòng note thú vị: <i>upstream crates may add a new impl of trait `Copy` for type `String` in future versions</i>. Biết đâu sau này thư viện chuẩn cài <code>Copy</code> cho <code>String</code>, khi đó <code>Pair&lt;String&gt;</code> sẽ có hai <code>get_first</code>. Rust cấm ngay từ bây giờ để code của bạn không tự dưng gãy khi nâng cấp. Cách sửa: đổi tên thành <code>get_first_string</code>.</p>
+ </div>
+
+ <h3>Self và self</h3>
+ <div class="scroll"><table>
+  <tr><th></th><th>Là gì</th><th>Ví dụ</th></tr>
+  <tr><td><code>Self</code> (S hoa)</td><td><b>Kiểu</b> đang được impl, kèm cả tham số generic</td><td>trong <code>impl&lt;T&gt; Point&lt;T&gt;</code>: <code>Self</code> = <code>Point&lt;T&gt;</code></td></tr>
+  <tr><td><code>self</code> (s thường)</td><td><b>Instance</b> đang gọi method</td><td><code>self.x</code></td></tr>
+ </table></div>
+<pre><code>impl&lt;T: PartialOrd + Copy&gt; Point&lt;T&gt; {
+    fn origin_like(x: T) -&gt; Self {
+        Self { x, y: x } // Self = Point&lt;T&gt;
+    }
+    fn larger(&amp;self, other: &amp;Self) -&gt; T {
+        if self.x &gt; other.x { self.x } else { other.x }
+    }
+}</code></pre>
+
+ <h3>Enum generic</h3>
+ <div class="lcap">Listing 16-9 <span>projects/s16_107_generic_struct_enum/src/main.rs</span></div>
+<pre><code>enum MyEnum&lt;T&gt; {
+    A(T),
+    B(T),
+}
+impl&lt;T&gt; MyEnum&lt;T&gt; {
+    fn get(&amp;self) -&gt; &amp;T {
+        match self {
+            MyEnum::A(t) =&gt; t,
+            MyEnum::B(t) =&gt; t,
+        }
+    }
+    fn set(&amp;mut self, t: T) {
+        match self {
+            MyEnum::A(x) =&gt; *x = t,
+            MyEnum::B(x) =&gt; *x = t,
+        }
+    }
+}
+let mut e1 = MyEnum::A(5);    // MyEnum&lt;i32&gt;
+let e2 = MyEnum::B("hello");  // MyEnum&lt;&amp;str&gt;
+let e3 = MyEnum::&lt;u8&gt;::A(5);  // turbofish</code></pre>
+ <p>Và đây chính là cách thư viện chuẩn định nghĩa hai enum bạn dùng hằng ngày:</p>
+<pre><code>enum Option&lt;T&gt;    { None, Some(T) }
+enum Result&lt;T, E&gt; { Ok(T), Err(E) }</code></pre>
+
+ <div class="rail"><svg><use href="#i-fix"/></svg>Đính chính</div>
+ <div class="box fix"><div class="t">ref mut trên slide không còn cần thiết</div>
+  <p>Slide viết <code>MyEnum::A(ref mut x) =&gt; *x = t</code>. Với <code>match self</code> khi <code>self</code> là <code>&amp;mut</code>, <b>match ergonomics</b> (bài 58) đã tự cho <code>x: &amp;mut T</code>, nên code mẫu viết gọn <code>MyEnum::A(x)</code>.</p>
+ </div>
+
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s16_107_generic_struct_enum
+[1] Point { x: 5, y: 10 } Point { x: 1.5, y: 4.0 } Point { x: 5, y: 10 }  (p_int.y = 10)
+[1] size_of Point&lt;u8&gt; = 2, Point&lt;i32&gt; = 8, Point&lt;f64&gt; = 16
+[2] Pair2 { first: 5, second: "hi" } → first = 5, second = hi
+[3] label = toạ độ, get_first = 3, first = 3, sum = 7, show = toạ độ: (3, 4)
+[3] Pair&lt;String&gt;.first() = a
+[3] Pair&lt;String&gt;.get_first_string() = a
+[4] origin_like(7) = Point { x: 7, y: 7 }, a.larger(&amp;b) = 9
+[5] e1.get() = 5, e2.get() = hello
+[5] e1.get() after set() = 10, e3: MyEnum&lt;u8&gt; = 5
+[6] Measurement { value: 2048, timestamp: 1000 } (8 byte) | Measurement { value: 1648.6, timestamp: 1000 } (8 byte)
+[6] t = 1000 ms: raw = 2048 → 1648.6 mV
+<span class="hl">[6] RingBuffer&lt;u16, 4&gt; sau 5 lần push: oldest = Some(20), len = 4, 24 byte</span></code></pre>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">"Struct cho nhiều kiểu" trong C</div>
+  <p>C không có generics. Muốn một struct dùng cho nhiều kiểu, bạn dùng macro sinh struct (<code>DECLARE_POINT(int)</code>) hoặc field <code>void*</code> kèm <code>size</code>. C++ có class template <code>template&lt;typename T&gt; struct Point</code>. Rust gần với C++ hơn, nhưng thêm trait bound để kiểm tra sớm.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">Measurement&lt;T&gt; và const generics (bổ sung)</div>
+  <p>Cùng một struct dùng cho số ADC thô và số đã đổi sang mV:</p>
+<pre><code>#[derive(Debug)]
+struct Measurement&lt;T&gt; {
+    value: T,
+    timestamp: u32,
+}
+Measurement { value: 2048_u16, timestamp: 1000 }   // giá trị ADC thô
+Measurement { value: 1648.6_f32, timestamp: 1000 } // đã đổi sang mV</code></pre>
+  <p><b>Const generics</b>: tham số là một <b>con số</b>, không phải một kiểu. Bộ đệm vòng dung lượng cố định, không đụng heap:</p>
+<pre><code>struct RingBuffer&lt;T, const N: usize&gt; {
+    buf: [T; N],  // mảng cố định N phần tử: KHÔNG heap
+    head: usize,
+    len: usize,
+}
+impl&lt;T: Copy + Default, const N: usize&gt; RingBuffer&lt;T, N&gt; {
+    fn push(&amp;mut self, x: T) {
+        self.buf[(self.head + self.len) % N] = x;
+        if self.len &lt; N {
+            self.len += 1;
+        } else {
+            self.head = (self.head + 1) % N; // đầy → ghi đè phần tử cũ nhất
+        }
+    }
+    // new(), oldest() xem file đầy đủ
+}
+let mut rb: RingBuffer&lt;u16, 4&gt; = RingBuffer::new(); // 24 byte, nằm trên stack/static</code></pre>
+  <p>Push 5 phần tử (10..50) vào buffer 4 chỗ thì phần tử cũ nhất bị ghi đè: <code>oldest = Some(20)</code>. Đây đúng là cách crate <code>heapless</code> làm <code>heapless::Vec&lt;T, N&gt;</code>: dung lượng biết trước lúc compile, rất hợp với MCU.</p>
+ </div>
+
+ <h2 id="ch16-8"><small>16.8 <i>· bài 108 (số bài tạm đoán)</i></small>Bài tập DIY-13: Stack&lt;T&gt;</h2>
+ <p><b>Đề bài:</b> cài đặt một <b>stack generic</b> chứa phần tử kiểu bất kỳ, dùng <code>Vec</code> bên trong, với các method:</p>
+ <div class="scroll"><table>
+  <tr><th>Method</th><th>Việc</th><th>Chữ ký</th><th>Vì sao chọn vậy</th></tr>
+  <tr><td><code>new</code></td><td>tạo stack rỗng</td><td><code>fn new() -&gt; Self</code></td><td>associated function (constructor, bài 66)</td></tr>
+  <tr><td><code>push</code></td><td>thêm vào đỉnh</td><td><code>fn push(&amp;mut self, item: T)</code></td><td>sửa stack; nhận <b>quyền sở hữu</b> item</td></tr>
+  <tr><td><code>pop</code></td><td>lấy ra phần tử đỉnh</td><td><code>fn pop(&amp;mut self) -&gt; Option&lt;T&gt;</code></td><td>rỗng thì <code>None</code>, không panic; trả quyền sở hữu cho người gọi</td></tr>
+  <tr><td><code>peek</code></td><td>xem đỉnh, không lấy ra</td><td><code>fn peek(&amp;self) -&gt; Option&lt;&amp;T&gt;</code></td><td>chỉ xem nên trả tham chiếu, <b>không cần <code>T: Copy</code></b></td></tr>
+  <tr><td><code>is_empty</code>, <code>size</code></td><td>rỗng? / số phần tử</td><td><code>&amp;self</code></td><td>chỉ đọc</td></tr>
+  <tr><td><code>clear</code></td><td>xóa hết</td><td><code>&amp;mut self</code></td><td>sửa stack</td></tr>
+ </table></div>
+ <div class="lcap">Listing 16-10 <span>exercises/s16_108_diy13_generic_stack/src/main.rs (rút gọn)</span></div>
+<pre><code>#[derive(Default)] // clippy new_without_default: có new() không tham số thì nên có Default
+struct Stack&lt;T&gt; {
+    items: Vec&lt;T&gt;,
+}
+
+impl&lt;T&gt; Stack&lt;T&gt; {
+    fn new() -&gt; Self { Stack { items: Vec::new() } }
+    fn push(&amp;mut self, item: T) { self.items.push(item); }
+    fn pop(&amp;mut self) -&gt; Option&lt;T&gt; { self.items.pop() }
+    fn peek(&amp;self) -&gt; Option&lt;&amp;T&gt; { self.items.last() }
+    fn peek_mut(&amp;mut self) -&gt; Option&lt;&amp;mut T&gt; { self.items.last_mut() } // bổ sung
+    fn is_empty(&amp;self) -&gt; bool { self.items.is_empty() }
+    fn size(&amp;self) -&gt; usize { self.items.len() }
+    fn clear(&amp;mut self) { self.items.clear(); }
+}
+
+impl&lt;T: Debug&gt; Stack&lt;T&gt; {
+    /// Chỉ có khi T in được bằng {:?} — in từ ĐỈNH xuống đáy
+    fn print(&amp;self) {
+        let top_down: Vec&lt;&amp;T&gt; = self.items.iter().rev().collect();
+        println!("    (đỉnh → đáy) {top_down:?}");
+    }
+}</code></pre>
+ <p>Vì <code>impl&lt;T&gt;</code> không có bound nào, <code>Stack&lt;i32&gt;</code>, <code>Stack&lt;String&gt;</code>, <code>Stack&lt;f64&gt;</code> đều chạy. Phần bổ sung: <code>peek_mut</code> sửa phần tử đỉnh tại chỗ, <code>print</code> chỉ có khi <code>T: Debug</code> (đúng kỹ thuật mục 16.7). Nếu struct và <code>new()</code> là <code>pub</code>, clippy sẽ nhắc <i>"you should consider adding a `Default` implementation"</i>, nên code thêm <code>#[derive(Default)]</code>.</p>
+ <p>Demo thú vị nhất là máy tính <b>RPN</b> (ký pháp Ba Lan ngược): gặp số thì push; gặp toán tử thì pop hai số, tính, push kết quả. Cách các máy tính bỏ túi đời đầu và nhiều parser lệnh vẫn làm. Xem nó chạy:</p>
+</section>
+
+<div class="sim" id="ch16-sim3"></div>
+<script>{
+const {rect,txt,region,cell,hlfill}=SIM;
+const toks=['3','4','+','2','*'];
+const tape=k=>toks.map((t,j)=>rect(20+j*56,40,48,40,{stroke:j===k?'var(--acc)':'var(--ink)',sw:j===k?3:2,fill:j===k?hlfill('var(--acc)'):j<k?'var(--tint)':'var(--bg)'})+txt(44+j*56,67,t,{a:'middle',fs:18,w:600,op:j<k?.45:1})).join('');
+const stack=(arr,hl)=>arr.map((v,j)=>cell(400,240-j*52,150,46,null,String(v),{hl:j===hl,c:'var(--blue)',vfs:20})).join('')+(arr.length?txt(560,240-(arr.length-1)*52+28,'← đỉnh',{fs:12,c:'var(--mute)'}):txt(475,215,'(rỗng)',{a:'middle',fs:13,c:'var(--mute)'}));
+const ab=(a,b,r)=>cell(20,130,110,52,'a',a,{})+cell(145,130,110,52,'b',b,{})+(r?txt(20,215,r,{fs:15,w:600,c:'var(--acc)'}):'');
+SIM.mount('ch16-sim3',{
+ title:'Mô phỏng 16-3 · Máy tính RPN dùng Stack<i32>', sub:'"3 4 + 2 *" = (3 + 4) × 2',
+ W:600,H:300,
+ code:['let mut rpn: Stack<i32> = Stack::new();','for tok in "3 4 + 2 *".split_whitespace() {','    match tok {','        "+" | "*" => {','            let b = rpn.pop().expect(..);','            let a = rpn.pop().expect(..);','            rpn.push(if tok == "+" { a + b }','                     else { a * b });','        }','        n => rpn.push(n.parse().expect(..)),','    }','}','println!("RPN ... = {:?}", rpn.pop());'],
+ bg:()=>txt(20,28,'DÃY TOKEN',{cls:'lab',fs:13})+region(390,110,170,186,'STACK (Vec bên trong)'),
+ steps:[
+  {l:1,t:'Stack rỗng',x:'Stack::new() tạo Vec rỗng. Chưa có gì trên đỉnh.',d:()=>tape(-1)+stack([])},
+  {l:10,t:'tok = "3": là số',x:'Không khớp "+" hay "*", rơi vào nhánh n. parse() ra 3 rồi push.',d:()=>tape(0)+stack([3],0)},
+  {l:10,t:'tok = "4": là số',x:'Push 4. Giờ 4 nằm trên đỉnh, 3 ở đáy.',d:()=>tape(1)+stack([3,4],1)},
+  {l:[5,6],t:'tok = "+": pop hai lần',x:'Pop lần đầu ra b = 4 (đỉnh), lần hai ra a = 3. Thứ tự quan trọng với phép trừ và chia!',d:()=>tape(2)+stack([])+ab('3','4')},
+  {l:7,t:'Push kết quả a + b',x:'3 + 4 = 7, push 7 lên stack.',d:()=>tape(2)+stack([7],0)+ab('3','4','a + b = 7')},
+  {l:10,t:'tok = "2": là số',x:'Push 2.',d:()=>tape(3)+stack([7,2],1)},
+  {l:[5,6,8],t:'tok = "*": pop, nhân, push',x:'b = 2, a = 7, a * b = 14. Push 14.',d:()=>tape(4)+stack([14],0)+ab('7','2','a * b = 14')},
+  {l:13,t:'Lấy kết quả cuối',x:'Hết token. pop() trả Option: Some(14). Nếu biểu thức sai, expect sẽ panic với thông báo rõ ràng.',out:'RPN "3 4 + 2 *" = Some(14)',d:()=>tape(5)+stack([])+txt(20,160,'pop() → Some(14)',{fs:18,w:600,c:'var(--ok)'})}
+ ]
+});
+}</script>
+
+<section class="body">
+<pre class="term"><code><span class="pr">$</span> cargo run -q -p s16_108_diy13_generic_stack
+Top element is: Some(2)
+Stack size: 2
+    (đỉnh → đáy) ["run", "config", "init"]
+pop → Some("run!"), pop → Some("config")
+size = 1, is_empty = false
+sau clear: is_empty = true, pop → None
+<span class="hl">RPN "3 4 + 2 *" = Some(14)</span>
+FixedStack&lt;u8, 2&gt;: push 1 → Ok(()), push 2 → Ok(()), push 3 → Err(3), pop → Some(2)
+<span class="pr">$</span> cargo test -p s16_108_diy13_generic_stack
+running 5 tests
+test tests::clear_empties_stack ... ok
+test tests::new_stack_is_empty ... ok
+test tests::peek_does_not_remove ... ok
+test tests::lifo_order ... ok
+test tests::fixed_stack_full_returns_err ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+ <p class="cap">Để ý dòng <code>"run!"</code>: <code>peek_mut()</code> đã gắn thêm dấu <code>!</code> vào phần tử đỉnh ngay tại chỗ, trước khi pop.</p>
+
+ <div class="rail"><svg><use href="#i-c"/></svg>Góc C</div>
+ <div class="box c"><div class="t">Stack kiểu C: chỉ cho int, trả -1 khi lỗi</div>
+<pre><code>#define STACK_MAX 32
+typedef struct { int items[STACK_MAX]; int top; } IntStack;   // chỉ cho int
+int push(IntStack *s, int v) { if (s-&gt;top == STACK_MAX) return -1; s-&gt;items[s-&gt;top++] = v; return 0; }
+int pop(IntStack *s, int *out) { if (s-&gt;top == 0) return -1; *out = s-&gt;items[--s-&gt;top]; return 0; }</code></pre>
+  <p>Muốn stack cho <code>float</code> hay struct thì chép code, hoặc dùng <code>void*</code> + <code>elem_size</code> + <code>memcpy</code> và mất an toàn kiểu. Rust: <b>một</b> <code>Stack&lt;T&gt;</code> cho mọi kiểu; stack rỗng trả <code>Option</code>, không có mã <code>-1</code> để quên kiểm tra.</p>
+ </div>
+
+ <div class="rail"><svg><use href="#i-chip"/></svg>Góc Embedded</div>
+ <div class="box"><div class="t">FixedStack: không heap, đầy thì trả lại món đồ</div>
+<pre><code>struct FixedStack&lt;T, const N: usize&gt; {
+    items: [Option&lt;T&gt;; N],
+    len: usize,
+}
+impl&lt;T, const N: usize&gt; FixedStack&lt;T, N&gt; {
+    fn new() -&gt; Self {
+        Self { items: [const { None }; N], len: 0 }
+    }
+    /// Đầy → trả lại item trong Err (không panic, không mất dữ liệu)
+    fn push(&amp;mut self, item: T) -&gt; Result&lt;(), T&gt; {
+        if self.len == N {
+            return Err(item);
+        }
+        self.items[self.len] = Some(item);
+        self.len += 1;
+        Ok(())
+    }
+    fn pop(&amp;mut self) -&gt; Option&lt;T&gt; {
+        if self.len == 0 {
+            return None;
+        }
+        self.len -= 1;
+        self.items[self.len].take()
+    }
+}</code></pre>
+  <p>Output: <code>push 3 → Err(3)</code> khi stack 2 chỗ đã đầy. Dùng cho undo stack, stack menu lồng nhau trên LCD, máy tính RPN qua UART. Crate <code>heapless::Vec&lt;T, N&gt;</code> làm sẵn việc này.</p>
+ </div>
+
+ <h2 id="ch16-9"><small>16.9</small>Thử sức</h2>
+ <div class="try"><div class="t">✎ Thử sức 16-1: find_min</div>
+  <p>Viết <code>fn find_min&lt;T: PartialOrd + Copy&gt;(v: &amp;[T]) -&gt; Option&lt;T&gt;</code>, thử với số nguyên, số thực và slice rỗng.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn find_min&lt;T: PartialOrd + Copy&gt;(v: &amp;[T]) -&gt; Option&lt;T&gt; {
+    if v.is_empty() { return None; }
+    let mut min = v[0];
+    for &amp;n in v {
+        if n &lt; min { min = n; }
+    }
+    Some(min)
+}
+println!("find_min(&amp;[7, 3, 9]) = {:?}", find_min(&amp;[7, 3, 9]));
+println!("find_min(&amp;[2.5, -1.0]) = {:?}", find_min(&amp;[2.5, -1.0]));
+let empty: [u8; 0] = [];
+println!("find_min(&amp;[]) = {:?}", find_min(&amp;empty));</code></pre>
+<pre class="term"><code>find_min(&amp;[7, 3, 9]) = Some(3)
+find_min(&amp;[2.5, -1.0]) = Some(-1.0)
+find_min(&amp;[]) = None</code></pre>
+  <p>Bản ngắn hơn với iterator: <code>v.iter().copied().reduce(|a, b| if b &lt; a { b } else { a })</code>.</p>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 16-2: Trung bình buffer ADC</div>
+  <p>Viết <code>fn average&lt;T: Into&lt;f32&gt; + Copy&gt;(samples: &amp;[T]) -&gt; Option&lt;f32&gt;</code> dùng được cho buffer <code>u16</code> (ADC 12-bit) và <code>u8</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>fn average&lt;T: Into&lt;f32&gt; + Copy&gt;(samples: &amp;[T]) -&gt; Option&lt;f32&gt; {
+    if samples.is_empty() { return None; }
+    let sum: f32 = samples.iter().map(|&amp;s| s.into()).sum();
+    Some(sum / samples.len() as f32)
+}
+let adc12: [u16; 4] = [2040, 2050, 2048, 2046];
+let adc8: [u8; 3] = [10, 20, 33];
+println!("average(u16) = {:?}", average(&amp;adc12));
+println!("average(u8)  = {:?}", average(&amp;adc8));</code></pre>
+<pre class="term"><code>average(u16) = Some(2046.0)
+average(u8)  = Some(21.0)</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 16-3: swap cho mọi T, distance chỉ cho f32</div>
+  <p>Thêm cho <code>Point&lt;T&gt;</code> method <code>swap(self)</code> đổi chỗ <code>x</code>, <code>y</code> (có cần bound không?). Rồi thêm <code>distance(&amp;self) -&gt; f32</code> <b>chỉ</b> cho <code>Point&lt;f32&gt;</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>impl&lt;T&gt; Point&lt;T&gt; {
+    fn swap(self) -&gt; Self { Self { x: self.y, y: self.x } } // không cần bound
+}
+impl Point&lt;f32&gt; {
+    fn distance(&amp;self) -&gt; f32 { (self.x * self.x + self.y * self.y).sqrt() }
+}
+let p = Point { x: 3.0_f32, y: 4.0 };
+println!("distance = {}", p.distance());
+let q = Point { x: "a".to_string(), y: "b".to_string() }.swap();
+println!("swap = {q:?}");</code></pre>
+<pre class="term"><code>distance = 5
+swap = Point { x: "b", y: "a" }</code></pre>
+  <p><code>swap</code> không cần bound vì nhận <code>self</code> theo giá trị: chỉ move các field. Gọi <code>distance</code> trên <code>Point { x: 1, y: 2 }</code> thì bị chặn:</p>
+<pre class="err"><code><span class="e">error[E0599]</span>: no method named `distance` found for struct `Point&lt;{integer}&gt;` in the current scope
+  = note: the method was found for `Point&lt;f32&gt;`</code></pre>
+ </div>
+ <div class="try"><div class="t">✎ Thử sức 16-4: Enum Reading&lt;T&gt;</div>
+  <p>Khai báo <code>enum Reading&lt;T&gt; { Valid(T), OutOfRange(T), Missing }</code> và viết <code>fn value(&amp;self) -&gt; Option&lt;&amp;T&gt;</code>.</p>
+  <div class="sol">Lời giải</div>
+<pre><code>impl&lt;T&gt; Reading&lt;T&gt; {
+    fn value(&amp;self) -&gt; Option&lt;&amp;T&gt; {
+        match self {
+            Reading::Valid(v) | Reading::OutOfRange(v) =&gt; Some(v),
+            Reading::Missing =&gt; None,
+        }
+    }
+}
+let r: [Reading&lt;i16&gt;; 3] = [Reading::Valid(25), Reading::OutOfRange(130), Reading::Missing];
+for x in &amp;r { println!("value = {:?}", x.value()); }</code></pre>
+<pre class="term"><code>value = Some(25)
+value = Some(130)
+value = None</code></pre>
+ </div>
+
+ <h2 id="ch16-10"><small>16.10</small>Tự kiểm tra</h2>
+ <ol class="quiz">
+  <li><code>fn f(v: &amp;[T])</code> (chưa có <code>&lt;T&gt;</code>) báo gì? <span class="o">A. Chạy bình thường · B. Lỗi không tìm thấy kiểu <code>T</code> (E0425)</span></li>
+  <li>Vì sao hàm có <code>n &gt; max</code> cần <code>T: PartialOrd</code>? <span class="o">A. Để chạy nhanh · B. Vì <code>&gt;</code> chỉ dùng được với kiểu có trait <code>PartialOrd</code></span></li>
+  <li><code>for &amp;n in v</code> với <code>v: &amp;[i32]</code>, <code>n</code> có kiểu gì? <span class="o">A. <code>&amp;i32</code> · B. <code>i32</code></span></li>
+  <li>Monomorphization là gì? <span class="o">A. Kiểm tra kiểu lúc chạy · B. Compiler sinh riêng một bản code cho mỗi kiểu cụ thể</span></li>
+  <li><code>fn f&lt;T&gt;(a: T, b: T)</code> gọi <code>f(3, 4.0)</code>? <span class="o">A. Chạy · B. Lỗi E0308</span></li>
+  <li><code>fn g&lt;T, U&gt;(a: T, b: U)</code> gọi <code>g(3, 4)</code>? <span class="o">A. Lỗi vì T, U phải khác nhau · B. Chạy, T = U = i32</span></li>
+  <li><code>let x = make();</code> với <code>fn make&lt;T: Default&gt;() -&gt; T</code>? <span class="o">A. x = 0 · B. Lỗi E0283 type annotations needed</span></li>
+  <li>Method trong <code>impl Pair&lt;i32&gt;</code> có gọi được trên <code>Pair&lt;f64&gt;</code> không? <span class="o">A. Có · B. Không</span></li>
+  <li>Trong <code>impl&lt;T&gt; Point&lt;T&gt;</code>, <code>Self</code> là gì? <span class="o">A. Instance hiện tại · B. Kiểu <code>Point&lt;T&gt;</code></span></li>
+  <li>Vì sao <code>Stack::peek</code> trả <code>Option&lt;&amp;T&gt;</code> chứ không phải <code>Option&lt;T&gt;</code>? <span class="o">A. Cho nhanh · B. Không lấy phần tử ra, và không bắt <code>T</code> phải <code>Copy</code></span></li>
+ </ol>
+ <div class="scroll"><table>
+  <tr><th>Câu</th><th>Đáp án</th><th>Vì sao</th></tr>
+  <tr><td>1</td><td><b>B</b></td><td>Phải khai báo <code>&lt;T&gt;</code> sau tên hàm</td></tr>
+  <tr><td>2</td><td><b>B</b></td><td>Bound cho phép thân hàm dùng <code>&gt;</code></td></tr>
+  <tr><td>3</td><td><b>B</b></td><td><code>&amp;</code> trong pattern <b>mở</b> tham chiếu</td></tr>
+  <tr><td>4</td><td><b>B</b></td><td>0 chi phí lúc chạy, đổi lại binary to hơn</td></tr>
+  <tr><td>5</td><td><b>B</b></td><td>Một <code>T</code> = một kiểu</td></tr>
+  <tr><td>6</td><td><b>B</b></td><td><code>T</code>, <code>U</code> <b>có thể</b> khác, không bắt buộc khác</td></tr>
+  <tr><td>7</td><td><b>B</b></td><td>Không có gì để suy ra <code>T</code>: ghi kiểu biến hoặc turbofish</td></tr>
+  <tr><td>8</td><td><b>B</b></td><td>Method cho riêng kiểu cụ thể</td></tr>
+  <tr><td>9</td><td><b>B</b></td><td><code>self</code> (thường) mới là instance</td></tr>
+  <tr><td>10</td><td><b>B</b></td><td><code>Vec::last()</code> trả <code>Option&lt;&amp;T&gt;</code></td></tr>
+ </table></div>
+
+ <div class="remember"><div class="t">Nhớ gì sau chương này</div>
+  <ul>
+   <li>Generics = viết code <b>một lần</b> cho nhiều kiểu, vẫn kiểm tra kiểu chặt chẽ. Dùng cho hàm, struct, enum, method, trait.</li>
+   <li><code>fn f&lt;T&gt;(x: T)</code>: phải khai báo <code>&lt;T&gt;</code>, thiếu thì "cannot find type <code>T</code>".</li>
+   <li>Trait bound <code>T: PartialOrd + Copy</code> hoặc <code>where</code>: thân hàm chỉ dùng được những gì bound cho phép, compiler kiểm tra <b>ngay lúc viết</b>.</li>
+   <li><code>&lt;T&gt;</code> dùng cho hai đối số thì hai đối số cùng kiểu; muốn khác kiểu dùng <code>&lt;T, U&gt;</code>. Không suy được kiểu thì dùng turbofish <code>f::&lt;u8&gt;()</code>.</li>
+   <li><code>impl&lt;T&gt; Point&lt;T&gt;</code> cho mọi T; <code>impl&lt;T: Display&gt;</code> có điều kiện; <code>impl Point&lt;f32&gt;</code> cho riêng một kiểu. <code>Option&lt;T&gt;</code>, <code>Result&lt;T, E&gt;</code> là enum generic.</li>
+   <li>Monomorphization: mỗi kiểu một bản code, 0 chi phí lúc chạy nhưng tốn flash.</li>
+   <li>Const generics <code>&lt;T, const N: usize&gt;</code>: dung lượng cố định lúc compile, không cần heap, hợp với MCU.</li>
+  </ul>
+ </div>
+</section>
+
+<div class="foot"><span>Rust cho dân Embedded · Chương 16</span><span>Tiếp theo: Lifetime · Udemy bài 109</span></div>
+</div></div>
+</section>
